@@ -4552,7 +4552,10 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
         json_lines(log),
         [
             held,
-            faulted("f-named", json!({"what": "unknown_member"})),
+            faulted(
+                "f-named",
+                json!({"what": "unknown_member", "object": "find"})
+            ),
             faulted(
                 "f-candidates",
                 json!({"what": "not_served", "member": "candidates"})
@@ -6081,10 +6084,10 @@ async fn a_tool_call_reaches_the_daemon_only_within_its_wait_and_its_bounds() {
             launched(),
             called(1, "complete", 0, 1_250_000),
             called(2, "unavailable", 0, 1_250_000),
-            faulted(3, json!({"what": "unknown_member"})),
+            faulted(3, json!({"what": "unknown_member", "object": "find"})),
             faulted(4, json!({"what": "out_of_range", "member": "limit"})),
             faulted(5, json!({"what": "not_served", "member": "candidates"})),
-            faulted(6, json!({"what": "unknown_member"})),
+            faulted(6, json!({"what": "unknown_member", "object": "read"})),
             faulted(7, json!({"what": "out_of_range", "member": "revision"})),
             json!({"event": "input_ended"}),
         ]

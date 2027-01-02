@@ -590,15 +590,15 @@ async fn a_refused_capture_leaves_its_fault_and_nothing_of_a_part_in_the_log() {
     let cases = [
         (
             json!({"offer": {"parts": [part("a-marked-author")]}}),
-            json!({"what": "out_of_range", "member": "offer"}),
+            json!({"what": "out_of_range", "object": "parts", "member": "by"}),
         ),
         (
             json!({"offer": {"parts": [sourced]}}),
-            json!({"what": "out_of_range", "member": "offer"}),
+            json!({"what": "out_of_range", "object": "parts", "member": "source"}),
         ),
         (
             json!({ "result": outcome }),
-            json!({"what": "out_of_range", "member": "result"}),
+            json!({"what": "out_of_range", "object": "result", "member": "outcome"}),
         ),
     ];
     for (form, fault) in cases {

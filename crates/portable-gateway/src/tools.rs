@@ -629,17 +629,18 @@ fn write_step(word: &str) -> &'static str {
 }
 
 /// What the caller of `tool` does at a refused call, by its [`Fault`] as the log has it, `null` where the answer has
-/// none: the rule that the call broke and the argument at fault, where that is one of the tool's own. A member that is
-/// none of them reads as an unknown one, whose name the fault does not hold, and a fault that names no member can be of
-/// either, or of a member of one of the tool's forms. The fault holds no value of the call, so the sentence holds none.
+/// none: the rule that the call broke and the argument at fault, or the member at fault of a form, where the tool takes it.
+/// Any other reads as an unknown one, which is not named, and a fault that names no member can be of either, or of a member
+/// of one of the tool's forms. The fault holds no value of the call, so the sentence holds none.
 fn refused_step(fault: &Value, tool: &Tool) -> String {
     let Tool {
         name, forms, takes, ..
     } = tool;
-    let member = fault["member"].as_str();
-    let is_taken = |member| tool.arguments.contains(&member) || forms.contains(&member);
-    let rule = match member {
-        Some(member) if !is_taken(member) => "unknown_member",
+    let (object, member) = (fault["object"].as_str(), fault["member"].as_str());
+    let is_taken =
+        |word| tool.arguments.contains(&word) || forms.contains(&word) || word == "content";
+    let rule = match object.or(member) {
+        Some(word) if !is_taken(word) => "unknown_member",
         // A `write` of one of these forms has the form or a member named where a value is out of its range. A `refer` can
         // have none, for its list on a long line, and `Call::unserved` refuses it ahead of the decoder.
         None if !forms.is_empty() && fault["what"] == "out_of_range" => "not_one_form",
@@ -651,13 +652,18 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
         " or a member of one"
     };
     let alone = if forms.is_empty() { "" } else { NOT_FOR_ONE };
-    let argument = |is: &str| match member {
-        // A value at fault inside a form names the form, and a member that a form repeats names none.
-        Some(member) if forms.contains(&member) && rule != "repeated_member" => {
+    let argument = |is: &str| match (object, member) {
+        (Some(object), Some(member)) => {
+            format!("The member `{member}` of `{object}` is {is}.")
+        }
+        // A form, or what stands in it, that is written as a list of its values names the form.
+        (_, Some(member)) if forms.contains(&member) && rule != "repeated_member" => {
             format!("The argument `{member}` or a member of it is {is}.")
         }
-        Some(member) => format!("The argument `{member}` is {is}."),
-        None => format!("An argument{or_within} is {is}, or is one that `{name}` does not take."),
+        (_, Some(member)) => format!("The argument `{member}` is {is}."),
+        (_, None) => {
+            format!("An argument{or_within} is {is}, or is one that `{name}` does not take.")
+        }
     };
     let broken = match rule {
         "unknown_member" => {

@@ -603,7 +603,7 @@ fn malformed(line: &[u8], refused: &Refused) -> Malformed {
 enum Refused {
     Unread,
     Undecoded(serde_json::Error),
-    OutOfRange(&'static str),
+    OutOfRange(Fault),
     /// An entry of a list of objects, or the request itself, is written as a list of its values, which the derived
     /// decode also reads, or the form of a `write` or of a `capture`, its content or a part of it is. It holds the member of
     /// the request's list of objects or its form, `None` for a request that has neither.
@@ -618,8 +618,8 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
     }
     let request = serde_json::from_slice::<Request>(line).map_err(Refused::Undecoded)?;
     // The bounds come first, since they bound the comparison below.
-    if let Some(member) = request.out_of_range() {
-        return Err(Refused::OutOfRange(member));
+    if let Some(fault) = request.out_of_range() {
+        return Err(Refused::OutOfRange(fault));
     }
     // The derive also reads a struct from a JSON array, so the request must encode back to the line's value,
     // less a `false` statement, which reads as absent and so encodes as absent.
@@ -655,18 +655,24 @@ fn drop_false_statement(holder: &mut Value) {
     }
 }
 
-/// Why a request line was refused, for a provider's log: the rule the line broke and the member that broke it.
-/// Both are words of this crate, so a fault holds no value, no id and no unknown name of the line. Only this crate
-/// makes one.
+/// Why a request line was refused, for a provider's log: the rule the line broke, the member that broke it and what holds
+/// that member. All are words of this crate, so a fault holds no value, no id and no unknown name of the line. Only this
+/// crate makes one.
 ///
 /// A provider writes a fault to its log by serializing it. As JSON a fault is one object: `what`, the word of its
-/// [`Rule`], and `member`, a string, which is left out where the fault has none and is never `null`:
-/// `{"what":"wrong_type","member":"limit"}`, `{"what":"not_json"}`. The gateway's log holds a fault in this form. It
-/// is a provider's diagnostic: the contract defines no form of a log's line, and no answer line holds a fault.
+/// [`Rule`], and `object` and `member`, each a string, which is left out where the fault has none and is never `null`:
+/// `{"what":"wrong_type","member":"limit"}`, `{"what":"missing_member","object":"content","member":"rationale"}`,
+/// `{"what":"unknown_member","object":"put"}`, `{"what":"not_json"}`. The gateway's log holds a fault in this form. It is a
+/// provider's diagnostic: the contract defines no form of a log's line, and no answer line holds a fault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Fault {
     what: Rule,
-    /// A member of the request's table; `None` where the fault has none, as [`request_fault`] states.
+    /// The member that holds the object, or the list of objects, in which the fault stands: a form, its content, a list. For
+    /// an unknown member of the request itself it is the operation. `None` for a fault of another of the request's own
+    /// members, and where the fault names no place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    object: Option<&'static str>,
+    /// A name of the contract's tables; `None` where the fault has none, as [`request_fault`] states.
     #[serde(skip_serializing_if = "Option::is_none")]
     member: Option<&'static str>,
 }
@@ -683,9 +689,9 @@ pub enum Rule {
     /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read`, `reach`, `end`,
     /// `write` or `capture`, whose value is an object.
     NoOperation,
-    /// An object holds a member its table does not list.
+    /// An object holds a member its table does not list, or a `retire` of another source than `host_references` an `order`.
     UnknownMember,
-    /// An object lacks a member its table requires.
+    /// An object lacks a member its table requires, or a `retire` of `host_references` its `order`.
     MissingMember,
     /// An object holds a member twice.
     RepeatedMember,
@@ -695,9 +701,7 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
     /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
-    /// more than one, a `write` whose `category` is white space alone, a `retire` of `host_references` with no `order` or of
-    /// another source with one,
-    /// a `result` that holds neither `output` nor `outcome`
+    /// more than one, a `write` whose `category` is white space alone, a `result` that holds neither `output` nor `outcome`
     /// or both, or an `outcome` that is no word of the contract,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
     /// a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
@@ -726,12 +730,26 @@ impl Fault {
     pub const PRINCIPAL_HOLDS_NUL: Self = Self::of(Rule::OutOfRange, Some("principal"));
 
     const fn of(what: Rule, member: Option<&'static str>) -> Self {
-        Self { what, member }
+        Self::within(None, what, member)
+    }
+
+    const fn within(
+        object: Option<&'static str>,
+        what: Rule,
+        member: Option<&'static str>,
+    ) -> Self {
+        Self {
+            what,
+            object,
+            member,
+        }
     }
 }
 
-/// The members of the seven request tables.
-const MEMBERS: [&str; 25] = [
+const OPERATIONS: [&str; 7] = ["bind", "find", "read", "reach", "end", "write", "capture"];
+
+/// The members of the seven request tables, and of the objects in them.
+const MEMBERS: [&str; 38] = [
     "request_id",
     "versions",
     "workspace",
@@ -757,6 +775,19 @@ const MEMBERS: [&str; 25] = [
     "offer",
     "work",
     "result",
+    "content",
+    "category",
+    "summary",
+    "rationale",
+    "order",
+    "fields",
+    "parts",
+    "id",
+    "by",
+    "text",
+    "work_id",
+    "output",
+    "outcome",
 ];
 
 /// The most bytes of a refused line that [`request_fault`] reads a second time for its member.
@@ -766,13 +797,17 @@ const REREAD_BYTES: usize = 64 * 1024;
 /// decodes. The line is decoded for it; a provider that also wants the refusal takes both from
 /// [`decode_request_or_fault`].
 ///
-/// A line with several faults names one. A fault inside a list's entry or the form of a `write` or a `capture` names the
-/// list or the form, or no member. An integer past
-/// 64 bits is `wrong_type`. A line over 64 KiB is not read for its member: it names one only for a value out of its
-/// range in a request that the decode read whole. A list past its entry bound ends the decode, so there it is
-/// `out_of_range` with no member, where a shorter line names the list. There an integer that its type cannot hold and
-/// an operation whose value is no object are `wrong_type` too, where a shorter line reads `out_of_range` and
-/// `no_operation`. A bare operation word is such an operation; one written as a list of its values, one of them out
+/// A line with several faults names one. A fault inside a list's entry, a form of a `write` or a `capture`, or a form's
+/// content names the member there and, as its `object`, what holds it. A value out of its range in an entry of `candidates`
+/// or of a `reach`, and an entry, a form or a content written as a list of its values, name the list or the form as the
+/// member. An unknown member is named where a table of the contract has its name, and by its `object` alone elsewhere.
+/// Another number of forms than one, or of a `result`'s answers, names no member. An integer past 64 bits is
+/// `wrong_type`.
+///
+/// A line over 64 KiB is not read for its member: it names one only for a value out of its range in a request that the
+/// decode read whole. A list past its entry bound ends the decode, so there it is `out_of_range` with no member, where a
+/// shorter line names the list. There an integer that its type cannot hold and an operation whose value is no object are
+/// `wrong_type` too, where a shorter line reads `out_of_range` and `no_operation`. A bare operation word is such an operation; one written as a list of its values, one of them out
 /// of its range, names that value's member there, and a `write` or a `capture` written as one that holds no form or more
 /// than one is `out_of_range`.
 pub fn request_fault(line: &[u8]) -> Option<Fault> {
@@ -787,10 +822,8 @@ fn fault_of(line: &[u8], refused: &Refused) -> Fault {
         Refused::Unread => Fault::UNREAD,
         Refused::Undecoded(error) => undecoded_fault(line, short, error),
         // The derived decode also reads a request written as a list of its values.
-        _ if short && matches!(stopped(line, 0), Stop::NoObject) => {
-            Fault::of(Rule::NoOperation, None)
-        }
-        Refused::OutOfRange(member) => Fault::of(Rule::OutOfRange, Some(member)),
+        _ if short && way_to(line, 0).is_empty() => Fault::of(Rule::NoOperation, None),
+        Refused::OutOfRange(fault) => *fault,
         // On a line read for its member the request is an object, so what is written as a list is an entry of `list`
         // or, of a `write` or a `capture`, its form or what stands in it.
         Refused::Listed(list) => Fault::of(Rule::WrongType, list.filter(|_| short)),
@@ -842,7 +875,7 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     if !short {
         return Fault::of(what, None);
     }
-    // The column is a place in `line`, counted in bytes from its start as [`stopped`] counts: [`checked`] refuses a
+    // The column is a place in `line`, counted in bytes from its start as [`way_to`] counts: [`checked`] refuses a
     // line feed within the line, behind which the decoder would count anew, and the decoder's reader of a slice counts
     // a column in bytes, not in characters. The second is how that reader behaves and no promise of its documentation;
     // `a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name` holds it. The column is the count of
@@ -850,54 +883,52 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
     // the decoder gives its error no place, as for a bare operation word, whose line holds no object. A `write` or a
     // `capture` of another number of forms than one and a `result` of another number of answers have no one member at
     // fault, and the place of the last is behind the object, at a member that may follow it.
-    let member = match (what, stopped(line, error.column())) {
-        (_, Stop::NoObject) => return Fault::of(Rule::NoOperation, None),
-        _ if message.starts_with(NOT_ONE_FORM) => None,
-        (Rule::WrongType | Rule::OutOfRange, Stop::In(member)) if error.column() > 0 => {
-            Some(member)
-        }
-        // The error quotes the member. One that a list's entry lacks or repeats is none of the request's.
-        (Rule::MissingMember | Rule::RepeatedMember, Stop::Outside) => {
-            let quoted = message.split('`').nth(1);
-            MEMBERS.into_iter().find(|member| quoted == Some(*member))
-        }
-        _ => None,
+    let way = way_to(line, error.column());
+    let (Some(last), above) = (way.last().copied(), way.iter().rev().nth(1).copied()) else {
+        return Fault::of(Rule::NoOperation, None);
     };
-    Fault::of(what, member)
+    // The error quotes the member, or the name that is none there, and only a name of the contract goes on from here.
+    let quoted = message.split('`').nth(1);
+    let quoted = MEMBERS.into_iter().find(|member| quoted == Some(*member));
+    // The request's own members stand in no object but the operation's.
+    let inner = |object: Option<&'static str>| object.filter(|object| !OPERATIONS.contains(object));
+    match what {
+        _ if message.starts_with(NOT_ONE_FORM) => Fault::of(what, None),
+        Rule::UnknownMember => Fault::within(Some(last), what, quoted),
+        Rule::MissingMember | Rule::RepeatedMember => {
+            Fault::within(inner(Some(last)), what, quoted)
+        }
+        // The place of an `outcome` that is no word is behind the object that holds it.
+        _ if message.starts_with(NO_SUCH_WORD) && last == "result" => {
+            Fault::within(Some(last), what, Some("outcome"))
+        }
+        Rule::WrongType | Rule::OutOfRange if error.column() > 0 && above.is_some() => {
+            Fault::within(inner(above), what, Some(last))
+        }
+        _ => Fault::of(what, None),
+    }
 }
 
-/// Where the typed decode of a line stopped.
-enum Stop {
-    /// The line holds no operation whose value is an object.
-    NoObject,
-    /// Between the request's members or behind them.
-    Outside,
-    /// In the value of this member.
-    In(&'static str),
-}
-
-/// Where in `line` the typed decode that stopped behind `at` bytes was. The decode reads one operation, so what stands
-/// behind it is not looked at.
-fn stopped(line: &[u8], at: usize) -> Stop {
-    let mut stop = Stop::NoObject;
+/// The names on the way to where the typed decode of `line` stopped, behind `at` bytes: the operation, and behind it each
+/// member whose value the decode was in. An entry of a list has no name. It is empty where the line holds no operation
+/// whose value is an object. The decode reads one operation, so what stands behind it is not looked at.
+fn way_to(line: &[u8], at: usize) -> Vec<&'static str> {
+    let mut way = Vec::new();
     if let Some(line) = text(line) {
-        let operations = ["bind", "find", "read", "reach", "end", "write", "capture"];
-        Reader::new(line).object(&operations, |line, _| {
+        Reader::new(line).object(&OPERATIONS, |line, operation| {
             if line.peek()? != b'{' {
                 return None;
             }
-            stop = Stop::Outside;
-            line.object(&MEMBERS, |line, member| {
-                if line.raw().is_some() && line.at() < at {
-                    return Some(());
-                }
-                stop = Stop::In(MEMBERS[member]);
-                None
-            });
+            way.push(OPERATIONS[operation]);
+            while let Some(name) = line.enter(at) {
+                let mut spelled = [0; WORD_BYTES.1];
+                let name = name.map(|name| name.word(&mut spelled));
+                way.extend(MEMBERS.into_iter().find(|member| name == Some(*member)));
+            }
             None
         });
     }
-    stop
+    way
 }
 
 impl Request {
@@ -917,12 +948,11 @@ impl Request {
         self.out_of_range().is_none()
     }
 
-    /// The first member, in its table's order, whose value lies outside its bounds.
-    fn out_of_range(&self) -> Option<&'static str> {
-        if !bytes_within(self.request_id(), REQUEST_ID_BYTES) {
-            return Some("request_id");
-        }
-        match self {
+    /// The fault of the first member, in its table's order, whose value lies outside its bounds, and of a `retire` whose
+    /// `order` its source asks for or does not.
+    fn out_of_range(&self) -> Option<Fault> {
+        let member = match self {
+            _ if !bytes_within(self.request_id(), REQUEST_ID_BYTES) => Some("request_id"),
             Self::Bind(bind) => bind.out_of_range(),
             Self::Find(find) => find.out_of_range(),
             Self::Read(read) => read.out_of_range(),
@@ -930,7 +960,14 @@ impl Request {
             Self::End(end) => end.out_of_range(),
             Self::Write(write) => write.out_of_range(),
             Self::Capture(capture) => capture.out_of_range(),
-        }
+        };
+        let form = || match self {
+            Self::Write(write) => write.form.fault(&write.source),
+            Self::Capture(capture) => capture.form.fault(),
+            _ => None,
+        };
+        let fault = member.map(|member| Fault::of(Rule::OutOfRange, Some(member)));
+        fault.or_else(form)
     }
 }
 
@@ -1076,8 +1113,6 @@ impl WriteRequest {
             Some("write_id")
         } else if !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms) {
             Some("deadline_ms")
-        } else if !self.form.in_range(&self.source) {
-            Some(self.form.word())
         } else {
             None
         }
@@ -1105,25 +1140,31 @@ impl WriteForm {
         }
     }
 
-    fn in_range(&self, source: &str) -> bool {
-        let pair_ok =
-            |key: &str, revision: u64| bytes_within(key, KEY_BYTES) && revision <= MAX_REVISION;
+    /// The fault of the form's first member that breaks its bounds.
+    fn fault(&self, source: &str) -> Option<Fault> {
+        let of = |what, member| Some(Fault::within(Some(self.word()), what, Some(member)));
+        let past = |member| of(Rule::OutOfRange, member);
+        let pair = self.pair();
+        if pair.is_some_and(|(key, _)| !bytes_within(key, KEY_BYTES)) {
+            return past("key");
+        } else if pair.is_some_and(|(_, revision)| revision > MAX_REVISION) {
+            return past("revision");
+        }
         match self {
-            Self::Put(put) => content_ok(&put.content),
-            Self::Correct(correct) => {
-                pair_ok(&correct.key, correct.revision) && content_ok(&correct.content)
+            Self::Put(PutForm { content }) | Self::Correct(CorrectForm { content, .. }) => {
+                content_fault(content, self.word())
             }
-            Self::Retire(retire) => {
-                pair_ok(&retire.key, retire.revision)
-                    && retire.order.is_some() == (source == HOST_REFERENCES_SOURCE)
-                    && retire.order.is_none_or(|order| order <= MAX_REVISION)
-            }
-            Self::Refer(refer) => {
-                pair_ok(&refer.key, refer.revision)
-                    && refer.order <= MAX_REVISION
-                    && refer.fields.len() <= MAX_CANDIDATE_FIELDS
-                    && refer.fields.iter().map(String::len).sum::<usize>()
-                        <= MAX_REFERENCE_FIELDS_TOTAL_BYTES
+            Self::Retire(RetireForm { order, .. }) => match order {
+                None if source == HOST_REFERENCES_SOURCE => of(Rule::MissingMember, "order"),
+                Some(_) if source != HOST_REFERENCES_SOURCE => of(Rule::UnknownMember, "order"),
+                _ => past("order").filter(|_| order.is_some_and(|order| order > MAX_REVISION)),
+            },
+            Self::Refer(ReferForm { order, .. }) if *order > MAX_REVISION => past("order"),
+            Self::Refer(ReferForm { fields, .. }) => {
+                let bytes = fields.iter().map(String::len).sum::<usize>();
+                let is_past =
+                    fields.len() > MAX_CANDIDATE_FIELDS || bytes > MAX_REFERENCE_FIELDS_TOTAL_BYTES;
+                past("fields").filter(|_| is_past)
             }
         }
     }
@@ -1135,8 +1176,6 @@ impl CaptureRequest {
             Some("handle")
         } else if !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms) {
             Some("deadline_ms")
-        } else if !self.form.in_range() {
-            Some(self.form.word())
         } else {
             None
         }
@@ -1153,38 +1192,63 @@ impl CaptureForm {
         }
     }
 
-    fn in_range(&self) -> bool {
+    /// The fault of the form's first member that breaks its bounds.
+    fn fault(&self) -> Option<Fault> {
+        let past = |object, member| Fault::within(Some(object), Rule::OutOfRange, Some(member));
         let parts = match self {
             Self::Offer(OfferForm { parts }) => parts,
-            Self::Work(WorkForm {}) => return true,
+            Self::Work(WorkForm {}) => return None,
             Self::Result(ResultForm { work_id, result }) => {
-                let is_within = match result {
-                    WorkResult::Output(output) => output.len() <= MAX_WORK_OUTPUT_BYTES,
-                    WorkResult::Outcome(_) => true,
+                let member = match result {
+                    _ if !bytes_within(work_id, WORK_ID_BYTES) => "work_id",
+                    WorkResult::Output(output) if output.len() > MAX_WORK_OUTPUT_BYTES => "output",
+                    _ => return None,
                 };
-                return bytes_within(work_id, WORK_ID_BYTES) && is_within;
+                return Some(past("result", member));
             }
         };
         let mut ids = HashSet::new();
-        (1..=MAX_OFFER_PARTS).contains(&parts.len())
-            && (parts.iter()).all(|part| {
-                bytes_within(&part.id, PART_ID_BYTES)
-                    && ids.insert(&part.id)
-                    && !part.text.is_empty()
-                    && part.source.as_deref().is_none_or(word_ok)
-            })
-            && parts.iter().map(|part| part.text.len()).sum::<usize>() <= MAX_OFFER_TEXT_BYTES
+        let of_a_part = parts.iter().find_map(|part| {
+            if !bytes_within(&part.id, PART_ID_BYTES) || !ids.insert(&part.id) {
+                Some("id")
+            } else if part.text.is_empty() {
+                Some("text")
+            } else {
+                let source = part.source.as_deref();
+                source
+                    .is_some_and(|source| !word_ok(source))
+                    .then_some("source")
+            }
+        });
+        let bytes = parts.iter().map(|part| part.text.len()).sum::<usize>();
+        if let Some(member) = of_a_part {
+            Some(past("parts", member))
+        } else if !(1..=MAX_OFFER_PARTS).contains(&parts.len()) || bytes > MAX_OFFER_TEXT_BYTES {
+            Some(past("offer", "parts"))
+        } else {
+            None
+        }
     }
 }
 
-/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty, and a category is more than white
-/// space.
-fn content_ok(content: &MemoryContent) -> bool {
-    let texts = [&content.category, &content.summary, &content.rationale];
-    bytes_within(&content.category, WRITE_CATEGORY_BYTES)
-        && !content.category.trim().is_empty()
-        && !content.summary.is_empty()
-        && texts.into_iter().map(String::len).sum::<usize>() <= MAX_WRITE_CONTENT_BYTES
+/// The fault of the first of the three texts that breaks a `write`'s bounds, and behind them of all three together. A
+/// rationale may be empty, and a category is more than white space.
+fn content_fault(content: &MemoryContent, form: &'static str) -> Option<Fault> {
+    let MemoryContent {
+        category,
+        summary,
+        rationale,
+    } = content;
+    let past = |object, member| Some(Fault::within(Some(object), Rule::OutOfRange, Some(member)));
+    if !bytes_within(category, WRITE_CATEGORY_BYTES) || category.trim().is_empty() {
+        past("content", "category")
+    } else if summary.is_empty() {
+        past("content", "summary")
+    } else if category.len() + summary.len() + rationale.len() > MAX_WRITE_CONTENT_BYTES {
+        past(form, "content")
+    } else {
+        None
+    }
 }
 
 /// Decodes an optional member only from a value of its own type, so an explicit `null` is refused.

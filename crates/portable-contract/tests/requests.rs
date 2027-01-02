@@ -442,12 +442,12 @@ fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
     }
     let unordered = of("host_references", &retire);
     refused_with_id(&unordered);
-    faults(&unordered, "out_of_range", Some("retire"));
+    faults(&unordered, "missing_member", Some("retire.order"));
     for source in ["memory", "host_records", "team"] {
         decoded(&of(source, &retire));
         let line = of(source, &ordered("0"));
         refused_with_id(&line);
-        faults(&line, "out_of_range", Some("retire"));
+        faults(&line, "unknown_member", Some("retire.order"));
     }
     for source in ["memory", "host_references"] {
         for order in ["null", r#""1""#, "1.5", "-1", "9007199254740992"] {
@@ -458,7 +458,8 @@ fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
 }
 
 /// No member of a `write`, of a form or of its content names an authority: each of these, in each of the three objects,
-/// is refused as one that no table lists. Rejects a decoder that passes over a member it does not know.
+/// is refused as one that no table of that object lists, which its fault names, with the member where another table has it.
+/// Rejects a decoder that passes over a member it does not know, and a fault that gives back a name of the caller's.
 #[test]
 fn a_write_holds_no_member_that_names_an_authority() {
     let names = "workspace principal project harness writer source_kind class user";
@@ -466,16 +467,19 @@ fn a_write_holds_no_member_that_names_an_authority() {
         let member = format!(r#""{name}":"x","#);
         for form in write_forms() {
             let line = write(&form);
-            for object in [
-                r#"{"request_id""#,
-                r#"{"content""#,
-                r#"{"key""#,
-                r#"{"category""#,
+            let word = form.split('"').nth(1).unwrap();
+            for (object, holder) in [
+                (r#"{"request_id""#, "write"),
+                (r#"{"content""#, word),
+                (r#"{"key""#, word),
+                (r#"{"category""#, "content"),
             ] {
                 let with = line.replace(object, &format!("{{{member}{}", &object[1..]));
                 if with != line {
                     refused_with_id(&with);
-                    faults(&with, "unknown_member", None);
+                    let name = Some(name).filter(|it| ["workspace", "principal"].contains(it));
+                    let at = format!("{holder}.{}", name.unwrap_or_default());
+                    faults(&with, "unknown_member", Some(&at));
                 }
             }
         }
@@ -831,7 +835,13 @@ fn each_value_of_a_result_is_held_to_its_bound() {
             decoded(&line);
         } else {
             refused_with_id(&line);
-            faults(&line, "out_of_range", Some("result"));
+            let is_named = (1..=128).contains(&work_id.len());
+            let at = if is_named {
+                "result.output"
+            } else {
+                "result.work_id"
+            };
+            faults(&line, "out_of_range", Some(at));
         }
         // An outcome lifts no bound of the name beside it.
         let form = format!(r#""result":{{"work_id":"{work_id}","outcome":"failed"}}"#);
@@ -840,7 +850,7 @@ fn each_value_of_a_result_is_held_to_its_bound() {
             decoded(&line);
         } else {
             refused_with_id(&line);
-            faults(&line, "out_of_range", Some("result"));
+            faults(&line, "out_of_range", Some("result.work_id"));
         }
     }
 }
@@ -853,7 +863,7 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
     let one = format!(r#""offer":{{"parts":[{PART}]}}"#);
     let and = |other: &str| format!("{one},{other}");
     let (unknown, repeated) = ("unknown_member", "repeated_member");
-    let of_result = Some("result");
+    let of_outcome = Some("result.outcome");
     let outcome = |word| format!(r#""result":{{"work_id":"w","outcome":"{word}"}}"#);
     for (form, what, member) in [
         (and(WORK), "out_of_range", None),
@@ -863,7 +873,12 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
         (and(&one), repeated, Some("offer")),
         (format!("{WORK},{WORK}"), repeated, Some("work")),
         (format!("{RESULT},{RESULT}"), repeated, Some("result")),
-        (r#""work":{"work_id":"w"}"#.to_owned(), unknown, None),
+        (
+            r#""work":{"work_id":"w"}"#.to_owned(),
+            unknown,
+            Some("work.work_id"),
+        ),
+        (r#""work":{"max":1}"#.to_owned(), unknown, Some("work.")),
         (r#""work":[]"#.to_owned(), "wrong_type", Some("work")),
         (r#""work":null"#.to_owned(), "wrong_type", Some("work")),
         (r#""work":true"#.to_owned(), "wrong_type", Some("work")),
@@ -876,7 +891,7 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
         (
             r#""result":{"work_id":"w","output":null}"#.to_owned(),
             "wrong_type",
-            Some("result"),
+            Some("result.output"),
         ),
         (
             r#""result":{"work_id":"w"}"#.to_owned(),
@@ -886,7 +901,7 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
         (
             r#""result":{"output":"o"}"#.to_owned(),
             "missing_member",
-            None,
+            Some("result.work_id"),
         ),
         (
             r#""result":{"work_id":"w","output":"o","outcome":"refused"}"#.to_owned(),
@@ -896,26 +911,26 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
         (
             r#""result":{"work_id":"w","outcome":"failed","outcome":"failed"}"#.to_owned(),
             repeated,
-            None,
+            of_outcome,
         ),
         (
             r#""result":{"work_id":"w","outcome":null}"#.to_owned(),
             "wrong_type",
-            of_result,
+            of_outcome,
         ),
         (
             r#""result":{"work_id":"w","outcome":7}"#.to_owned(),
             "wrong_type",
-            of_result,
+            of_outcome,
         ),
-        (outcome("taken"), "out_of_range", of_result),
-        (outcome("Refused"), "out_of_range", of_result),
-        (outcome("canceled"), "out_of_range", of_result),
-        (outcome(""), "out_of_range", of_result),
+        (outcome("taken"), "out_of_range", of_outcome),
+        (outcome("Refused"), "out_of_range", of_outcome),
+        (outcome("canceled"), "out_of_range", of_outcome),
+        (outcome(""), "out_of_range", of_outcome),
         (
             r#""result":{"outcome":"refused"}"#.to_owned(),
             "missing_member",
-            None,
+            Some("result.work_id"),
         ),
         (
             format!(r#""offer":[[{PART}]]"#),
@@ -924,16 +939,20 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
         ),
         (r#""offer":"parts""#.to_owned(), "wrong_type", Some("offer")),
         (r#""offer":null"#.to_owned(), "wrong_type", Some("offer")),
-        (r#""offer":{}"#.to_owned(), "missing_member", None),
+        (
+            r#""offer":{}"#.to_owned(),
+            "missing_member",
+            Some("offer.parts"),
+        ),
         (
             format!(r#""offer":{{"parts":{PART}}}"#),
             "wrong_type",
-            Some("offer"),
+            Some("offer.parts"),
         ),
         (
             format!(r#""offer":{{"parts":[{PART}],"source":"memory"}}"#),
             "unknown_member",
-            None,
+            Some("offer.source"),
         ),
     ] {
         let line = capture_of(&form);
@@ -949,25 +968,24 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
 /// part states none, that takes one of two or the one of a list, and one that reads a word in other letters.
 #[test]
 fn a_part_of_no_author_of_two_or_of_an_undefined_word_is_refused() {
-    let of_offer = Some("offer");
-    for (by, what, member) in [
-        ("", "missing_member", None),
-        (r#""by":["user","tool"],"#, "wrong_type", of_offer),
-        (r#""by":["user"],"#, "wrong_type", of_offer),
-        (r#""by":"user","by":"tool","#, "repeated_member", None),
-        (r#""by":"system","#, "out_of_range", of_offer),
-        (r#""by":"User","#, "out_of_range", of_offer),
-        (r#""by":"","#, "out_of_range", of_offer),
-        (r#""by":null,"#, "wrong_type", of_offer),
-        (r#""by":0,"#, "wrong_type", of_offer),
-        (r#""by":{"user":null},"#, "wrong_type", of_offer),
+    for (by, what) in [
+        ("", "missing_member"),
+        (r#""by":["user","tool"],"#, "wrong_type"),
+        (r#""by":["user"],"#, "wrong_type"),
+        (r#""by":"user","by":"tool","#, "repeated_member"),
+        (r#""by":"system","#, "out_of_range"),
+        (r#""by":"User","#, "out_of_range"),
+        (r#""by":"","#, "out_of_range"),
+        (r#""by":null,"#, "wrong_type"),
+        (r#""by":0,"#, "wrong_type"),
+        (r#""by":{"user":null},"#, "wrong_type"),
     ] {
         let part = PART.replace(r#""by":"user","#, by);
         // The part at fault stands alone and behind a whole one.
         for parts in [part.clone(), format!("{},{part}", parts(1, 1))] {
             let line = offer(&parts);
             refused_with_id(&line);
-            faults(&line, what, member);
+            faults(&line, what, Some("parts.by"));
         }
     }
 }
@@ -1064,18 +1082,18 @@ fn a_part_names_any_source_of_the_name_form_and_one_alone() {
     }
     let too_long = format!("\"{}\"", "s".repeat(65));
     let twice = r#""memory","source":"memory""#;
-    for (source, what, member) in [
-        (r#""""#, "out_of_range", Some("offer")),
-        (r#""Memory""#, "out_of_range", Some("offer")),
-        (r#""te am""#, "out_of_range", Some("offer")),
-        (&too_long, "out_of_range", Some("offer")),
-        ("null", "wrong_type", Some("offer")),
-        (r#"["memory"]"#, "wrong_type", Some("offer")),
-        (twice, "repeated_member", None),
+    for (source, what) in [
+        (r#""""#, "out_of_range"),
+        (r#""Memory""#, "out_of_range"),
+        (r#""te am""#, "out_of_range"),
+        (&too_long, "out_of_range"),
+        ("null", "wrong_type"),
+        (r#"["memory"]"#, "wrong_type"),
+        (twice, "repeated_member"),
     ] {
         let line = of_source(source);
         refused_with_id(&line);
-        faults(&line, what, member);
+        faults(&line, what, Some("parts.source"));
     }
     // The derive refuses `null` by its JSON type, so that refusal does not rest on the check of the encoded form alone:
     // a derive that read it as no source would pass the row above.
@@ -1089,18 +1107,20 @@ fn a_part_names_any_source_of_the_name_form_and_one_alone() {
 fn a_capture_holds_no_member_that_names_an_authority() {
     let names =
         "workspace principal host_session project harness model credential source operations user";
+    let of_the_contract = "workspace principal host_session source operations";
     let lines = [offer(PART), capture_of(WORK), capture_of(RESULT)];
     let objects = [
-        (&lines[0], r#"{"request_id""#),
-        (&lines[0], r#"{"parts""#),
-        (&lines[0], r#"{"id""#),
-        (&lines[1], r#"{"request_id""#),
-        (&lines[1], "{}"),
-        (&lines[2], r#"{"request_id""#),
-        (&lines[2], r#"{"work_id""#),
+        (&lines[0], r#"{"request_id""#, "capture"),
+        (&lines[0], r#"{"parts""#, "offer"),
+        (&lines[0], r#"{"id""#, "parts"),
+        (&lines[1], r#"{"request_id""#, "capture"),
+        (&lines[1], "{}", "work"),
+        (&lines[2], r#"{"request_id""#, "capture"),
+        (&lines[2], r#"{"work_id""#, "result"),
     ];
     for name in names.split(' ') {
-        for (line, object) in objects {
+        let known = of_the_contract.split(' ').find(|it| *it == name);
+        for (line, object, holder) in objects {
             decoded(line);
             if name == "source" && object == r#"{"id""# {
                 continue;
@@ -1110,7 +1130,8 @@ fn a_capture_holds_no_member_that_names_an_authority() {
             let with = line.replace(object, &with);
             assert_ne!(with, *line);
             refused_with_id(&with);
-            faults(&with, "unknown_member", None);
+            let at = format!("{holder}.{}", known.unwrap_or_default());
+            faults(&with, "unknown_member", Some(&at));
         }
     }
 }
@@ -1134,7 +1155,9 @@ fn a_form_of_a_capture_in_any_other_request_is_refused() {
             decoded(&capture_of(form));
             let with = line.replace(r#""handle":"h""#, &format!(r#""handle":"h",{form}"#));
             refused_with_id(&with);
-            faults(&with, "unknown_member", None);
+            let word = |text: &str| text.split('"').nth(1).unwrap().to_owned();
+            let at = format!("{}.{}", word(&line), word(form));
+            faults(&with, "unknown_member", Some(&at));
         }
     }
 }
@@ -1770,12 +1793,16 @@ fn a_bounded_list_ends_its_decode_at_the_first_entry_past_its_limit() {
     }
 }
 
-/// Asserts that `line` is refused with the fault `what` at `member`, as a log writes it.
+/// Asserts that `line` is refused with the fault `what` at `member`, as a log writes it: `limit`, a member of the request,
+/// `put.content`, one of the object that `put` holds, or `put.`, one there that has no name in the contract.
 fn faults(line: &str, what: &str, member: Option<&str>) {
     refused(line);
     let mut expected = json!({"what": what});
-    if let Some(member) = member {
-        expected["member"] = json!(member);
+    let (object, member) = member.map_or(("", ""), |it| it.split_once('.').unwrap_or(("", it)));
+    for (name, word) in [("object", object), ("member", member)] {
+        if !word.is_empty() {
+            expected[name] = json!(word);
+        }
     }
     let fault = serde_json::to_value(request_fault(line.as_bytes())).unwrap();
     assert_eq!(fault, expected, "{line}");
@@ -1874,7 +1901,7 @@ fn tables() -> [(&'static str, Vec<Member>); 7] {
 
 /// Each member of each request, at its place in a whole line, taken out, written twice, given a value of another type
 /// and given one out of its range, names that rule and that member; a member no table lists, put at each place, is
-/// counted and not named. A decoder that names a fixed member, the one ahead of the fault or the one behind it fails.
+/// counted and named by its request alone. A decoder that names a fixed member, the one ahead of the fault or the one behind it fails.
 #[test]
 fn each_member_at_fault_is_named_with_the_rule_it_broke() {
     let past_every_type = "9".repeat(400);
@@ -1922,17 +1949,31 @@ fn each_member_at_fault_is_named_with_the_rule_it_broke() {
             for value in ["null", r#"{"a":[1]}"#, "1.5", "1e999", &past_every_type] {
                 // A form is an object, so a member at fault is the form's own.
                 if ["retire", "offer"].contains(name) && value.starts_with('{') {
-                    faults(&with(value), "unknown_member", None);
+                    faults(&with(value), "unknown_member", Some(&format!("{name}.")));
                 } else {
                     faults(&with(value), "wrong_type", Some(name));
                 }
             }
             if !bad.is_empty() {
-                faults(&with(bad), "out_of_range", Some(name));
+                let at = match *name {
+                    "retire" => "retire.key",
+                    "offer" => "offer.parts",
+                    name => name,
+                };
+                faults(&with(bad), "out_of_range", Some(at));
             }
-            faults(&joined(("no_member_of_any", "1")), "unknown_member", None);
+            let request = format!("{operation}.");
+            faults(
+                &joined(("no_member_of_any", "1")),
+                "unknown_member",
+                Some(&request),
+            );
             // The decode's error quotes the name, which is longer than what is read of the error.
-            faults(&joined((&"é".repeat(64), "1")), "unknown_member", None);
+            faults(
+                &joined((&"é".repeat(64), "1")),
+                "unknown_member",
+                Some(&request),
+            );
         }
     }
 }
@@ -1983,10 +2024,11 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
     }
 }
 
-/// A fault inside an entry names the list where a value is at fault, and no member where the entry lacks, repeats or
-/// adds one: `key` is a member of a candidate, and named alone it would read as the Find's own.
+/// A fault inside an entry, a form or its content names the member and what holds it: `key` is a member of a candidate, and
+/// named alone it would read as the Find's own. An entry's value out of its range and an object written as a list of its
+/// values name the list or the form.
 #[test]
-fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
+fn a_fault_inside_an_entry_or_a_form_names_the_member_and_what_holds_it() {
     let candidates = |entry: &str| {
         find(&format!(
             r#""query":"q","sources":["memory"],"candidates":[{entry}],"limit":5,"deadline_ms":500"#
@@ -2005,7 +2047,12 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         (
             r#"{"source":"memory","key":7,"revision":1,"fields":[]}"#,
             "wrong_type",
-            Some("candidates"),
+            Some("candidates.key"),
+        ),
+        (
+            r#"{"source":"memory","key":"k","revision":1,"fields":["f",7]}"#,
+            "wrong_type",
+            Some("candidates.fields"),
         ),
         (r#"["memory","k",1,[]]"#, "wrong_type", Some("candidates")),
         (r#"["memory","k",1,[],5]"#, "wrong_type", Some("candidates")),
@@ -2017,17 +2064,17 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         (
             r#"{"source":"memory","revision":1,"fields":[]}"#,
             "missing_member",
-            None,
+            Some("candidates.key"),
         ),
         (
             r#"{"source":"memory","key":"k","key":"k","revision":1,"fields":[]}"#,
             "repeated_member",
-            None,
+            Some("candidates.key"),
         ),
         (
             r#"{"source":"memory","key":"k","revision":1,"fields":[],"handle":"h"}"#,
             "unknown_member",
-            None,
+            Some("candidates.handle"),
         ),
     ] {
         faults(&candidates(entry), what, member);
@@ -2036,14 +2083,14 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         (
             r#"{"source":"a","workspace":7}"#,
             "wrong_type",
-            Some("sources"),
+            Some("sources.workspace"),
         ),
         (r#"["a","ws"]"#, "wrong_type", Some("sources")),
         // A `null` that read as absent would fail as a statement with no directory, which is `out_of_range`.
         (
             r#"{"source":"a","workspace":"ws","directory":null,"existing_project":true}"#,
             "wrong_type",
-            Some("sources"),
+            Some("sources.directory"),
         ),
         (r#"["a","ws","/w",true]"#, "wrong_type", Some("sources")),
         (
@@ -2051,30 +2098,55 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
             "out_of_range",
             Some("sources"),
         ),
-        (r#"{"source":"a"}"#, "missing_member", None),
+        (
+            r#"{"source":"a"}"#,
+            "missing_member",
+            Some("sources.workspace"),
+        ),
         (
             r#"{"source":"a","workspace":"ws","handle":"h"}"#,
             "unknown_member",
-            None,
+            Some("sources.handle"),
         ),
     ] {
         faults(&reach(entry), what, member);
     }
     let list = r#""correct":{"key":"k","revision":4,"content":["c","s",""]}"#;
     let [put, correct, ..] = write_forms().map(|form| form.replace("DECISION", ""));
+    let no_summary = write_forms()[0].replace(r#""s""#, r#""""#);
+    let no_rationale = write_forms()[0].replace(r#","rationale":"""#, "");
+    let all = write_forms()[1].replace(r#""s""#, &format!("\"{}\"", "s".repeat(131_072)));
     let twice = r#""retire":{"key":"k","key":"k","revision":4}"#;
     let long = "f".repeat(512);
     let long = format!(r#""refer":{{"key":"k","revision":4,"order":1,"fields":["{long}","f"]}}"#);
     for (form, what, member) in [
-        (r#""put":{"content":7}"#, "wrong_type", Some("put")),
+        (r#""put":{"content":7}"#, "wrong_type", Some("put.content")),
+        (
+            r#""put":{"summary":"s"}"#,
+            "unknown_member",
+            Some("put.summary"),
+        ),
+        (r#""put":{}"#, "missing_member", Some("put.content")),
+        (&*no_rationale, "missing_member", Some("content.rationale")),
+        (&*no_summary, "out_of_range", Some("content.summary")),
+        (&*all, "out_of_range", Some("correct.content")),
+        (
+            r#""retire":{"key":"k","revision":"4"}"#,
+            "wrong_type",
+            Some("retire.revision"),
+        ),
         (r#""retire":["k",4]"#, "wrong_type", Some("retire")),
         (list, "wrong_type", Some("correct")),
-        (&*put, "out_of_range", Some("put")),
-        (&*correct, "out_of_range", Some("correct")),
-        (r#""retire":{"key":"k"}"#, "missing_member", None),
-        (twice, "repeated_member", None),
+        (&*put, "out_of_range", Some("content.category")),
+        (&*correct, "out_of_range", Some("content.category")),
+        (
+            r#""retire":{"key":"k"}"#,
+            "missing_member",
+            Some("retire.revision"),
+        ),
+        (twice, "repeated_member", Some("retire.key")),
         (r#""refer":["k",4,1,[]]"#, "wrong_type", Some("refer")),
-        (&*long, "out_of_range", Some("refer")),
+        (&*long, "out_of_range", Some("refer.fields")),
     ] {
         faults(&write(form), what, member);
     }
@@ -2083,23 +2155,45 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         (
             r#"{"id":"p-1","by":"user","text":7}"#,
             "wrong_type",
-            Some("offer"),
+            Some("parts.text"),
         ),
         (
             r#"{"id":"","by":"user","text":"t"}"#,
             "out_of_range",
-            Some("offer"),
+            Some("parts.id"),
         ),
-        (r#"{"id":"p-1","by":"user"}"#, "missing_member", None),
+        (
+            r#"{"id":"p-1","by":"user","text":"t"},{"id":"p-1","by":"tool","text":"u"}"#,
+            "out_of_range",
+            Some("parts.id"),
+        ),
+        (
+            r#"{"id":"p-1","by":"user","text":""}"#,
+            "out_of_range",
+            Some("parts.text"),
+        ),
+        (
+            r#"{"id":"p-1","by":"user"}"#,
+            "missing_member",
+            Some("parts.text"),
+        ),
+        ("", "out_of_range", Some("offer.parts")),
+        (
+            r#"{"id":"p-1","by":"user","text":"t","role":"user"}"#,
+            "unknown_member",
+            Some("parts."),
+        ),
         (
             r#"{"id":"p-1","by":"user","text":"t","handle":"h"}"#,
             "unknown_member",
-            None,
+            Some("parts.handle"),
         ),
     ] {
         faults(&offer(part), what, member);
     }
-    faults(&offer(&parts(33, 1)), "out_of_range", Some("offer"));
+    for past in [parts(33, 1), parts(32, 2_049)] {
+        faults(&offer(&past), "out_of_range", Some("offer.parts"));
+    }
 }
 
 /// The place of a fault is counted in bytes of the line as it stands: a member behind text of several bytes a
@@ -2115,8 +2209,8 @@ fn a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name() {
     faults(&escaped, "wrong_type", Some("limit"));
 }
 
-/// Each member of the request types is one a fault can name: a member added to a type and not to the list the fault
-/// takes its names from would be passed over, and the member behind it named.
+/// Each member of the request types, and of the objects in them, is one a fault can name with what holds it: a member added to
+/// a type and not to the list the fault takes its names from would be passed over, and the one that holds it named.
 #[test]
 fn every_member_of_the_request_types_can_be_named() {
     let text = || "k".to_owned();
@@ -2139,7 +2233,12 @@ fn every_member_of_the_request_types_can_be_named() {
             sources: vec![text()],
             limit: 1,
             deadline_ms: 1,
-            candidates: Some(Vec::new()),
+            candidates: Some(vec![Candidate {
+                source: text(),
+                key: text(),
+                revision: 1,
+                fields: vec![text()],
+            }]),
         }),
         Request::Read(ReadRequest {
             request_id: text(),
@@ -2155,8 +2254,8 @@ fn every_member_of_the_request_types_can_be_named() {
             sources: vec![ReachSource {
                 source: text(),
                 workspace: text(),
-                directory: None,
-                existing_project: false,
+                directory: Some("/".to_owned()),
+                existing_project: true,
             }],
         }),
         Request::End(EndRequest {
@@ -2166,14 +2265,29 @@ fn every_member_of_the_request_types_can_be_named() {
         }),
     ];
     let writes = write_forms().map(|form| decoded(&write(&form)));
-    let capture = decoded(&offer(PART));
-    for request in requests.into_iter().chain(writes).chain([capture]) {
+    let sourced = PART.replace(r#""text":"t""#, r#""text":"t","source":"memory""#);
+    let outcome = capture_of(r#""result":{"work_id":"w","outcome":"failed"}"#);
+    let captures = [offer(&sourced), capture_of(RESULT), outcome].map(|line| decoded(&line));
+    for request in requests.into_iter().chain(writes).chain(captures) {
         let whole = serde_json::to_value(&request).unwrap();
         let (operation, body) = whole.as_object().unwrap().iter().next().unwrap();
-        for member in body.as_object().unwrap().keys() {
-            let mut line = whole.clone();
-            line[operation][member] = Value::Null;
-            faults(&line.to_string(), "wrong_type", Some(member));
+        // Each object on the line: the place of it, and the name of the member that holds it.
+        let mut objects = vec![(format!("/{operation}"), None, body)];
+        while let Some((place, holder, object)) = objects.pop() {
+            for (member, value) in object.as_object().unwrap() {
+                let mut line = whole.clone();
+                line.pointer_mut(&place).unwrap()[member] = Value::Null;
+                let at = holder.map_or(member.clone(), |holder| format!("{holder}.{member}"));
+                faults(&line.to_string(), "wrong_type", Some(&at));
+                let within = format!("{place}/{member}");
+                match value {
+                    Value::Object(_) => objects.push((within, Some(member), value)),
+                    Value::Array(entries) if entries[0].is_object() => {
+                        objects.push((format!("{within}/0"), Some(member), &entries[0]));
+                    }
+                    _ => {}
+                }
+            }
         }
     }
 }

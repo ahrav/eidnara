@@ -70,10 +70,10 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 /// the line of a `refer` or a `retire` of `host_references`, which is that word, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
-///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
-///   this build does not take, `not_served` and that member; for a well-formed `reach` that names one memory twice,
-///   `out_of_range` and `sources`; for a well-formed Bind of version 2 whose principal holds a NUL, `out_of_range` and
-///   `principal`.
+///   broke, and, where [`request_fault`] names them, `member`, the member at fault, and `object`, the member that holds it;
+///   for a Find whose `candidates` this build does not take, `not_served` and that member; for a well-formed `reach` that
+///   names one memory twice, `out_of_range` and `sources`; for a well-formed Bind of version 2 whose principal holds a
+///   NUL, `out_of_range` and `principal`.
 /// - `cause` for the `daemon_unreachable` of a Bind or a `reach`: the word of the [`Cause`]: `discovery_failed`,
 ///   `discovery_replaced`, `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`,
 ///   `connection_retired`, `connect_failed`, `another_build` or `route_not_opened`; a `reach` names the last, or
@@ -1079,7 +1079,7 @@ mod tests {
                 faulted(None, "unread", None),
                 faulted(None, "not_json", None),
                 faulted(None, "not_json", None),
-                faulted(Some("f-1"), "unknown_member", None),
+                faulted(Some("f-1"), "unknown_member", Some("find.")),
                 answered(Some("f-1"), "denied"),
                 answered(Some(escaped), "denied"),
                 json!({"event": "input_ended"}),
@@ -1298,12 +1298,16 @@ mod tests {
         );
     }
 
-    /// The log's `answered` line of a line refused with `malformed_request`.
+    /// The log's `answered` line of a line refused with `malformed_request`. Where the fault names an object, it stands ahead
+    /// of a dot, and the member, where it names one, behind.
     fn faulted(request_id: Option<&str>, what: &str, member: Option<&str>) -> Value {
         let mut note = answered(request_id, "malformed_request");
         note["fault"] = json!({"what": what});
-        if let Some(member) = member {
-            note["fault"]["member"] = json!(member);
+        let (object, member) = member.map_or(("", ""), |it| it.split_once('.').unwrap_or(("", it)));
+        for (name, word) in [("object", object), ("member", member)] {
+            if !word.is_empty() {
+                note["fault"][name] = json!(word);
+            }
         }
         note
     }
@@ -1333,19 +1337,25 @@ mod tests {
         assert_eq!(String::from_utf8(output).unwrap(), answers);
     }
 
-    /// Sixteen lines a host's author can write in a first hour, each with one fault put into it by hand: the log
-    /// names the rule the line broke and, where the contract's table holds the member at fault, the member. A
-    /// gateway that computed the fault and left it off its log fails at the first row, and so does one that wrote
-    /// it on the answer.
+    /// Lines a host's author can write in a first hour, each with one fault put into it by hand: the log names the rule the
+    /// line broke, the member at fault, where a table of the contract holds it, and the object that it stands in, where that
+    /// is not the request. A gateway that computed the fault and left it off its log fails at the first row, and so does one
+    /// that wrote it on the answer. One that names a form for what stands in it, or nothing, fails in the last rows.
     #[test]
     #[rustfmt::skip]
-    fn the_log_names_the_fault_of_each_of_sixteen_refused_lines() {
+    fn the_log_names_the_fault_of_each_refused_line() {
         let bind = |id: &str, body: &str| format!(r#"{{"bind":{{"request_id":"{id}",{body}}}}}"#);
         let find = |id: &str, body: &str| format!(r#"{{"find":{{"request_id":"{id}","handle":"h",{body}}}}}"#);
         let read = |id: &str, body: &str| {
             format!(r#"{{"read":{{"request_id":"{id}","handle":"h","source":"memory","key":"k",{body}}}}}"#)
         };
         let rest = r#""workspace":"ws","principal":"p","host_session":"s","sources":["memory"],"operations":["find","read"]"#;
+        let write = |id: &str, source: &str, form: &str| {
+            format!(r#"{{"write":{{"request_id":"{id}","handle":"h","source":"{source}","write_id":"w","deadline_ms":500,{form}}}}}"#)
+        };
+        let offer = |id: &str, part: &str| {
+            format!(r#"{{"capture":{{"request_id":"{id}","handle":"h","deadline_ms":500,"offer":{{"parts":[{{{part}}}]}}}}}}"#)
+        };
         let rows = [
             (bind("m01", &format!(r#""versions":1,{rest}"#)), Some("m01"), "wrong_type", Some("versions")),
             (bind("m02", r#""versions":[1],"workspace":"ws","principal":"p","sources":["memory"],"operations":["find"]"#),
@@ -1363,7 +1373,7 @@ mod tests {
             (find("m08", r#""query":"tabs","sources":"memory","limit":5,"deadline_ms":500"#),
                 Some("m08"), "wrong_type", Some("sources")),
             (find("m09", r#""query":"tabs","sources":["memory"],"limit":5,"deadline_ms":500,"workspace":"ws""#),
-                Some("m09"), "unknown_member", None),
+                Some("m09"), "unknown_member", Some("find.workspace")),
             (find("m10", r#""query":"tabs","sources":["memory"],"limit":5,"deadline_ms":10000"#),
                 Some("m10"), "out_of_range", Some("deadline_ms")),
             (find("m11", r#""query":"tabs","sources":["memory"],"limit":5.0,"deadline_ms":500"#),
@@ -1377,6 +1387,18 @@ mod tests {
             (find("m15", r#""query":"tabs","sources":["memory"],"limit":5,"deadline_ms":500,"#), None, "not_json", None),
             (find("m16", r#""query":"tabs","sources":["memory"],"limit":4294967296,"deadline_ms":500"#),
                 Some("m16"), "out_of_range", Some("limit")),
+            (write("m17", "memory", r#""put":{"category":"NOTE","summary":"s","rationale":""}"#),
+                Some("m17"), "unknown_member", Some("put.category")),
+            (write("m18", "memory", r#""put":{"content":{"category":"NOTE","summary":"s"}}"#),
+                Some("m18"), "missing_member", Some("content.rationale")),
+            (write("m19", "memory", r#""correct":{"key":"k","revision":"1","content":{"category":"NOTE","summary":"s","rationale":""}}"#),
+                Some("m19"), "wrong_type", Some("correct.revision")),
+            (write("m20", "memory", r#""retire":{"key":"k","revision":1,"order":1}"#),
+                Some("m20"), "unknown_member", Some("retire.order")),
+            (write("m21", "host_references", r#""retire":{"key":"k","revision":1}"#),
+                Some("m21"), "missing_member", Some("retire.order")),
+            (offer("m22", r#""id":"p1","by":"human","text":"hello""#), Some("m22"), "out_of_range", Some("parts.by")),
+            (offer("m23", r#""id":"p1","role":"user","text":"hello""#), Some("m23"), "unknown_member", Some("parts.")),
         ];
         assert_faults(&rows);
     }

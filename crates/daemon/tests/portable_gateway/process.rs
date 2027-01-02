@@ -1712,7 +1712,7 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         (bind_with("sources", json!([format!("{word}-1")])), "out_of_range", Some("sources")),
         (bind_with("operations", json!([word, word])), "out_of_range", Some("operations")),
         (bind_with("directory", json!(word)), "out_of_range", Some("directory")),
-        (bind_with(word, json!(1)), "unknown_member", None),
+        (bind_with(word, json!(1)), "unknown_member", Some("bind.")),
         (find_with(word, "limit", json!(word)), "wrong_type", Some("limit")),
         (find_with(word, "sources", json!({word: word})), "wrong_type", Some("sources")),
         (twice.into_bytes(), "repeated_member", Some("handle")),
@@ -1720,7 +1720,7 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         (unknown_operation.to_string().into_bytes(), "no_operation", None),
         (json!([word]).to_string().into_bytes(), "no_operation", None),
         (candidates(json!({"source": word, "key": word, "revision": 1, "fields": [word]})), "out_of_range", Some("candidates")),
-        (candidates(json!({"source": word, word: word})), "unknown_member", None),
+        (candidates(json!({"source": word, word: word})), "unknown_member", Some("candidates.")),
         (candidates(json!({"source": "memory", "key": word, "revision": 1, "fields": [word]})), "not_served", Some("candidates")),
         (word.as_bytes().to_vec(), "not_json", None),
         ([word.as_bytes(), b"\xff"].concat(), "unread", None),
@@ -1768,7 +1768,11 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
     for ((line, what, member), note) in rows.iter().zip(&faults) {
         let mut fault = json!({"what": what});
         if let Some(member) = member {
-            fault["member"] = json!(member);
+            // What stands ahead of a dot is the object that holds a member which no table lists.
+            let (name, word) = member
+                .strip_suffix('.')
+                .map_or(("member", *member), |it| ("object", it));
+            fault[name] = json!(word);
         }
         let line = String::from_utf8_lossy(&line[..line.len().min(200)]);
         assert_eq!(note["fault"], fault, "{line}");

@@ -289,6 +289,7 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
             "An argument or a member of one is {is}, or is one that `memory_write` does not take."
         )
     };
+    let of = |member, object, is| format!("The member `{member}` of `{object}` is {is}.");
     let content = r#"{"category":"FACT","summary":"zebrine","rationale":""}"#;
     let good = format!(r#""source":"memory","write_id":"a-lamp","put":{{"content":{content}}}"#);
     let with = |member: &str| format!("{{{good},{member}}}");
@@ -317,9 +318,9 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
         (with(r#""retire":{"key":"k","revision":1}"#), "out_of_range", no_form.to_owned()),
         (instead(&form, ""), "out_of_range", no_form.to_owned()),
         (instead(r#""write_id":"a-lamp","#, ""), "missing_member", "The argument `write_id` is missing.".to_owned()),
-        (instead(r#","rationale":"""#, ""), "missing_member", or_else("missing")),
-        (instead(r#""FACT""#, r#"" ""#), "out_of_range", "The argument `put` or a member of it is out of its range.".to_owned()),
-        (instead(&form, r#","correct":{"key":"k","revision":"1","content":{}}"#), "wrong_type", "The argument `correct` or a member of it is of the wrong type.".to_owned()),
+        (instead(r#","rationale":"""#, ""), "missing_member", of("rationale", "content", "missing")),
+        (instead(r#""FACT""#, r#"" ""#), "out_of_range", of("category", "content", "out of its range")),
+        (instead(&form, r#","correct":{"key":"k","revision":"1","content":{}}"#), "wrong_type", of("revision", "correct", "of the wrong type")),
         (instead(r#""zebrine","rationale":"""#, &format!(r#""{}""#, "zebrine".repeat(10_000))), "missing_member", or_else("missing")),
         (with(r#""refer":1,"candidates":1,"candidates":2"#), "not_served", unknown),
         (instead(r#""a-lamp""#, "7"), "wrong_type", "The argument `write_id` is of the wrong type.".to_owned()),

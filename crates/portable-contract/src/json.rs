@@ -327,10 +327,6 @@ impl<'a> Reader<'a> {
         Self { text, at: 0 }
     }
 
-    pub(crate) fn at(&self) -> usize {
-        self.at
-    }
-
     /// The next byte that is no white space, left unread.
     pub(crate) fn peek(&mut self) -> Option<u8> {
         self.at = blank(self.text.as_bytes(), self.at);
@@ -366,6 +362,39 @@ impl<'a> Reader<'a> {
                 return None;
             }
         }
+    }
+
+    /// Moves to the value, in the list or the object that stands ahead, that holds the place `at`: it begins at it or
+    /// ahead and ends at it or behind, or is no JSON from there on. Gives the value's name, which an entry of a list has not;
+    /// `None` where no value holds the place, and for a value that is no list and no object.
+    pub(crate) fn enter(&mut self, at: usize) -> Option<Option<Text<'a>>> {
+        let end = match self.peek()? {
+            b'{' => b'}',
+            b'[' => b']',
+            _ => return None,
+        };
+        self.at += 1;
+        while self.peek()? != end {
+            let mut name = None;
+            if end == b'}' {
+                name = Some(self.take(b'"').then(|| self.quoted())??);
+                if !self.take(b':') {
+                    return None;
+                }
+            }
+            self.peek()?;
+            let value = self.at;
+            let read = self.pass();
+            if value <= at && (read.is_none() || self.at >= at) {
+                self.at = value;
+                return Some(name);
+            }
+            read?;
+            if !self.take(b',') {
+                return None;
+            }
+        }
+        None
     }
 
     /// Passes over one value of any kind and depth, checking its form alone.
