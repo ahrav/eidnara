@@ -91,6 +91,12 @@ describe("TUI context RPC data", () => {
         expect(await loadSidebarSnapshot(sessionId, directory)).toMatchObject({ inputTokens: 0 });
         response = { error: "database busy again" };
         expect(await loadSidebarSnapshot(sessionId, directory)).toMatchObject({ inputTokens: 0 });
+
+        // The daemon refuses the session: what an earlier answer said of it can be another person's.
+        response = { error: "database busy again", refused: true };
+        expect(await loadSidebarSnapshot(sessionId, directory)).toBeUndefined();
+        response = { error: "database busy again" };
+        expect(await loadSidebarSnapshot(sessionId, directory)).toBeUndefined();
     });
 
     test("that Eidnara was updated is remembered as the counts are, until a snapshot comes, and no other text passes", async () => {

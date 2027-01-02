@@ -389,9 +389,9 @@ async function fetchRustSessionStatus(
             value.error && typeof value.error === "object"
                 ? (value.error as Record<string, unknown>)
                 : undefined;
-        throw new Error(
-            `session.status returned ${String(detail?.code ?? detail?.message ?? value.error ?? "ok=false")}`,
-        );
+        const told = String(detail?.code ?? detail?.message ?? value.error ?? "ok=false");
+        const error = new Error(`session.status returned ${told}`);
+        throw Object.assign(error, { code: detail?.code });
     }
     return value as RustSessionStatus;
 }
@@ -977,9 +977,13 @@ export function registerRpcHandlers(
             // behind a long question for the queue the second read can go to the daemon with no event of the session. It has
             // what is left of the first read's two seconds. The first answer stands for each part that this read does not
             // bring whole: for both where it is late or rejects, and for the memories where their read, which rejects
-            // nothing, answers with a state and no rows.
+            // nothing, answers with a state and no rows. Behind a refusal of the session it stands for nothing.
             const again = () => withTimeout(load(), latest - performance.now(), "a late status");
-            const [moduleStatus, second] = asks ? await again().catch(() => first) : first;
+            const firstStands = (error: unknown) => {
+                if (refusedStatusAdvice(error)) throw error;
+                return first;
+            };
+            const [moduleStatus, second] = asks ? await again().catch(firstStands) : first;
             const isWhole = second.state.kind === "available" || leavesCanonicalRows(second.state);
             const memory = isWhole ? second : first[1];
             // The sidebar shows no name.
@@ -1120,7 +1124,10 @@ export function registerRpcHandlers(
         const { dir, owner } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, true);
         if (inputs === SESSION_OUTDATED) return { error: inputs };
-        if (typeof inputs === "string") return { error: "sidebar snapshot unavailable" };
+        if (typeof inputs === "string") {
+            const refused = inputs === REFUSED_STATUS_ADVICE || undefined;
+            return { error: "sidebar snapshot unavailable", refused };
+        }
         return buildSidebarSnapshotRpcResponse(
             sessionId,
             inputs.root,

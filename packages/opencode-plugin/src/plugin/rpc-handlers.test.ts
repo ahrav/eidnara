@@ -495,6 +495,33 @@ describe("registerRpcHandlers", () => {
             const { handlers } = register({}, status);
             const detail = await handlers.get("status-detail")?.({ sessionId: "ses-refused" });
             expect((detail as { stillHolds?: string }).stillHolds).toBe(advice);
+            // The sidebar is told of the refusal alone, and lets go of what it has shown of the session.
+            const row = await handlers.get("sidebar-snapshot")?.({ sessionId: "ses-refused" });
+            const refused = advice && true;
+            expect(row).toEqual({ error: "sidebar snapshot unavailable", refused });
+        }
+    });
+
+    // A named pass can take the session while the queue is asked for. Rejects a dialog that shows the counts of its first read.
+    test("status-detail shows no count of a session that the daemon refuses at the second read, thrown or as an answer", async () => {
+        const refusal = { code: "session_unresolved", message: "start anew." };
+        for (const refuses of [
+            () => Promise.reject(new HostCallError("terminal", refusal.message, refusal.code)),
+            async () => ({ ok: false, error: refusal }),
+        ]) {
+            const { handlers, client, calls } = register({}, DAEMON_STATUS);
+            const { call } = client;
+            Object.assign(client, {
+                call: async (...args: Parameters<typeof call>) => {
+                    const answer = await call(...args);
+                    return calls.length === 1 ? answer : refuses();
+                },
+                captureQueue: async () => clearSessionPollCaches("ses-taken"),
+            });
+            const detail = await handlers.get("status-detail")?.({ sessionId: "ses-taken" });
+            expect(calls.length).toBe(2);
+            expect(detail?.history_segmentCount).toBeUndefined();
+            expect((detail as { stillHolds?: string }).stillHolds).toContain("set it again");
         }
     });
 

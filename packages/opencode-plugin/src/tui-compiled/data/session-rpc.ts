@@ -54,7 +54,7 @@ function isRpcError(value: unknown): value is { error: unknown } {
 /**
  * The client caches the newest answer by session for a call that brings none.
  * - RPC call fails before an answer is received (timeout, abort, parse error)
- *   - Server returns any other error envelope
+ *   - Server returns any other error envelope, but for one that says that the daemon refuses the session
  *
  * The 5-minute staleness ceiling prevents old data after long disconnects.
  */
@@ -109,13 +109,15 @@ export async function loadSidebarSnapshot(
 ): Promise<SidebarSnapshot | string | undefined> {
     if (!rpcClient) return recallSidebarSnapshot(sessionId, directory);
     try {
-        const result = await rpcClient.call<SidebarSnapshot>("sidebar-snapshot", {
-            sessionId,
-            directory,
-        });
+        const result = await rpcClient.call<SidebarSnapshot & { refused?: boolean }>(
+            "sidebar-snapshot",
+            { sessionId, directory },
+        );
         if (isRpcError(result)) {
             if (result?.error === SESSION_OUTDATED)
                 rememberSidebarSnapshot(SESSION_OUTDATED, stickyKey(sessionId, directory));
+            // The daemon refuses the session, so the counts of an earlier answer can be another person's.
+            if (result?.refused) stickySidebarCache.delete(stickyKey(sessionId, directory));
             return recallSidebarSnapshot(sessionId, directory);
         }
         // Every successful snapshot, including a zero-token one, becomes the newest cached value so a later failure replays current memory counts.
