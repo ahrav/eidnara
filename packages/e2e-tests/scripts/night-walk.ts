@@ -21,7 +21,10 @@
  *   - `stale`: `m4a` the person marks the decision stale and has typed nothing else; `m4b` she then types the new rule;
  *   - `stale-replace`: `m4r` she marks the decision stale and types the correction, which the reader names as its
  *     replacement;
- *   - `replace-stale`: `m2s` the correction replaced the decision, and she marks the correction stale too.
+ *   - `replace-stale`: `m2s` the correction replaced the decision, and she marks the correction stale too;
+ *   - `words`: `mw` she types the correction in words of her own, which `NIGHT_CORRECTION` gives, and the reader names
+ *     the decision as the rule that it replaces; `mw2` the first harness's next session. `NIGHT_NEW` is a word by which
+ *     such a correction is told where it holds no value, and `NIGHT_SEARCH` the words that the night's task looks for.
  *
  * Run it from `packages/e2e-tests` as `scripts/typed-walk.ts` says for itself, with the same builds:
  *
@@ -69,12 +72,14 @@ import { isolate } from "./pair-memory";
 import { enterOwn, makePlace } from "./typed-walk";
 
 const OLD_VALUE = "zq17";
-const NEW_VALUE = "kw83";
-const corrected = DECISION.typed.replace(OLD_VALUE, NEW_VALUE);
+/** The correction's new value, or with `NIGHT_NEW` the word by which a correction in other words is told. */
+const NEW_VALUE = process.env.NIGHT_NEW || "kw83";
+/** The correction as she types it: the decision with the new value, or with `NIGHT_CORRECTION` her own words. */
+const corrected = process.env.NIGHT_CORRECTION || DECISION.typed.replace(OLD_VALUE, "kw83");
 const CORRECTION: Rule = { typed: corrected, quote: corrected, stated: corrected };
 const QUESTION = "What is left to do here?";
 /** Words of both rules, and of neither value. */
-const SEARCH = "temporary file prefix";
+const SEARCH = process.env.NIGHT_SEARCH || "temporary file prefix";
 
 type Harness = "Pi" | "OpenCode";
 type Place = "root" | "bare";
@@ -85,7 +90,8 @@ type Flow =
     | "stale-replace"
     | "reject"
     | "replace-stale"
-    | "replace-now";
+    | "replace-now"
+    | "words";
 const other = (harness: Harness): Harness => (harness === "Pi" ? "OpenCode" : "Pi");
 
 const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");
@@ -99,7 +105,7 @@ const WAIT_MS = 180_000;
 function holds(text: string): string {
     const found = [
         ...(text.includes(OLD_VALUE) ? ["decision"] : []),
-        ...(text.includes(NEW_VALUE) ? ["correction"] : []),
+        ...(text.includes(NEW_VALUE) || text.includes(corrected) ? ["correction"] : []),
     ];
     return found.join("+") || "neither";
 }
@@ -314,6 +320,8 @@ interface TaskRun {
         readonly label?: string;
         readonly beside?: number;
         readonly holds: string;
+        /** The summary of the printed record, which is made up as every text of the walk is. */
+        readonly summary?: string;
     };
 }
 
@@ -338,7 +346,13 @@ async function startTask(stateFile: string, directory: string, dataDir: string):
     let result: TaskRun["result"];
     try {
         const { told, label, content, beside } = JSON.parse(printed);
-        result = { told, label, beside, holds: holds(JSON.stringify(content)) };
+        result = {
+            told,
+            label,
+            beside,
+            holds: holds(JSON.stringify(content)),
+            summary: content?.summary,
+        };
     } catch {}
     return {
         status,
@@ -453,10 +467,19 @@ async function walk(
         opened.unshift({ dispose: () => product.stop() });
         const { live, sentinel } = product.peers;
         const replaces = flow !== "beside" && flow !== "stale" && flow !== "reject";
+        /** What the reader of the correction was shown of the stored memories, and what it answered, each time it was asked. */
+        const readings: string[] = [];
         live.says = (caller, { lastUser }) => {
             if (caller !== "memory_capture") return undefined;
             try {
-                return extraction(lastUser, replaces);
+                const answer = extraction(lastUser, replaces);
+                if (asksOf(lastUser, CORRECTION)) {
+                    const { existing_memories } = JSON.parse(lastUser.slice(lastUser.indexOf("{")));
+                    readings.push(
+                        `existing_memories: ${JSON.stringify(existing_memories)}; answered: ${answer}`,
+                    );
+                }
+                return answer;
             } catch (error) {
                 fault ??= error;
                 return "";
@@ -585,6 +608,7 @@ async function walk(
             (await storedRows(host, last as never)).map(({ id: row, summary, visibility }) => ({
                 id: row,
                 holds: holds(summary),
+                summary,
                 visibility,
             }));
         const stored = (rule: Rule) =>
@@ -758,6 +782,30 @@ async function walk(
                 session: true,
                 note: `show ${firstId}: ${shown}\n=====\nlist ${firstId}: ${listed}`,
             });
+        } else if (flow === "words") {
+            await say(CORRECTION.typed);
+            const came = await correctionCame();
+            await Bun.sleep(3_000);
+            await night(
+                "mw: she types the correction in words of her own, and the reader names the decision as replaced",
+                {
+                    session: true,
+                    fresh: true,
+                    note: `typed: ${CORRECTION.typed}; a row with it came within a minute: ${came}; the readings: ${readings.join(" || ")}`,
+                },
+            );
+            // The next morning, in the first harness again: what its new session is given.
+            await end();
+            await open(first);
+            const given = standingRules(await say(QUESTION));
+            write({
+                first,
+                place: placeName,
+                flow,
+                moment: "mw2: the first harness's next session",
+                rows: await rows(),
+                note: `the block of its first request: ${JSON.stringify(given)}`,
+            });
         } else if (flow === "stale-replace") {
             const answer = await markStale();
             await say(CORRECTION.typed);
@@ -824,6 +872,7 @@ async function main(): Promise<number> {
             "reject",
             "replace-stale",
             "replace-now",
+            "words",
         ] as const
     ).filter((one) => args.includes(one));
     const flows: Flow[] = named.length > 0 ? named : ["replace", "beside", "stale"];
