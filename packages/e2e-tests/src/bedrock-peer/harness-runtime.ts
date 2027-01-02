@@ -98,6 +98,7 @@ export function detectHarnessRuntimeSources():
 export function pinnedOpencodeOnPath():
     | { ok: true; root: string; binary: string }
     | { ok: false; reason: string } {
+    if (!OPENCODE) return { ok: false, reason: "no OpenCode is pinned for this machine" };
     const opencode = readManifest(OPENCODE_MANIFEST);
     const opencodePath = onPath("opencode");
     if (!opencodePath) return { ok: false, reason: "opencode is not on PATH" };
@@ -121,6 +122,7 @@ export function requireStartedOpencode(
 
 /** The `node` on PATH is the runtime the Pi closure pins; `root` holds its binary. */
 export function pinnedNodeOnPath(): { ok: true; root: string } | { ok: false; reason: string } {
+    if (!PI) return { ok: false, reason: "no Pi is pinned for this machine" };
     const pi = readManifest(PI_MANIFEST);
     const nodePath = onPath("node");
     if (!nodePath) return { ok: false, reason: "node is not on PATH" };

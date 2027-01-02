@@ -34,7 +34,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { log } from "../logger";
-import { platformOf } from "../platform";
+import { glibcVersion, platformOf } from "../platform";
 import type { InstallLayout } from "./contract-vocabulary";
 import { ancestorFault, faultOf, isSafeAncestor } from "./paths";
 
@@ -99,20 +99,6 @@ export interface PlatformReaders {
     procSelfFdUsable: () => boolean;
 }
 
-function detectGlibcVersion(): string | null {
-    try {
-        const report: unknown = process.report?.getReport?.();
-        if (typeof report === "object" && report !== null) {
-            const header = (report as { header?: { glibcVersionRuntime?: unknown } }).header;
-            const version = header?.glibcVersionRuntime;
-            if (typeof version === "string" && version.length > 0) return version;
-        }
-    } catch {
-        // fall through to the conservative null below
-    }
-    return null;
-}
-
 /** `statfs` reports `PROC_SUPER_MAGIC` as `f_type` for procfs mounts. */
 const PROC_SUPER_MAGIC = 0x9fa0n;
 
@@ -158,7 +144,7 @@ export const defaultPlatformReaders: PlatformReaders = {
     platform: process.platform,
     arch: process.arch,
     kernelRelease: () => os.release(),
-    glibcVersion: detectGlibcVersion,
+    glibcVersion,
     procSelfFdUsable: detectProcSelfFd,
 };
 

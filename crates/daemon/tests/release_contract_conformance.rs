@@ -214,16 +214,44 @@ fn provider_credential_matrix_matches_the_published_doc() {
     );
 }
 
-/// The targets of the contract's supported platforms.
-fn supported_targets() -> Vec<String> {
+/// The contract's supported platforms.
+fn supported_platforms() -> Vec<serde_json::Value> {
     let contract: serde_json::Value =
         serde_json::from_str(daemon::release_contract::RELEASE_CONTRACT_JSON)
             .expect("release contract parses");
     let rows = contract["platforms"]["supported"].as_array();
-    rows.expect("contract lists supported platforms")
+    rows.expect("contract lists supported platforms").clone()
+}
+
+fn target_of(row: &serde_json::Value) -> &str {
+    row["target"].as_str().expect("platform target")
+}
+
+/// The target of the row for the machine that this test is built for, by what the compiler says of it and not by what
+/// `build.rs` wrote.
+fn target_here() -> Option<String> {
+    let machine = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    let libc = if cfg!(target_env = "gnu") {
+        "glibc"
+    } else {
+        ""
+    };
+    supported_platforms()
         .iter()
-        .map(|row| row["target"].as_str().expect("platform target").to_owned())
-        .collect()
+        .find(|row| row["native_target"] == machine.as_str() && row["libc"] == libc)
+        .map(|row| target_of(row).to_owned())
+}
+
+/// A build for a machine with a row has that row, and with it `cfg(supported_platform)`. Without the cfg the tests that
+/// it gates are left out without a word.
+#[test]
+fn a_build_for_a_supported_machine_has_its_row_and_the_cfg() {
+    let platform = daemon::release_contract::BUILD_PLATFORM;
+    assert_eq!(
+        platform.map(|platform| platform.target.to_owned()),
+        target_here()
+    );
+    assert_eq!(cfg!(supported_platform), target_here().is_some());
 }
 
 /// Each supported platform has a closure for each release that the lock names, whose digest is the one that the daemon
@@ -253,17 +281,18 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
         .map(|(name, version, _)| (*name, *version))
         .collect();
     assert_eq!(releases.len(), locked.len(), "each release is locked once");
-    let build = daemon::release_contract::BUILD_PLATFORM.map(|platform| platform.target);
+    let here = target_here();
     let embedded = daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES;
     assert_eq!(
         embedded.len(),
-        build.map_or(0, |_| locked.len()),
+        here.as_ref().map_or(0, |_| locked.len()),
         "a build embeds the closures of its platform"
     );
-    for (target, (at, (name, version, entry))) in supported_targets()
+    for (row, (at, (name, version, entry))) in supported_platforms()
         .iter()
-        .flat_map(|target| locked.iter().enumerate().map(move |one| (target, one)))
+        .flat_map(|row| locked.iter().enumerate().map(move |one| (row, one)))
     {
+        let target = target_of(row);
         let closure = &lock["platforms"][target]["closures"][name][version];
         let manifest_path = closure["manifest_path"]
             .as_str()
@@ -274,7 +303,7 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
             env!("CARGO_MANIFEST_DIR")
         ))
         .expect("locked manifest path is readable");
-        if build == Some(target) {
+        if here.as_deref() == Some(target) {
             assert!(
                 embedded[at] == (*name, digest, on_disk.as_str()),
                 "the embedded closures are the locked ones, each harness's first and then its also_qualified: {name} {version}"
@@ -412,9 +441,10 @@ fn the_pi_manifest_path_names_the_locked_pi_and_node_releases() {
     let node = lock["harness_runtimes"]["node"]
         .as_str()
         .expect("lock names the Node release");
-    for target in supported_targets() {
-        let platform = target.strip_suffix("-gnu").expect("a glibc target");
-        let closures = &lock["platforms"][&target]["closures"]["pi"];
+    for row in supported_platforms() {
+        let machine = |key: &str| row[key].as_str().expect("the row's machine").to_owned();
+        let platform = format!("{}-{}", machine("os"), machine("cpu"));
+        let closures = &lock["platforms"][target_of(&row)]["closures"]["pi"];
         for (pi, closure) in closures.as_object().expect("the platform's Pi closures") {
             let name = format!("pi-{platform}-{pi}-node-{node}.json");
             assert_eq!(
@@ -451,9 +481,13 @@ fn lock_platform_blocks_match_the_release_contract() {
     }
 
     let blocks = lock["platforms"].as_object().expect("the lock's platforms");
+    let supported = supported_platforms();
     assert_eq!(
-        blocks.keys().cloned().collect::<Vec<_>>(),
-        supported_targets(),
+        blocks
+            .keys()
+            .map(String::as_str)
+            .collect::<std::collections::BTreeSet<_>>(),
+        supported.iter().map(target_of).collect(),
         "the lock has one block for each supported platform"
     );
 }

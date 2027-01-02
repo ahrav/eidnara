@@ -24,12 +24,12 @@ import {
     LAUNCHER_PATH,
     loadReleaseContext,
     MANIFEST_FILE_NAME,
-    PAYLOAD_TARGET,
     payloadManifest,
     platformFloorFor,
     sha256Hex,
 } from "./build-host-payload";
 import { isRecord } from "./host-inputs";
+import { PLATFORMS } from "./platform-table";
 
 /**
  * The manifest of the portable contract's release. This script writes `path`, `sha256`, `launcher` and `payload_dir` of its
@@ -37,8 +37,12 @@ import { isRecord } from "./host-inputs";
  * the release check in `crates/portable-conformance/tests/release.rs` names the right value where one is stale.
  */
 export const RELEASE_MANIFEST = "release/contract-release.json";
-export const BUILD_FILE = `release/contract-build-${PAYLOAD_TARGET.target}.tar.xz.b32`;
-const RUST_TARGET = PAYLOAD_TARGET.rust_target;
+export const BUILD_FILE: string = JSON.parse(readFileSync(join(import.meta.dir, "..", RELEASE_MANIFEST), "utf8")).build.path;
+/** The platform of that one build, whichever machine makes it. */
+const PLATFORM =
+    PLATFORMS.find(({ target }) => BUILD_FILE === `release/contract-build-${target}.tar.xz.b32`) ??
+    fail(`${RELEASE_MANIFEST}: build.path names no supported platform`);
+const RUST_TARGET = PLATFORM.rust_target;
 const WORKFLOW = ".github/workflows/ci.yml";
 const SCAN = 'grep -I -i -z -E -e "$TOKENS" >/dev/null; then';
 /** The archive's one top directory, which is the payload directory the launcher starts with. */
@@ -135,7 +139,7 @@ function highestGlibc(env: Env, rootDir: string, program: string, floor: string)
 
 export function buildContract(rootDir: string, ambient: Env = process.env): ContractBuild {
     const context = loadReleaseContext(rootDir);
-    const floor = platformFloorFor(context.contract, PAYLOAD_TARGET.target).glibc_min;
+    const floor = platformFloorFor(context.contract, PLATFORM.target).glibc_min;
     const home = ambient.HOME ?? homedir();
     const cargoHome = ambient.CARGO_HOME ?? join(home, ".cargo");
     const scratch = mkdtempSync(join(tmpdir(), "contract-release-"));

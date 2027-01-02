@@ -56,7 +56,7 @@ import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
 import { NOT_TOLD } from "../../shared/moved-address";
 import { type DaemonWay, networkNotice } from "../../shared/network-report";
-import { platformOf } from "../../shared/platform";
+import { lockedPlatform, ownPlatform } from "../../shared/platform";
 import { type AddressSource, sourceFor, watchAddresses } from "../../shared/provider-address";
 import { CAPTURE_QUEUE } from "../../testing/capture-queue-block";
 import { answerOf } from "../../testing/command-answer";
@@ -6983,6 +6983,21 @@ describe("managed startup envelope harness closures", () => {
         ).toThrow(/size cap/);
     });
 
+    test("a closure that the lock does not call qualified is offered to nobody", () => {
+        const closures = () =>
+            __moduleTransportTest.lockedHarnessClosures("opencode").map(({ version }) => version);
+        const own =
+            lockedPlatform()?.closures.opencode?.[productionInputs.harnesses.opencode.version];
+        if (own === undefined) throw new Error("the lock names no closure for opencode");
+        expect(closures()).toEqual([productionInputs.harnesses.opencode.version]);
+        Object.assign(own, { qualified: false });
+        try {
+            expect(closures()).toEqual([]);
+        } finally {
+            Object.assign(own, { qualified: true });
+        }
+    });
+
     test("the lock's anchors name the manifest's executable, interpreter, or entrypoint node", () => {
         for (const [harness, spec] of Object.entries(productionInputs.harnesses)) {
             const locked = [spec, ...("also_qualified" in spec ? spec.also_qualified : [])];
@@ -6993,7 +7008,7 @@ describe("managed startup envelope harness closures", () => {
                 locked.map(({ version }) => version),
             );
             for (const closure of closures) {
-                const target = platformOf()?.target as keyof typeof productionInputs.platforms;
+                const target = ownPlatform()?.target as keyof typeof productionInputs.platforms;
                 const own: Record<string, { sha256: string; manifest_path: string }> =
                     productionInputs.platforms[target].closures[harness as "opencode" | "pi"];
                 const pinned = own[closure.version];
