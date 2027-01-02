@@ -3669,9 +3669,11 @@ mark on the line precedes both spans. A contest shown in the
 `<project-memory>` block gives the statement's line the mark
 ` (stated <date>; contested <date> by <fact id>: "<excerpt>")`. The
 daemon scans that mark for secrets together with the statement, a double and a single quotation mark behind it (the
-combined scan). It agrees where it gives the text that the scans of the two apart give and, for a shortened excerpt,
-where the mark is left as it is. If the combined scan differs, remove the fewest trailing excerpt characters that make
+combined scan). It agrees where it gives the text that the scans of the two apart give and, for an excerpt that is
+cut, where the mark itself is left as it is: of one that is cut for this also as the block writes it, with its escapes.
+If the combined scan differs, remove the fewest trailing excerpt characters that make
 it agree and end the excerpt with an ellipsis; if no safe excerpt remains, end the mark with `by <fact id>)` instead.
+A fact id that is shown in the quoted form (below) is cut by the same rule where the mark that ends with it still differs.
 The dates are the UTC days on which the statement's first commit and the
 newest contest's commit were recorded, `unknown date` when the commit log
 holds none or the record names a commit later than the row's own. A fact that has since followed its contesting fact to a new row (below) shows the day of the contest still. The fact id

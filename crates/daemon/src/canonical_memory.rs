@@ -1770,9 +1770,10 @@ fn contest_id(id: &str) -> std::borrow::Cow<'_, str> {
 /// The block sets the mark ahead of `statement`, and the scan of the whole block for secrets can take the quotation mark
 /// that ends the excerpt for the one that opens a value: the excerpt then masks the statement up to the next quotation
 /// mark, in it or behind it. Where the scan finds more in the two together than in each alone, the excerpt loses the end
-/// that makes the difference, and with no excerpt that makes none the mark ends with the memory's id. The two quotation marks
-/// set behind the statement stand for the next one of the block: some rules run across lines. The scan reads the two with the
-/// entities that the block writes, since a template such as `<token>` is none with them.
+/// that makes the difference, and with no excerpt that makes none the mark ends with the memory's id. An id that is shown
+/// quoted has such marks as well, and is cut the same way. No cut leaves an ellipsis that the scan reads as a value. The two
+/// quotation marks set behind the statement stand for the next one of the block: some rules run across lines. The scan reads
+/// the two with the entities that the block writes, since a template such as `<token>` is none with them.
 fn contest_mark(
     statement: &str,
     stated_ms: Option<i64>,
@@ -1780,31 +1781,37 @@ fn contest_mark(
     memory: &str,
     text: &str,
 ) -> String {
-    let named = format!(
-        " (stated {}; contested {} by {}",
-        utc_day(stated_ms),
-        utc_day(contested_ms),
-        contest_id(&served(memory)),
-    );
+    use crate::memory_render::escape_xml_content as written;
+    let (stated, contested) = (utc_day(stated_ms), utc_day(contested_ms));
+    let memory = served(memory);
+    let id = contest_id(&memory);
+    let named = |id: &str| format!(" (stated {stated}; contested {contested} by {id})");
+    let quoting = |excerpt: &str| named(&format!("{id}: {excerpt}"));
     let behind = format!(": {statement}\"'");
-    let scan = |text: &str| served(&crate::memory_render::escape_xml_content(text)).into_owned();
+    let scan = |text: &str| served(&written(text)).into_owned();
     let statement = scan(&behind);
-    let quoted = |excerpt: &str| format!("{named}: {excerpt})");
     let stands_apart = |mark: &str| scan(&format!("{mark}{behind}")) == scan(mark) + &statement;
+    let is_unmasked = |mark: &str| *served(mark) == *mark;
+    let is_safe =
+        |mark: &str| stands_apart(mark) && is_unmasked(mark) && is_unmasked(&written(mark));
     let whole = contest_excerpt(&served(text));
-    let mark = quoted(&whole);
+    let mark = quoting(&whole);
+    let is_cut = whole.ends_with("\u{2026}\"");
+    if stands_apart(&mark) && (!is_cut || is_unmasked(&mark)) {
+        return mark;
+    }
+    if let Some(excerpt) = shortest_cut(&whole, |excerpt| is_safe(&quoting(excerpt))) {
+        return quoting(&excerpt);
+    }
+    let mark = named(&id);
     if stands_apart(&mark) {
         return mark;
     }
-    let cut = shortest_cut(&whole, |excerpt| {
-        let mark = quoted(excerpt);
-        stands_apart(&mark) && *mark == *served(&mark)
-    });
-    cut.map_or_else(|| format!("{named})"), |excerpt| quoted(&excerpt))
+    shortest_cut(&id, |id| is_safe(&named(id))).map_or(mark, |id| named(&id))
 }
 
-/// The quoted `excerpt` with an ellipsis in the place of the fewest characters of its end without which it `is_safe`. `None`
-/// where no character can stay.
+/// The quoted `excerpt` with an ellipsis in the place of the fewest characters of its end without which it `is_safe` and within
+/// [`CONTEST_EXCERPT_BYTES`]. `None` where no character can stay, and for a text that is not quoted.
 fn shortest_cut(excerpt: &str, is_safe: impl Fn(&str) -> bool) -> Option<String> {
     let text: String = serde_json::from_str(excerpt).ok()?;
     let text = text.trim_end_matches('\u{2026}');
@@ -1813,7 +1820,7 @@ fn shortest_cut(excerpt: &str, is_safe: impl Fn(&str) -> bool) -> Option<String>
         let shown = format!("{}\u{2026}", &text[..end]);
         serde_json::Value::String(shown).to_string()
     });
-    cuts.find(|cut| is_safe(cut))
+    cuts.find(|cut| cut.len() <= CONTEST_EXCERPT_BYTES && is_safe(cut))
 }
 
 /// The UTC day of `at_ms`, or `unknown date` for a time the commit log
@@ -5680,6 +5687,11 @@ mod tests {
             ),
             ("mem_b", "GPG_PASSPHRASE=", Some("GPG_PASSPHRASE\u{2026}")),
             ("mem_passphrase", "The limit is 500.", None),
+            (
+                "mem_b",
+                "Run --token <token> and set API_KEY=",
+                Some("Run --token \u{2026}"),
+            ),
         ] {
             let named = format!(" (stated unknown date; contested unknown date by {id}");
             let of = |excerpt: &str| format!("{named}: {})", quoted(excerpt));
@@ -5699,5 +5711,34 @@ mod tests {
                 assert_ne!(served(&line(&of(text))), line(&of(text)), "{text}");
             }
         }
+
+        // Six bytes for each control character: the whole excerpt has the 1,024 bytes that it may have. The ellipsis takes
+        // three, so the sign and two letters go for it.
+        let text = format!("{} sets API_KEY=", "\u{1}".repeat(168));
+        assert_eq!(contest_excerpt(&text).len(), CONTEST_EXCERPT_BYTES);
+        let mark = contest_mark(statement, None, None, "mem_b", &text);
+        let (_, excerpt) = mark.split_once("by mem_b: ").expect("an excerpt is safe");
+        let excerpt = excerpt.strip_suffix(')').unwrap();
+        assert!(excerpt.len() <= CONTEST_EXCERPT_BYTES, "{excerpt}");
+        assert!(excerpt.ends_with(" sets API_K\u{2026}\""), "{excerpt}");
+
+        // An id of another writer is shown quoted, and its end can open a value as the end of an excerpt does.
+        let mark = contest_mark(
+            statement,
+            None,
+            None,
+            "the passphrase='",
+            "The limit is 500.",
+        );
+        assert!(mark.ends_with(" by \"the passphrase\u{2026}\")"), "{mark}");
+
+        // The words that the scan masks in the memory itself stay as they are served, also in an excerpt that is cut by its length.
+        let text = format!(
+            "Set GPG_PASSPHRASE=hunter2hunter2 {}",
+            "and go on ".repeat(40)
+        );
+        let mark = contest_mark(statement, None, None, "mem_b", &text);
+        assert!(mark.contains(&contest_excerpt(&served(&text))), "{mark}");
+        assert!(mark.contains("GPG_PASSPHRASE=<REDACTED"), "{mark}");
     }
 }

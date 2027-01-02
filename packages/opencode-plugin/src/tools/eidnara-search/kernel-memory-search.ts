@@ -300,11 +300,13 @@ function contestingMemoryOf(row: ReadRow, decision: ReadDecision): string | unde
         return undefined;
     }
     const contest = isRecord(parsed) ? parsed.contested_by : undefined;
-    // The whole record, as the daemon reads it: a string id, an integer commit, and a session that is a string, null, or absent.
+    // The whole record, as the daemon reads it: a string id, an integer commit, and a session that is a string, null, or absent,
+    // as the commit of the contest is an integer, null, or absent.
     const whole =
         isRecord(contest) &&
         typeof contest.memory === "string" &&
         Number.isSafeInteger(contest.stated_seq) &&
+        (contest.contested_seq == null || Number.isSafeInteger(contest.contested_seq)) &&
         (contest.session === undefined ||
             contest.session === null ||
             typeof contest.session === "string");

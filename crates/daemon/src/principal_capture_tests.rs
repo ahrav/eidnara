@@ -479,8 +479,8 @@ async fn a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others(
 }
 
 /// Work in progress that is kept for one person and contested: the mark stands behind the handle, the id or the number, and
-/// the words that say whom the line is for stand at the head of the text. An excerpt that would mask the text is left out,
-/// and the text stands whole.
+/// the words that say whom the line is for stand at the head of the text. An excerpt that would mask the text loses its
+/// end, and the text stands whole.
 #[tokio::test]
 async fn contested_work_of_one_person_has_its_mark_ahead_of_whom_it_is_for() {
     const WORK: &str = "I am moving \"main\" to the new parser.";

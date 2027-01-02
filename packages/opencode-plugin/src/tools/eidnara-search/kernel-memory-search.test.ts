@@ -1198,8 +1198,13 @@ describe("a contested statement in explicit search", () => {
     test("a row capture did not write, and a record that names no contesting memory, show no contest", async () => {
         const whole = contestedBy(record);
         const rows = [observed()];
-        expect((await shown(contested(whole), rows)).contest).toBeDefined();
+        for (const seq of [undefined, null, 4]) {
+            const dated = contestedBy({ ...record, contested_seq: seq });
+            expect((await shown(contested(dated), rows)).contest).toBeDefined();
+        }
         for (const row of [
+            contested(contestedBy({ ...record, contested_seq: "4" })),
+            contested(contestedBy({ ...record, contested_seq: 4.5 })),
             contested(whole, "eidnara_memory"),
             contested(contestedBy({ stated_seq: 4 })),
             contested(contestedBy({ memory: 7 })),

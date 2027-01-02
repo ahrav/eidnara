@@ -1528,7 +1528,8 @@ fn summarizers(rows: &[canonical_memory::CanonicalMemory]) -> String {
 
 /// A value that a statement opens with a quotation mark and does not close is one that the scan finds where the contest
 /// stands behind it. The contest stands ahead of it in the block, and the value is masked there as well, also where the
-/// contest's excerpt loses its end. The statement is the last line of its block, so no other quotation mark follows it.
+/// contest's excerpt loses its end and where it has no quotation mark of the value's kind. The statement is the last line of
+/// its block, so no other quotation mark follows it.
 #[tokio::test(flavor = "current_thread")]
 async fn a_contested_statement_that_opens_a_quoted_value_is_shown_without_it() {
     for (open, report, quote) in [
@@ -1538,6 +1539,7 @@ async fn a_contested_statement_that_opens_a_quoted_value_is_shown_without_it() {
             "The script sets API_KEY=",
             ": \"The script sets API_KEY\u{2026}\"",
         ),
+        ('\'', "It is ready.", ": \"It is ready.\""),
         ('\'', "It isn't ready.", ": \"It isn't ready.\""),
         ('\'', "It isn't API_KEY=", ": \"It isn't API_KEY\u{2026}\""),
     ] {
@@ -1604,9 +1606,9 @@ async fn a_contest_that_ends_in_a_template_leaves_the_end_of_its_mark_in_place()
 /// The scan of a whole block for secrets can take the quotation mark that ends a contest's excerpt for the one that opens a
 /// value, and mask the statement behind it. Such an excerpt ends in its ellipsis ahead of the sign that opens the value, so
 /// the reader has the contest's words up to there, and the statement and the line behind it stand whole in the stored first
-/// message and in the summarizer's block. Behind `API_KEY=` a cut excerpt's ellipsis reads as the value, in the mark alone,
-/// so that quote stays with the ellipsis masked. Rejects a mark with no excerpt, a placeholder in the place of the sign, and
-/// an excerpt that loses a word more than it has to.
+/// message and in the summarizer's block. Behind `API_KEY=` the ellipsis of an excerpt that is cut by its length reads as the
+/// value, and that one ends ahead of the sign as well. Rejects a mark with no excerpt, a placeholder in the place of the sign
+/// or of the ellipsis, and an excerpt that loses a word more than it has to.
 #[tokio::test(flavor = "current_thread")]
 async fn a_contest_whose_quote_would_mask_its_statement_ends_ahead_of_the_value() {
     for (name, kept) in [
@@ -1630,12 +1632,8 @@ async fn a_contest_whose_quote_would_mask_its_statement_ends_ahead_of_the_value(
             let stored = core.frozen_units.iter().find(|unit| unit.key == "m0");
             let mut rows = s.read();
             let shown_there = summarizers(&rows);
-            let excerpt = if report == &cut && name == "API_KEY=" {
-                format!("{long}&lt;REDACTED:api_key&gt;")
-            } else {
-                let ahead = report.split_once(name).unwrap().0;
-                format!("{ahead}{kept}\u{2026}")
-            };
+            let ahead = report.split_once(name).unwrap().0;
+            let excerpt = format!("{ahead}{kept}\u{2026}");
             let shown = format!(
                 " by mem-report: \"{excerpt}\"): User stated: {statement}\nmem-tag: Tag it \"v1\", don't wait.\n</PROJECT_RULES>"
             );

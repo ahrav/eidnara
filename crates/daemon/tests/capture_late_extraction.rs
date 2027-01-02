@@ -2790,8 +2790,8 @@ async fn words_that_a_reading_gives_to_another_speaker_are_no_repeat_of_the_user
 /// time while a message of OpenCode waits ahead of it. Each repeat is recorded and writes the contesting statement
 /// anew, and the rule follows it to its new row. The rule's line in the block gives the day of the rule's first
 /// statement and the day of the contest, which lies one day behind the first, or two where midnight fell between them,
-/// and never the day of a repeat. A later contest by another statement is dated by its own day. The test steps the
-/// Kernel's clock in a child process of its own.
+/// and never the day of a repeat. A later contest by another statement comes two days behind the last repeat, and is dated
+/// by its own day. The test steps the Kernel's clock in a child process of its own.
 #[tokio::test]
 async fn a_followers_line_shows_the_day_of_the_contest() {
     if ran_in_a_child("a_followers_line_shows_the_day_of_the_contest") {
@@ -2815,8 +2815,11 @@ async fn a_followers_line_shows_the_day_of_the_contest() {
     assert_eq!(contested["contested_by"]["memory"], other, "{contested}");
     let days = async || {
         let block = next_block(&daemon).await;
-        let line = block.lines().find(|line| line.contains(RULE)).unwrap();
+        // The block is read as it stands in the request, where a line break is escaped.
+        let mut lines = block.split("\\n");
+        let line = lines.find(|line| line.contains(&format!("User stated: {RULE}")));
         let (_, dates) = line
+            .expect("the rule has a line")
             .split_once(" (stated ")
             .expect("the rule's line is dated");
         let (stated, rest) = dates
@@ -2844,6 +2847,7 @@ async fn a_followers_line_shows_the_day_of_the_contest() {
         named = again;
     }
     const THIRD_PORT: &str = "Use port 7000 for the staging server, not 5000.";
+    kernel::test_clock::step(2 * DAY_MS);
     offer_on(&daemon, PI_SESSION, ("typed-7", "user", THIRD_PORT)).await;
     extract_on(
         &daemon,
@@ -2853,7 +2857,7 @@ async fn a_followers_line_shows_the_day_of_the_contest() {
     .await;
     let (_, anew) = record_of(&daemon, RULE).await;
     assert_ne!(anew["contested_by"]["memory"], named, "{anew}");
-    assert!((5..=6).contains(&days().await), "{anew}");
+    assert!((7..=8).contains(&days().await), "{anew}");
     daemon.shutdown().await;
 }
 
