@@ -26,8 +26,8 @@ use crate::decay_render::{
 use crate::memory_render::{
     CURRENT_WORK_SECTION, M0Inputs, NAMED_FILES_SECTION, RowHandle, delivered_memory_frame_for,
     is_positive_memory_category, line_carries_handle, push_category_open,
-    render_delivered_memory_block_with, render_m0_counted, render_memory_line,
-    render_memory_line_without_number,
+    render_covered_system_messages_block, render_delivered_memory_block_with, render_m0_counted,
+    render_memory_line, render_memory_line_without_number,
 };
 use crate::project_docs::{LAST_FILE_CLOSE, WITHHELD_PROJECT_DOCS, read_project_docs_canonical};
 
@@ -467,7 +467,7 @@ fn render_m0_with_decay_pressure_retry(
 }
 
 /// `m0` without the text of its project documents, where the store does not keep it with them. The daemon's log says so.
-/// Where it does, a mask that begins in the documents ends with them ([`masked_to_the_docs_end`]).
+/// Where it does, a mask that begins in the documents ends with them ([`masked_to`]).
 ///
 /// The commit stores one placeholder in the place of a unit whose scan fails, and every pass serves it. m0 is one unit,
 /// so an overlong quoted value in a document would cost the model its history and its memories as well. A unit that is
@@ -480,6 +480,17 @@ pub(crate) fn scannable_m0(m0: String, docs_block: &str, session_id: &str) -> St
         reportln!("{}", withheld_docs_line(session_id, reason));
     }
     m0
+}
+
+/// `m0` with the mask that runs from `systems`, its covered system messages, into the history put at their end
+/// ([`masked_to`]). `None` where none does, or where the mask hides a text that no scan can read.
+fn masked_to_the_systems_end(m0: &str, systems: &str) -> Option<String> {
+    let close = "</covered-system-message>\n</covered-system-messages>";
+    // A document ahead of the block can quote it.
+    let at = m0.rfind(&format!("{systems}\n\n<session-history>"));
+    let end = at.filter(|_| !systems.is_empty())? + systems.len();
+    let ended = masked_to(m0, end, close, &kept_by_the_store(m0).ok()?)?;
+    kept_by_the_store(&ended).is_ok().then_some(ended)
 }
 
 /// The harness chose the id, so it is written on one line, without what could forge another.
@@ -500,7 +511,7 @@ fn without_unkept_docs(m0: String, docs_block: &str) -> (String, Option<Redactio
     };
     let failure = match kept_by_the_store(&m0) {
         Ok(masks) => {
-            let ended = masked_to_the_docs_end(&m0, docs_block.len(), &masks)
+            let ended = masked_to(&m0, docs_block.len(), LAST_FILE_CLOSE, &masks)
                 // What the mask hid can be a text that no scan reads, and the mask is better then.
                 .filter(|ended| kept_by_the_store(ended).is_ok());
             return (ended.unwrap_or(m0), None);
@@ -523,26 +534,26 @@ fn without_unkept_docs(m0: String, docs_block: &str) -> (String, Option<Redactio
     }
 }
 
-/// `m0` with the mask that runs over `docs_end`, where its project documents end, put at that end. `None` where none
-/// does.
+/// `m0` with the mask that runs over `end`, where its project documents or its covered system messages end with `close`, put
+/// at that end. `None` where none does.
 ///
 /// A quoted value whose closing mark is missing runs on to the next mark, which can be the first one of the history or
-/// of the memories. In one piece with them the mask takes the summaries ahead of that mark along. A value of a document
-/// does not go on in another section, so the rest of its document is masked, and the missing mark is set behind it. An
+/// of the memories. In one piece with them the mask takes the summaries ahead of that mark along. A value of a section
+/// does not go on in another one, so the rest of its section is masked, and the missing mark is set behind it. An
 /// open one would pair with the next again, and take the marks of a secret that stands there apart.
-fn masked_to_the_docs_end(m0: &str, docs_end: usize, masks: &[Detection]) -> Option<String> {
+fn masked_to(m0: &str, end: usize, close: &str, masks: &[Detection]) -> Option<String> {
     let over = masks
         .iter()
-        .find(|mask| mask.offset < docs_end && docs_end < mask.offset + mask.length)?;
+        .find(|mask| mask.offset < end && end < mask.offset + mask.length)?;
     let shown = &m0[..over.offset];
     let mark = ["\"", "'"]
         .into_iter()
         .find(|mark| shown.ends_with(mark))
         .unwrap_or_default();
     Some(format!(
-        "{shown}<REDACTED:{}>{mark}{LAST_FILE_CLOSE}{}",
+        "{shown}<REDACTED:{}>{mark}{close}{}",
         over.secret_type,
-        &m0[docs_end..]
+        &m0[end..]
     ))
 }
 
@@ -639,6 +650,8 @@ pub fn compose_m0(
         m0_bytes.push_str(&project_memory);
     }
     let m0_bytes = scannable_m0(m0_bytes, &docs.rendered_block, inputs.session_id);
+    let systems = render_covered_system_messages_block(inputs.covered_system_messages);
+    let m0_bytes = masked_to_the_systems_end(&m0_bytes, &systems).unwrap_or(m0_bytes);
 
     Ok(M0Composition {
         m0_bytes,
@@ -745,6 +758,58 @@ mod scannable_m0_tests {
         let m0 = format!("{docs}\n\n{}", unscanned());
         assert!(kept_by_the_store(&m0).is_ok());
         assert!(without_unkept_docs(m0.clone(), &docs) == (m0, None));
+    }
+
+    /// The mask of a system message ends with the block of them, over the messages behind its own. What a document quotes of
+    /// that block is not its end: a value that runs over the quotation stays masked to its last letter.
+    #[test]
+    fn a_mask_that_begins_in_the_system_messages_ends_with_them() {
+        let block = |texts: &[String]| render_covered_system_messages_block(texts);
+        let close = "</covered-system-message>\n</covered-system-messages>";
+        for mark in ["\"", "'"] {
+            let open = assigned("token", &format!("{mark}one"));
+            let systems = block(&["Be brief.".to_string(), open, "A later one.".to_string()]);
+            let secret = assigned("password", &format!("{mark}{}{mark}", secret()));
+            let history = format!("<session-history>\nThe task, {mark}quoted{mark}. {secret}");
+            let ended = masked_to_the_systems_end(&format!("{systems}\n\n{history}"), &systems);
+            let shown = context_core::redaction::redact_durable_text(&ended.unwrap()).text;
+            let lead = "<covered-system-messages>\n<covered-system-message>Be brief.</covered-system-message>\n<covered-system-message>token=";
+            assert!(
+                shown.starts_with(&format!("{lead}{mark}<REDACTED:")),
+                "{shown}"
+            );
+            let rest =
+                format!(">{mark}{close}\n\n<session-history>\nThe task, {mark}quoted{mark}. ");
+            assert!(shown.contains(&rest), "{shown}");
+            for hidden in ["A later one", "hunter"] {
+                assert!(!shown.contains(hidden), "{shown}");
+            }
+        }
+
+        let systems = block(&["Be brief.".to_string()]);
+        let quoting = assigned(
+            "token",
+            &format!("\"one {systems}\n\n<session-history> two\""),
+        );
+        let docs = docs_of(&quoting);
+        for m0 in [
+            format!("{docs}\n\n{systems}\n\n{HISTORY}"),
+            format!("{docs}\n\n{HISTORY}"),
+            format!("{systems}\n\n{HISTORY}"),
+        ] {
+            let of_it = if m0.contains(&format!("{systems}\n\n{HISTORY}")) {
+                &*systems
+            } else {
+                ""
+            };
+            assert_eq!(masked_to_the_systems_end(&m0, of_it), None, "{m0}");
+        }
+
+        // What the mask hides can be a text that no scan reads.
+        let systems = block(&[assigned("token", "\"one")]);
+        let m0 = format!("{systems}\n\n<session-history>\n{}", unscanned());
+        assert!(kept_by_the_store(&m0).is_ok());
+        assert_eq!(masked_to_the_systems_end(&m0, &systems), None);
     }
 
     #[test]
