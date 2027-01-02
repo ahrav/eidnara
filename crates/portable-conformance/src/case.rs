@@ -27,7 +27,7 @@ use portable_contract::{
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PutForm,
     REJECTED_APPROACH, ReachRequest, ReachSource, ReadRequest, ReferForm, Refusal, ResultForm,
     Retention, RetireForm, SourceReport, Unsupported, UnsupportedReason, WorkOutcome, WriteForm,
-    WriteRequest, decode_request, expired, has_host_prefix, query_terms,
+    WriteRequest, decode_request, expired, query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -55,15 +55,14 @@ const MAX_BOUND_GATEWAYS: usize = 4;
 /// The source of every memory a case puts.
 pub(crate) const MEMORY_SOURCE: &str = "memory";
 
-/// Whether both versions of the contract name the source. Version 2 names each that begins `host_` as well, and every other
-/// name there is an alias of the host's.
+/// Whether both versions of the contract name the source.
 pub(crate) fn of_contract(source: &str) -> bool {
     source == MEMORY_SOURCE || source == HOST_RECORDS_SOURCE
 }
 
-/// Whether a capability of version 2 may list the source: `memory`, or a name that the contract keeps for itself.
+/// Whether version 2 names the source, and so may list it: every other name there is an alias of the host's.
 pub(crate) fn named_by_version_2(source: &str) -> bool {
-    source == MEMORY_SOURCE || has_host_prefix(source)
+    of_contract(source) || source == HOST_REFERENCES_SOURCE
 }
 
 /// Whether the source takes a `write` of the form, where it takes one at all.
@@ -77,17 +76,15 @@ pub(crate) fn takes_form(source: &str, form: &WriteForm) -> bool {
 
 /// Whether a capability of the source may name the class, or none, on a binding of a version, which is version 2 where
 /// `of_version_2`: that version alone defines a class, `transient` for `host_records`, `reference` for `host_references`
-/// and `durable` for `memory`. Of another source that begins `host_` this crate knows no class, so it may name any. A
-/// binding of version 1 lists no `host_references` at all.
+/// and `durable` for `memory`. A binding of version 1 lists no `host_references` at all.
 pub(crate) fn may_name(source: &str, class: Option<Retention>, of_version_2: bool) -> bool {
     let own = match source {
-        HOST_RECORDS_SOURCE => Some(Retention::Transient),
-        HOST_REFERENCES_SOURCE => Some(Retention::Reference),
-        _ if has_host_prefix(source) => None,
-        _ => Some(Retention::Durable),
+        HOST_RECORDS_SOURCE => Retention::Transient,
+        HOST_REFERENCES_SOURCE => Retention::Reference,
+        _ => Retention::Durable,
     };
     (of_version_2 || source != HOST_REFERENCES_SOURCE)
-        && class.is_none_or(|class| of_version_2 && own.is_none_or(|own| class == own))
+        && class.is_none_or(|class| of_version_2 && class == own)
 }
 
 /// The word of Bind's `operations` that allows a binding of version 2 its `reach`.
@@ -217,7 +214,7 @@ pub struct Case {
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
     /// [`CAUTIONED_SOURCE`] but in [`run_with_marks`](crate::run_with_marks), and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
     /// that a `reach` mapped: a
-    /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` and names that begin `host_` alone, so
+    /// call on one needs its operation on `memory`. A Bind of version 2 lists the sources that the contract names alone, so
     /// a case that needs another source binds version 1 first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
@@ -2169,7 +2166,7 @@ impl Grant {
         self.takes_word(REACH_WORD)
             && self.aliases.is_none()
             && (entries.iter()).all(|entry| {
-                self.sources.contains(&entry.source) && !has_host_prefix(&entry.source)
+                self.sources.contains(&entry.source) && entry.source != HOST_REFERENCES_SOURCE
             })
     }
 
@@ -2206,8 +2203,8 @@ impl Grant {
         }
     }
 
-    /// Whether the binding allows the operation on the source. Under version 2 every source but `memory` and one that begins
-    /// `host_` is an alias, which a `reach` has to map first. A `write` and a `capture` are allowed under version 2
+    /// Whether the binding allows the operation on the source. Under version 2 every source that the contract does not name is
+    /// an alias, which a `reach` has to map first. A `write` and a `capture` are allowed under version 2
     /// alone: a `write` of `memory` or of `host_references`, and a `capture` of `memory`. No Read of `host_references` is
     /// allowed, which version 2 alone names.
     pub(crate) fn allows(&self, source: &str, operation: Operation) -> bool {
@@ -2245,8 +2242,7 @@ impl Grant {
     pub(crate) fn unkept(&self, form: &CaptureCallForm) -> Option<CaptureExpect> {
         let mut named = form.named_sources();
         let is_denied = |source: &str| {
-            let is_known = of_contract(source) || source == HOST_REFERENCES_SOURCE;
-            !is_known || !self.sources.iter().any(|listed| listed == source)
+            !named_by_version_2(source) || !self.sources.iter().any(|listed| listed == source)
         };
         if named.clone().any(is_denied) {
             return Some(CaptureExpect::Denied);
@@ -3771,11 +3767,9 @@ impl FindExpect {
         {
             return Err("user_stated counts results of a Find of `memory` alone, on a binding of version 2 that allows Read".into());
         }
-        // Which of these names a build lists with candidates the run tells.
-        let takes = |source: &str| named_by_version_2(source) && source != HOST_REFERENCES_SOURCE;
         let taken = |entries: &Vec<Candidate>| {
-            entries.iter().all(|entry| takes(&entry.source))
-                && find.sources.iter().any(|source| takes(source))
+            entries.iter().all(|entry| of_contract(&entry.source))
+                && find.sources.iter().any(|source| of_contract(source))
         };
         if version_2 && self.expects_results() && !find.candidates.as_ref().is_none_or(taken) {
             return Err("no capability of version 2 lists candidates of an alias or of `host_references`, so a Find with candidates of one, or that asks these alone, is refused".into());
