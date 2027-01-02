@@ -4103,6 +4103,19 @@ async fn a_correction_in_the_users_own_words_is_told_by_the_rule_that_it_is_abou
     }
 }
 
+/// A rule that her next sentence replaces before the session is answered stands no more, so the session is told of that
+/// alone.
+#[tokio::test]
+async fn a_rule_that_stood_beside_a_correction_and_went_since_is_told_as_replaced_alone() {
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    let rule = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    for (id, said) in [("m2", "No, the other one."), ("m3", TUESDAY)] {
+        correct(&handler, id, said, (said, &[THURSDAY])).await;
+    }
+    let told = corrected(&handler, 32, "says").await;
+    assert_eq!(told, [json!([rule]), Value::Null]);
+}
+
 /// The further target of a correction in a list is told beside the first one. The item can be stored under a longer
 /// quotation than the one that named them, here with its full stop.
 #[tokio::test]
