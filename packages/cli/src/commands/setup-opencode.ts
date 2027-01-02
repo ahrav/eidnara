@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
     loadSessionAdmission,
     loadUserTierConfigDetailed,
@@ -29,6 +29,7 @@ import {
     removeJsoncArrayEntries,
     setJsoncValue,
 } from "@eidnara/opencode/shared/jsonc-edit";
+import { openCodeConfigDirs } from "@eidnara/opencode/shared/opencode-config-dir";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
@@ -117,6 +118,23 @@ function resolveWriterModes(
     return modes;
 }
 
+/**
+ * The plugins that a first list in `configPath` would put out of force. Of `config.json`, `opencode.json` and
+ * `opencode.jsonc` in the person's own directory OpenCode takes the last `plugin` list alone, and unites the lists of
+ * every other file. A variable that names this directory makes it read the two files of today once more, and unite them.
+ */
+function pluginsInForceBelow(configPath: string): unknown[] {
+    const { own, again, named } = openCodeConfigDirs();
+    if (resolve(dirname(configPath)) !== (own ?? again ?? named)) return [];
+    for (const name of ["opencode.json", "config.json"]) {
+        const path = join(dirname(configPath), name);
+        assertJsoncConfigsParseable([path]);
+        const { plugin } = readJsoncLenient(path).value;
+        if (Array.isArray(plugin)) return own || name === "config.json" ? plugin : [];
+    }
+    return [];
+}
+
 export function addPluginToOpenCodeConfig(
     configPath: string,
     _format: "json" | "jsonc" | "none",
@@ -130,17 +148,25 @@ export function addPluginToOpenCodeConfig(
 ): FileWrite | undefined {
     const { text: before, value: existing } = readJsoncTextForUpdate(configPath);
     assertPluginListValue(configPath, existing.plugin);
+    const below = Array.isArray(existing.plugin) ? [] : pluginsInForceBelow(configPath);
     // A package-name entry in another layer loads nothing, so only a local entry counts.
-    const registeredElsewhere = effectiveElsewhere.some((plugin) => isDevPathPluginEntry(plugin));
+    const registeredElsewhere = [...effectiveElsewhere, ...below].some((plugin) =>
+        isDevPathPluginEntry(plugin),
+    );
+    const carried = below.filter((plugin) => !matchesPluginEntry(plugin, PLUGIN_NAME));
     if (registeredElsewhere) {
         log.info(
             `Eidnara is already registered in another OpenCode config file; not adding it to ${configPath}.`,
         );
     }
+    if (carried.length > 0 && !registeredElsewhere)
+        log.info(
+            `OpenCode takes the last plugin list of this directory alone, so the new one in ${configPath} holds your other plugins as well.`,
+        );
     if (before === null) {
         const created: Record<string, unknown> = registeredElsewhere
             ? {}
-            : { plugin: [pluginEntry()] };
+            : { plugin: [...carried, pluginEntry()] };
         if (Object.keys(compaction).length > 0) {
             created.compaction = { ...compaction };
         }
@@ -189,7 +215,7 @@ export function addPluginToOpenCodeConfig(
             changed = true;
         }
     } else if (!registeredElsewhere) {
-        text = setJsoncValue(text, ["plugin"], [pluginEntry()]);
+        text = setJsoncValue(text, ["plugin"], [...carried, pluginEntry()]);
         changed = true;
     }
 
