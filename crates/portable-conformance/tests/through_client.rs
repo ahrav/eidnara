@@ -927,6 +927,7 @@ fn report(cases: &[(&str, CaseResult)]) -> Report {
         passed_over: Vec::new(),
         program: None,
         case_set: None,
+        advice: Vec::new(),
         answered_in_place: 0,
     }
 }
@@ -1614,7 +1615,9 @@ fn the_release_set_gives_the_same_results_behind_far_ends_that_vary_their_answer
     let failed = |vary: &[Variation]| {
         let mut provider =
             ThroughClient::new(Counted { wait, ..counted() }, Client::new).varied(vary);
-        let mut failed = comparison(&direct, &run(&mut provider, &cases, HOST_REVISION));
+        let report = run(&mut provider, &cases, HOST_REVISION);
+        let mut failed = comparison(&direct, &report);
+        failed.extend(report.advice);
         failed.extend(provider.routes().left.clone());
         let own = provider.routes().unavailable;
         failed.extend((own > 0).then(|| format!("{own} steps the client answered itself")));
@@ -1870,9 +1873,10 @@ fn a_client_that_hands_on_a_line_written_ahead_fails_with_the_member_and_the_cli
 }
 
 /// A client of release 1 passes every case of version 1 under each variation alone and under all at once, since release 1
-/// fixed what version 1 asks. Rejects a far end that holds it to a rule which came behind release 1: one that adds to a
+/// fixed what version 1 asks, and the report's advice names the two later rules that it does not keep, each where its
+/// variation is asked. Rejects a far end that holds it to a rule which came behind release 1: one that adds to a
 /// Bind's lists a capability of no source name, and one that writes ahead of an answer a line with a value outside its
-/// bound or one that does not fit its request.
+/// bound or one that does not fit its request. Rejects a run that asks for the advice in the cases' verdict or not at all.
 #[test]
 fn a_client_of_release_1_passes_every_case_of_version_1_under_every_variation() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -1882,7 +1886,14 @@ fn a_client_of_release_1_passes_every_case_of_version_1_under_every_variation() 
         let report = run(&mut provider, &cases, HOST_REVISION);
         let failed = |case: &&CaseReport| case.result != CaseResult::Pass;
         let failed: Vec<_> = report.cases.iter().filter(failed).collect();
-        assert!(failed.is_empty(), "{vary:?}: {failed:#?}");
+        assert!(report.passed && failed.is_empty(), "{vary:?}: {failed:#?}");
+        let advice = [
+            (Variation::OutOfBounds, "OutOfBounds: handle, of no byte"),
+            (Variation::Unfit, "Unfit: results, one more than the limit"),
+        ];
+        let asked = advice.into_iter().filter(|(rule, _)| vary.contains(rule));
+        let asked: Vec<_> = asked.map(|(_, said)| said).collect();
+        assert_eq!(report.advice, asked, "{vary:?}");
     }
 }
 
@@ -1934,9 +1945,10 @@ fn a_client_as_a_program() {
 }
 
 /// The version that a gateway bound decides which rules its client is asked. Bound at version 1, also where the Bind
-/// offers both, a client of release 1 passes under every variation; bound at version 2 it passes as sent and fails each
-/// of the two rules that came behind release 1, in a sentence that names it. The contract crate's client passes each row.
-/// Rejects a far end that asks the two rules of no version, of version 1 too, or by the versions that the Bind offers.
+/// offers both, a client of release 1 passes under every variation, with both rules in the report's advice; bound at
+/// version 2 it passes as sent and fails each of the two rules that came behind release 1, in a sentence that names it.
+/// The contract crate's client passes each row with no advice. Rejects a far end that asks the two rules of no version,
+/// of version 1 too, or by the versions that the Bind offers, and a run that advises a client which bound version 2.
 #[cfg(unix)]
 #[test]
 fn a_client_of_release_1_fails_the_two_later_rules_under_version_2_alone() {
@@ -1963,7 +1975,8 @@ fn a_client_of_release_1_fails_the_two_later_rules_under_version_2_alone() {
             let env = env.into_iter().collect();
             let through = ThroughProgram::new(provider(), program, env, dir.clone());
             let cases = [case_at(versions, json!([find_victor()]))];
-            let result = &run(&mut through.varied(vary), &cases, HOST_REVISION).cases[0].result;
+            let report = run(&mut through.varied(vary), &cases, HOST_REVISION);
+            let result = &report.cases[0].result;
             let held = match (fault.filter(|_| of_release_1), result) {
                 (None, result) => *result == CaseResult::Pass,
                 (Some(fault), CaseResult::Fail { reason, .. }) => {
@@ -1972,6 +1985,9 @@ fn a_client_of_release_1_fails_the_two_later_rules_under_version_2_alone() {
                 _ => false,
             };
             assert!(held, "{versions:?} {vary:?} {of_release_1}: {result:?}");
+            let advised = of_release_1 && vary == Variation::ALL;
+            let advice = &report.advice;
+            assert_eq!(advice.len(), 2 * usize::from(advised), "{advice:?}");
         }
     }
     std::fs::remove_dir(&dir).expect("the scratch directory is empty and goes");

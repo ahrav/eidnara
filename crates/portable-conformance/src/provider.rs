@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::case::{MAX_DIRECTORY_NAME_BYTES, Quotation};
+use crate::through_client::Variation;
 
 /// The [`Opened::root`] limit reserves space in a Bind's directory for `/` and a directory name.
 pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_BYTES;
@@ -91,6 +92,12 @@ pub trait Provider {
     /// which the report lists behind the run ([`Report::passed_over`](crate::Report::passed_over)). A provider that passes
     /// over none keeps the default, and one that wraps another hands on the other's.
     fn passed_over(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Puts `vary` in the place of the variations under which this provider answers a client between the suite and it, and
+    /// returns those, for [`Report::advice`](crate::Report::advice). A provider with no such client keeps the default.
+    fn revary(&mut self, _vary: Vec<Variation>) -> Vec<Variation> {
         Vec::new()
     }
 

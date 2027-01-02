@@ -1422,13 +1422,15 @@ A client keeps these rules whatever the provider does:
 
 - It discards an answer whose request id is not pending, and the pending request runs on. An answer with no
   request id is never pending.
-- It holds an answer to the request whose id it carries. A found answer fits where it holds at most `limit` results,
+- A client that binds version 2 holds an answer to the request whose id it carries. A found answer fits where it holds
+  at most `limit` results,
   its reports name the request's sources, each once and in the request's order, each result names one of those
   sources, no two results name one source and key, and no result names a source whose report holds the word `denied`
   or `unavailable`; an outcome that reads as `unavailable` by its fallback alone forbids no result. `content` fits at
   the revision asked for, and `changed` where it names another key or another revision than the request. Every other
-  answer of a Find or a Read that decodes fits. An answer that does not fit is undecodable for that request: the
-  client discards it, and the pending request runs on.
+  answer of a Find or a Read that decodes fits. An answer that does not fit is undecodable for that request: that
+  client discards it, and the pending request runs on. A client that binds version 1 is well advised to do the same, and
+  the suite does not fail it for handing the answer on.
 - It reads the gateway's output a line at a time and keeps at most the line bound of one line: it discards an
   answer line over the bound up to its line feed, and a line that is not UTF-8 or that it cannot decode, and
   every pending request runs on.
@@ -1562,9 +1564,11 @@ Requests are closed and answers are open.
   defines, an entry of a capability's `operations` among them, or a member name of an object the client reads, that
   holds a `\u` escape of a surrogate outside a pair makes the line undecodable; inside the value of an unknown member
   such an escape is passed over. A string where the contract defines a number, a boolean, an object or a list is no
-  value of its field, whatever the string holds. A value of the right JSON type outside a size, numeric or name-form
-  bound stated for the field, directly or by reference, is no value of that field and reads as a value of the wrong
-  type would, without changing the fallbacks for unknown words. The two strings of a binding's `scope` have the bounds
+  value of its field, whatever the string holds. Under version 2, a value of the right JSON type outside a size, numeric
+  or name-form bound stated for the field, directly or by reference, is no value of that field and reads as a value of
+  the wrong type would, without changing the fallbacks for unknown words. A client that binds version 1 is well advised
+  to read it so, and the suite does not fail it for accepting the value.
+  The two strings of a binding's `scope` have the bounds
   that Bind's request gives them. The client rules hold an answer to the bounds that rest on its request. An answer
   object that holds a member the contract defines twice is
   undecodable, and so is one whose `request_id` is present and is not a string, and one that holds neither
@@ -2532,8 +2536,10 @@ This document and the crate `portable-contract` change together, in one pull req
 constants for every bound above and its tests follow each rule here. A change that adds within version 1 keeps
 every rule of the section on evolution; any other change takes a new version, and this document then states that
 version beside version 1. The crate at the tag of release 1 keeps neither the rule of "Evolution" on a value outside
-its bound nor the rule of "Client rules" on an answer that does not fit its request, so a client built on it keeps
-both itself.
+its bound nor the rule of "Client rules" on an answer that does not fit its request. A client that binds version 2 keeps
+both. A client built on that crate that binds version 1 is well advised to keep both, and the suite does not fail it for
+omitting them. Release 1's document is the measure of version 1. The contract crate's own client keeps both under either
+version, and a provider of either version sends no answer that fails either rule.
 
 The crate's Rust surface follows the same rule. Its answer word enums are open to new variants, so a Rust client
 matches them with a fallback arm; an answer field added within version 1 decodes when it is absent, since an

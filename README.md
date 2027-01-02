@@ -1596,11 +1596,12 @@ provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 
 A pass of this run says that the program hands on what this build answers. `env` in the program's place passes it too,
 since it hands every line on unchanged. So run the cases a second time with
-`.varied(&portable_conformance::Variation::ALL)` behind `ThroughProgram::new(…)`: there `env` fails every case. That
-run asks a client which binds version 1 what release 1 asks. Whether a client discards a value outside its bound, a
-capability of no source name and an answer that does not fit its request, it asks of one that binds version 2 alone: keep
-these three under version 1 too, since a client that does not hands your host what a faulty provider sends. No case
-asks whether a program takes only a version that its Bind offered, sends each request under an id of its own, answers
+`.varied(&portable_conformance::Variation::ALL)` behind `ThroughProgram::new(…)`: there `env` fails every case. In
+the crates of the default branch that run holds a client to two rules under version 2 alone, since release 1 asks
+neither: that it discards a value outside its bound, and an answer that does not fit its request. A client of version 1
+is well advised to keep both, since one that does not hands your host what a faulty provider sends: the report's
+`advice` names each that yours does not keep, with the fault, and fails no run. No case asks
+whether a program takes only a version that its Bind offered, sends each request under an id of its own, answers
 `unavailable` itself at the deadline and the grace, or reads a last line with no line feed. The contract asks all four,
 the id where it says [how a request is checked](docs/portable-contract.md#how-a-request-is-checked) and the other three
 among its [Client rules](docs/portable-contract.md#client-rules), so test them yourself.

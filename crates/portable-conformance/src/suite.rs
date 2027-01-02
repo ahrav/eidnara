@@ -37,6 +37,7 @@ use crate::provider::{
     Caution, FAR_END_FAILED, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent,
     Statement, StoreState, Stored,
 };
+use crate::through_client::Variation;
 
 /// What a build of version 1 alone answers to each request of version 2.
 const MALFORMED: Refusal = Refusal::MalformedRequest;
@@ -107,6 +108,9 @@ pub struct Report {
     /// fault of the build, such as a `handle` beside a `refusal`. Empty under the strict reading of `BuildProvider`, its
     /// default.
     pub passed_over: Vec<String>,
+    /// Each of [`Variation::OutOfBounds`] and [`Variation::Unfit`] whose rule a client that bound version 1 does not keep,
+    /// with what failed. A run under the variation asks it behind its own cases, and it weighs nothing in `passed`.
+    pub advice: Vec<String>,
     /// How many calls of the run the provider answered itself, in the place of a gateway that had ended with its daemon. A
     /// client or a program between the suite and the provider can answer such a call ahead of it, and so can a program that
     /// stands in the gateway's place behind the provider. Two runs that differ in what stood there have no counts to compare.
@@ -256,6 +260,7 @@ fn report(
         && !cases
             .iter()
             .any(|case| matches!(case.result, CaseResult::Fail { .. }));
+    let advice = run.advice(cases.len());
     Report {
         contract_version: CONTRACT_VERSION,
         bound_versions: run.bound,
@@ -268,6 +273,7 @@ fn report(
         listed_but_not_served,
         passed,
         passed_over: run.provider.passed_over(),
+        advice,
         answered_in_place: run.provider.answered_in_place().saturating_sub(before),
     }
 }
@@ -495,6 +501,28 @@ fn pair_bounds(key: &str, revision: u64) -> Result<(), String> {
 }
 
 impl Run<'_> {
+    /// [`Report::advice`], asked behind the run's own cases, whose count is `cases`.
+    fn advice(&mut self, cases: usize) -> Vec<String> {
+        let own = self.provider.revary(Vec::new());
+        let case = include_str!("../fixtures/round-trip.json");
+        let case: Case = serde_json::from_str(case).expect("a case");
+        let mut advice = Vec::new();
+        for (number, rule) in (cases..).zip([Variation::OutOfBounds, Variation::Unfit]) {
+            if self.bound.contains(&CONTRACT_VERSION) && own.contains(&rule) {
+                self.provider.revary(vec![rule, Variation::Advised]);
+                let result = self.case(number, &case, Ok(Vec::new()));
+                let _ = self.provider.close("g");
+                if let CaseResult::Fail { reason, .. } = result {
+                    let fault = reason.rsplit_once("discard, for its ");
+                    let fault = fault.map_or(&*reason, |(_, fault)| fault);
+                    advice.push(format!("{rule:?}: {fault}"));
+                }
+            }
+        }
+        self.provider.revary(own);
+        advice
+    }
+
     fn case(
         &mut self,
         number: usize,

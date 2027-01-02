@@ -290,7 +290,7 @@ impl Seen {
         by: &str,
     ) -> Result<(), ProviderError> {
         let decoys = held(&self.decoys);
-        let asked = asked.filter(|_| self.bound.load(Ordering::SeqCst) >= CONTRACT_VERSION_2);
+        let asked = asked.filter(|_| decoys.iter().any(|decoy| decoy.fault == ASKED_PAIR));
         if decoys.is_empty() && asked.is_none() {
             return Ok(());
         }
@@ -345,11 +345,9 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
 /// answer holds the fault's text. Under version 2 the last three write no line for a `reach`, an `end`, a `write` or a
 /// `capture`.
 ///
-/// The version that the provider bound the gateway at decides what its client is asked. Release 1 fixed version 1
-/// with no rule for `OutOfBounds`, `Unfit` and the last entry of `Entries`, so these stand under version 2 alone, and
-/// the first two write nothing behind [`ThroughClient`], whose far ends carry version 1. A client of version 1 does
-/// well to keep their rules all the same: one that does not hands its host what a faulty provider sends. A report tells
-/// by its [`bound_versions`](Report::bound_versions) which versions its run asked.
+/// Release 1 fixed version 1 with no rule for `OutOfBounds`, `Unfit` and the last entry of `Entries`, so these stand
+/// under version 2 alone. A client of version 1 is well advised to keep their rules too, since one that does not hands
+/// its host what a faulty provider sends: [`Report::advice`] names those of the first two that it does not keep.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Variation {
@@ -370,8 +368,7 @@ pub enum Variation {
     /// Entries a client drops, behind the capabilities and behind each capability's operations: the string
     /// `varied_word`, the number 7, the object `{"source":"varied"}` and the object
     /// `{"source":"Varied","operations":["find"]}`, in this order. The last is a whole capability but for its source,
-    /// which is outside the name form, and stands under version 2 alone. A client that keeps none reads each list as it
-    /// was sent.
+    /// which is outside the name form. A client that keeps none reads each list as it was sent.
     Entries,
     /// Ahead of the line, lines a client discards: a refusal under no request id, one under the empty id, which no
     /// request holds, `{}`, `[]`, a byte that is no UTF-8, a word that is no JSON and an empty line.
@@ -390,6 +387,8 @@ pub enum Variation {
     /// unknown outcome word is delivered: the suite fails such an answer whoever gives it. The test
     /// `every_other_answer_of_a_find_or_a_read_fits_its_request` of `portable-contract` holds that crate's client to it.
     Unfit,
+    /// No line of its own: a gateway bound at version 1 sends those of version 2 alone too. `ALL` leaves it out.
+    Advised,
 }
 
 impl Variation {
@@ -422,7 +421,8 @@ const OWN_FALLBACK: [&str; 3] = ["outcome:unavailable", "freshness:stale", "labe
 fn varied(line: Vec<u8>, vary: &[Variation]) -> Vec<u8> {
     match (!vary.is_empty()).then(|| serde_json::from_slice(&line)) {
         Some(Ok(answer @ Value::Object(_))) => {
-            let later = answer["version"].as_u64() >= Some(CONTRACT_VERSION_2.into());
+            let later = answer["version"].as_u64() >= Some(CONTRACT_VERSION_2.into())
+                || vary.contains(&Variation::Advised);
             let dropped = DROPPED[usize::from(later)];
             let body = [written(&answer, "", vary, dropped), b"\n".to_vec()].concat();
             let body = Some(body).filter(|body| body.len() <= MAX_LINE_BYTES);
@@ -618,13 +618,12 @@ fn values_of_find(find: &FindRequest) -> Vec<(&'static str, String)> {
     values
 }
 
-/// The lines that a far end writes ahead of the true answer to `request` under `vary`, on a gateway bound at the version
-/// `bound`. Release 1 fixed version 1 with no rule for the lines of `OutOfBounds` and `Unfit`, so version 2 alone has them.
+/// The lines that a far end of a gateway bound at version `bound` writes ahead of the true answer to `request`.
 fn decoys(request: &Request, vary: &[Variation], bound: u32) -> Vec<Decoy> {
     use Variation::{OutOfBounds, Unfit, Unreadable};
     let of = [Unreadable, OutOfBounds, Unfit];
-    let asked =
-        |one: &Variation| vary.contains(one) && (bound >= CONTRACT_VERSION_2 || *one == Unreadable);
+    let later = bound >= CONTRACT_VERSION_2 || vary.contains(&Variation::Advised);
+    let asked = |one: &Variation| vary.contains(one) && (later || *one == Unreadable);
     if !of.iter().any(asked) {
         return Vec::new();
     }
@@ -1127,13 +1126,14 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
     /// Runs `call` on the client of `gateway` for the step just routed, of `route` and the case's request id `id`,
     /// and checks the lines the client wrote for it. An answer the client delivered gets the case's id back where
     /// the client paired it; the inner `Err` names the client's own outcome where it delivered no answer. An answer
-    /// that the client read from a line of [`decoys`] fails the step. A failure that ended the far end by then is the
-    /// step's failure.
+    /// that the client read from a line of [`decoys`] fails the step; `asked` is that of [`Seen::not_a_decoy`]. A failure
+    /// that ended the far end by then is the step's failure.
     fn step<A: Echoes + Serialize>(
         &mut self,
         gateway: &str,
         via: Via,
         id: &str,
+        asked: Option<&str>,
         call: impl FnOnce(&mut C) -> Result<A, &'static str>,
     ) -> Result<Result<A, &'static str>, ProviderError> {
         let peer = self.peer(gateway)?;
@@ -1159,7 +1159,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
             Ok(mut answer) => {
                 let own = answer.id().take();
                 let read = || serde_json::to_string(&answer).unwrap_or_default();
-                seen.not_a_decoy(read, None, "through the client: the client")?;
+                seen.not_a_decoy(read, asked, "through the client: the client")?;
                 *answer.id() = own;
                 restore(&mut answer, &via, written.as_deref(), id)?;
                 Ok(Ok(answer))
@@ -1184,6 +1184,10 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
 
     fn passed_over(&self) -> Vec<String> {
         held(&self.inner).passed_over()
+    }
+
+    fn revary(&mut self, vary: Vec<Variation>) -> Vec<Variation> {
+        std::mem::replace(&mut self.vary, vary)
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
@@ -1221,7 +1225,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
             BindReply::NoAnswer => Err("no answer"),
             BindReply::Unavailable => Err("the gateway had ended"),
         };
-        self.step(gateway, via, id, call)?.map_err(|outcome| {
+        self.step(gateway, via, id, None, call)?.map_err(|outcome| {
             ProviderError(format!(
                 "Bind through the client: the client's own outcome, {outcome}"
             ))
@@ -1243,7 +1247,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
         let mut typed = request.request.clone();
         typed.request_id.clear();
         let call = |client: &mut C| delivered(client.find(typed));
-        let answer = self.step(gateway, via, id, call)?;
+        let answer = self.step(gateway, via, id, None, call)?;
         Ok(answer.unwrap_or_else(|_| {
             self.routes.unavailable += 1;
             let unavailable = |source: &String| SourceReport {
@@ -1275,7 +1279,8 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
         let mut typed = request.request.clone();
         typed.request_id.clear();
         let call = |client: &mut C| delivered(client.read(typed));
-        let answer = self.step(gateway, via, id, call)?;
+        let asked = asked_pair(&request.request, &self.vary);
+        let answer = self.step(gateway, via, id, asked.as_deref(), call)?;
         Ok(answer.unwrap_or_else(|_| {
             self.routes.unavailable += 1;
             ReadAnswer {
@@ -1340,7 +1345,7 @@ mod tests {
     use super::{
         ASKED_PAIR, Echoes, Seen, Variation, asked_pair, carried, held, sent_capture, serve, varied,
     };
-    use crate::{Provider as _, ProviderError, ScriptedProvider};
+    use crate::{Provider as _, ProviderError, ScriptedProvider, StoreState};
 
     /// A far end of version 1 refuses a well-formed `reach`, and an `end`, with its request id and serves the next line, while another gateway's
     /// call holds the wrapped provider, here the test's own guard. It counts none of the lines as one the provider took: a
@@ -1636,8 +1641,9 @@ mod tests {
     /// The far end sends the lines worked by hand here ahead of its one true answer, each under the pending id: for
     /// Finds of one source at a limit of 1 and of 4, of two at 2 and of three at 3, one of them the name that stands
     /// for a source not asked; a Read of `k-1` at revision 4, and one whose id holds the capitals of the rows and whose
-    /// key holds them beside a quote, a backslash and a control character; and Binds that offer version 1 alone, behind
-    /// another version, and not at all. Rejects a far end that leaves a line out, breaks another rule by it, writes it
+    /// key holds them beside a quote, a backslash and a control character; and Binds that offer version 1 behind
+    /// another version, version 2 alone, and neither; a gateway bound at version 1 sends none of the last two
+    /// variations. Rejects a far end that leaves a line out, breaks another rule by it, writes it
     /// under another id or behind the answer, writes it under another variation, reads the request's own text as a
     /// row's, or writes or compares a key in another form than JSON's. An answer read from one line is told by that
     /// line's fault and by no other's, and the true one by none.
@@ -1836,6 +1842,18 @@ mod tests {
         let twice = "varied results[3].key, a record named twice";
         let (ahead, ..) = far_end(&four, Variation::Unfit, 2);
         assert_eq!(ahead[2], line(["varied_4", twice, "varied_3", twice]));
+
+        // A Bind that is refused ahead of any binding has the lines of version 1.
+        let mut lost = ScriptedProvider::new();
+        lost.open(None).expect("the provider opens");
+        (lost.set_store(&StoreState::Unavailable)).expect("the store is lost");
+        let (lost, mut answers, seen) = (Mutex::new(lost), Vec::new(), Seen::default());
+        let vary = [Variation::Unreadable, Variation::OutOfBounds];
+        let bind = format!("{first}\n");
+        serve(&lost, "g", bind.as_bytes(), &mut answers, &seen, &vary, 2);
+        let answers = String::from_utf8(answers).expect("UTF-8 lines");
+        assert_eq!(answers.matches(r#""version":1"#).count(), 4, "{answers}");
+        assert!(answers.contains("daemon_unreachable"), "{answers}");
 
         // With no line ahead, an answer is not written as JSON to be told.
         let none = Seen::default();

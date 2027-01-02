@@ -267,6 +267,8 @@ pub struct ThroughProgram<P> {
     scratch: PathBuf,
     start_wait: Duration,
     vary: Vec<Variation>,
+    /// The failure of a program that the run's last case left open, where a case of the advice came behind it.
+    left: Option<ProviderError>,
 }
 
 impl<P: Provider + Send + 'static> ThroughProgram<P> {
@@ -290,6 +292,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             scratch: std::path::absolute(&scratch).unwrap_or(scratch),
             start_wait: Self::START_WAIT,
             vary: Vec::new(),
+            left: None,
         }
     }
 
@@ -321,7 +324,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
     /// When a far end still holds the wrapped provider ten seconds after its program was ended, as a call of the
     /// wrapped provider that runs that long does.
     pub fn into_inner(mut self) -> Result<P, ProviderError> {
-        let left = self.end_case();
+        let left = self.left.take().map_or(self.end_case(), Err);
         let Self { inner, .. } = self;
         let inner = Arc::try_unwrap(inner).unwrap_or_else(|_| panic!("a far end still serves"));
         left.map(|()| inner.into_inner().unwrap_or_else(PoisonError::into_inner))
@@ -612,8 +615,15 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         held(&self.inner).passed_over()
     }
 
+    fn revary(&mut self, vary: Vec<Variation>) -> Vec<Variation> {
+        std::mem::replace(&mut self.vary, vary)
+    }
+
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
-        self.end_case()?;
+        self.left = self.left.take().or(self.end_case().err());
+        if !self.vary.contains(&Variation::Advised) {
+            self.left.take().map_or(Ok(()), Err)?;
+        }
         held(&self.inner).open(scan_bound)
     }
 
