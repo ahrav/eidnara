@@ -277,8 +277,8 @@ fn speaks_of(key: &str, words: &str) -> bool {
 /// the `Lifted` line of its own key as its anchor. A claim on another key's
 /// line stays, without that anchor, where a line of `p1` that is no `Lifted`
 /// line states its value too. A lift is stored with what the user said around
-/// the words it cites ([`said`]), and one whose words do not speak of its key
-/// ([`speaks_of`]) proves nothing and is no claim of the segment. Lifts of one
+/// the words it cites (`said`), and one whose words do not speak of its key
+/// (`speaks_of`) proves nothing and is no claim of the segment. Lifts of one
 /// key that cite different messages stay beside each other, and of two that
 /// cite one message the one on the earlier `Lifted` line. Each segment then
 /// keeps the last claim per key, or its lifts, and the first

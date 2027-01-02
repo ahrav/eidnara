@@ -111,7 +111,7 @@ pub(crate) fn live_claims(
 }
 
 /// The superseded claims of each row, aligned with `segments`, in claim order: every claim that is not its key's live claim, carrying
-/// the live claim's value and ordinal. A lift is none: no later claim writes over its line ([`crate::history_open_items`]).
+/// the live claim's value and ordinal. A lift is none: no later claim writes over its line (`crate::history_open_items`).
 pub fn corrections_for(segments: &[StoredHistorySegment]) -> Vec<Vec<Correction>> {
     corrections_where(segments, |_| true)
 }

@@ -270,9 +270,9 @@ sessions, and a long session keeps working inside its context window where the h
   and none is found once it was removed, as can happen when a second Pi has worked on the same session or the harness has
   made a summary of its own. The history says which messages those are. Beside a message of yours
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
+  A later summary takes none of your rules out of an earlier one, also none that it reads a message of yours as lifting.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
-  right. A later summary takes none of your rules out of an earlier one, also none that it reads a message of yours as
-  lifting. The model that writes a summary is told which text beside your words a record of the harness shows as added, such
+  right. The model that writes a summary is told which text beside your words a record of the harness shows as added, such
   as the output of a `!` command in Pi or a file that you gave with a message (`pi @notes.md`, or `@notes.md` in OpenCode). A message that you type in the form that Pi gives a file is read as one there too. The agent is told that the later statement holds,
   beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
