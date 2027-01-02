@@ -1637,12 +1637,16 @@ async fn a_refused_pass_queues_none_of_its_answers() {
     let call = |route: u16, input: Value| {
         watchdog(handler.handle_transform_with_runner(test_route(route), input, &runner))
     };
-    let answer = json!({
-        "role": "assistant",
-        "content": [{ "type": "text", "text": "The port is 4321." }],
-        "timestamp": 1_001,
-    });
-    let rows = [json!({ "type": "message", "id": "x1", "parentId": null, "message": answer })];
+    // No Kernel is open here to say that nobody in the project has a name, so the turn is of behind the bind.
+    let said = |id: &str, role: &str, text: &str| {
+        let content = json!([{ "type": "text", "text": text }]);
+        let message = json!({ "role": role, "content": content, "timestamp": now_ms() });
+        json!({ "type": "message", "id": id, "parentId": null, "message": message })
+    };
+    let rows = [
+        said("x0", "user", "Which port is it?"),
+        said("x1", "assistant", "The port is 4321."),
+    ];
     let window = || {
         let mut window = source_capture_tests::pi_request(&rows, "base-1");
         window.as_object_mut().unwrap().remove("messages");

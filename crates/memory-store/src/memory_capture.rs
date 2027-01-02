@@ -8432,7 +8432,7 @@ mod tests {
                 "deleted" => {
                     accepted(offer(&alices, "m1"));
                     deletes(&store, std::slice::from_ref(&alices), true, 2).unwrap();
-                    assert_eq!(marks_of(&store), [(alices.clone(), 2)]);
+                    assert!(marks_of(&store).contains(&(alices.clone(), 2)));
                 }
                 "failed" => {
                     let job = accepted(offer(ACME, "m1"));

@@ -3262,6 +3262,41 @@ async fn a_project_has_people_by_each_name_of_its_directory_and_where_a_store_is
     assert!(has_people(&nobody) && has_people(&through));
 }
 
+/// The project is known to have a person also once every session of hers is gone: a pass on a route that names her has the
+/// kernel keep her scope, and no deletion takes it. It is kept once, with no memory in it. A route with no name leaves none.
+/// Rejects a build whose signs all end with her sessions.
+#[tokio::test]
+async fn a_person_is_known_in_a_project_behind_the_deletion_of_her_sessions() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let nobody = session_binding(&project, "s1").kernel_project;
+    let has_people = || crate::has_people(handler.store().as_deref(), Some(&store), &nobody);
+    let scopes = || {
+        let file = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+        let count = "SELECT COUNT(*) FROM scopes WHERE instr(scope_id,':principal:')>0";
+        file.query_row(count, [], |row| row.get::<_, i64>(0))
+            .unwrap()
+    };
+    let mut kept = Vec::new();
+    for person in [None, Some("alice"), Some("alice")] {
+        let mut binding = persons_binding(&project, "pi", person, "s1");
+        binding.config.memory_auto_capture = false;
+        handler.bind_route(test_route(WRITER), binding);
+        let served = serve_pi(&handler, WRITER, "s1", &pi_turn(false)).await;
+        assert_eq!(served.unwrap()["status"], "ok", "{person:?}");
+        settle(&handler).await;
+        kept.push((scopes(), has_people()));
+        let request = json!({"method": "session.delete", "session_id": "s1"});
+        let deleted = handler.dispatch_value_for_test(test_route(WRITER), request);
+        let answer = tool_body(deleted.await);
+        assert_eq!(answer["ok"], true, "{answer}");
+        handler.unbind_route(test_route(WRITER));
+    }
+    assert_eq!(kept, [(0, false), (1, true), (1, true)]);
+    assert!(has_people());
+    assert_eq!(decision_rows(&handler), []);
+}
+
 /// Beside a named person, a message that a harness made ahead of the route's bind counts as nobody's from the time on that
 /// the harness states with a route that names nobody. Where it states none, or one that is no integer or later than the
 /// bind, the bind counts, and a message of 1970 is ahead of it. Rejects a daemon that goes by the bind alone, which takes

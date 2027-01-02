@@ -2669,6 +2669,20 @@ impl CaptureCheckpoint {
 }
 
 impl HandlerCore {
+    /// [`Self::capture_checkpoint_of`] of a window that is no other person's.
+    #[cfg(test)]
+    pub(super) fn capture_checkpoint(
+        &self,
+        store: Arc<MemoryStore>,
+        binding: &SessionBinding,
+        request: &crate::transform::TransformRequest,
+        trailing_messages: usize,
+        reserve: &dyn ResidentReserve,
+    ) -> Option<CaptureCheckpoint> {
+        let all = crate::source_capture::Nobodys::All;
+        self.capture_checkpoint_of(store, binding, request, trailing_messages, reserve, all)
+    }
+
     /// The last restore of the project that the route of `binding` serves.
     pub(crate) fn last_restore(&self, binding: &SessionBinding) -> switch::LastRestore {
         let digest = binding.kernel_project.digest().to_owned();
@@ -2699,7 +2713,9 @@ impl HandlerCore {
     /// enqueue different text for the same message id and store scaffolding as
     /// user statements.
     ///
-    /// A transient answer ([`crate::transient`]) is no source.
+    /// A transient answer ([`crate::transient`]) is no source, and neither is an answer in a
+    /// row that `nobodys` does not hold: a queue that names nobody is the project's, and the
+    /// answer can retell what a named person typed ahead of it. On a route that names a person it holds all.
     ///
     /// Each retained fragment, headers and buffers included, and the text it is cut
     /// from are charged to `reserve` before they are copied, so detached checkpoints
@@ -2708,13 +2724,14 @@ impl HandlerCore {
     /// next sync.
     ///
     /// Returns `None` when nothing needs the store, so the caller spawns no task.
-    pub(super) fn capture_checkpoint(
+    pub(super) fn capture_checkpoint_of(
         &self,
         store: Arc<MemoryStore>,
         binding: &SessionBinding,
         request: &crate::transform::TransformRequest,
         trailing_messages: usize,
         reserve: &dyn ResidentReserve,
+        nobodys: crate::source_capture::Nobodys,
     ) -> Option<CaptureCheckpoint> {
         if request.is_subagent || !capture_enabled(binding) || binding.harness != "pi" {
             return None;
@@ -2723,13 +2740,15 @@ impl HandlerCore {
         let native = request.native_messages.as_deref().filter(|rows| {
             request.serializer_profile == "pi" && rows.len() == request.messages.len()
         })?;
+        let held = nobodys.rows(crate::healing::SerializerProfile::Pi, native);
         let native_role_is_a_source = |index: usize| {
-            matches!(
-                native[index]
-                    .pointer("/message/role")
-                    .and_then(Value::as_str),
-                Some("assistant")
-            )
+            held[index]
+                && matches!(
+                    native[index]
+                        .pointer("/message/role")
+                        .and_then(Value::as_str),
+                    Some("assistant")
+                )
         };
         let project = capture_project(binding);
         let session = session_in(&project, &binding.session);

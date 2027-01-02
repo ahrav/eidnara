@@ -898,6 +898,47 @@ fn ensure_scope_object(
     Ok(())
 }
 
+/// The scope of the rows that the principal of `reader` alone reads, materialized where the store holds none.
+pub(crate) fn keep_persons_scope(
+    store: &kernel::KernelStore,
+    reader: &ProjectBinding,
+) -> Result<(), KernelError> {
+    const PRODUCER: &str = "principal_scope";
+    const COMMIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+    let scope_id = reader.reader_id();
+    match store.scope_terms(&scope_id) {
+        Err(KernelError::NotFound) => {}
+        held => return held.map(|_| ()),
+    }
+    let expected =
+        (reader.principal_scope_spec(PROJECT_SCOPES_DOMAIN_ID)).ok_or(KernelError::InvalidInput)?;
+    let operation_key =
+        (reader.operation_key(PRODUCER, &scope_id)).ok_or(KernelError::InvalidInput)?;
+    let intent = kernel::CommitIntent {
+        producer: PRODUCER.into(),
+        request_digest: kernel::source_identity::identity_digest(operation_key.as_bytes()),
+        operation_key,
+        actor: PRODUCER.into(),
+        cause: "a pass on a route that names its principal".into(),
+    };
+    store.commit_before(
+        std::time::Instant::now() + COMMIT_WAIT,
+        intent,
+        |envelope| {
+            let (mut domains, mut refused) = (HashSet::new(), None);
+            ensure_scope_object(
+                envelope,
+                reader,
+                expected.clone(),
+                &mut domains,
+                &mut refused,
+            )?;
+            Ok(String::new())
+        },
+    )?;
+    Ok(())
+}
+
 /// The scope a decision row stands under and what it says of its writer and its reader, all three taken from the
 /// route and none from the row: the workspace's scope, or, for a row that the route's principal alone reads, that
 /// principal's.

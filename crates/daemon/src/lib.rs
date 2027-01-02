@@ -7103,6 +7103,23 @@ impl HandlerCore {
         })
     }
 
+    /// Has the kernel hold the scope of the person whom the route of `binding` names, by which the project is known to have a
+    /// person also once her sessions are gone ([`has_people`]). It holds no name and no word of hers. Each pass asks anew, so
+    /// a store that refused it or was put back gets it at the next one.
+    fn keep_persons_scope(&self, binding: &SessionBinding) {
+        let (kernel, reader) = (Arc::clone(&self.kernel), binding.reader());
+        if reader.principal().is_none() {
+            return;
+        }
+        let _ = self.admission().spawn_blocking(move || {
+            let kept = (kernel.kernel_store().ok())
+                .map(|store| kernel_routes::commit::keep_persons_scope(&store, &reader));
+            if let Some(Err(error)) = kept {
+                reportln!("daemon: the scope of a route's principal was not kept: {error}");
+            }
+        });
+    }
+
     /// Which messages of a window of `binding`, whose route names nobody, are no named person's: all where neither the
     /// project nor this process has a sign of a person there, and else those since the session has been typed in under no
     /// name, as a fork and a session of an earlier build hold hers with no mark. `None` where a person is named in the session
@@ -11621,17 +11638,43 @@ impl HandlerCore {
         };
         ticket.accept();
         let core_started_at = Instant::now();
+        self.keep_persons_scope(&binding);
         // The reply does not wait on the checkpoint's store writes; the memo
         // learns a fragment only once the store accepted it, so a checkpoint
         // that never runs replays on the next sync. A drain answers `pending`
         // for this project until the checkpoint has run.
-        let checkpoint = self.capture_checkpoint(
-            Arc::clone(&store),
-            &binding,
-            &parsed,
-            parsed.messages.len(),
-            entry.meter.reserve(),
-        );
+        // What is stored of the window on a route that names nobody is for the project, where each person's session can find
+        // it, so it is of the rows alone that are no named person's.
+        let consents = binding.principal.is_none()
+            && !is_unknown
+            && source_capture::consents(
+                &binding.config,
+                parsed.is_subagent,
+                serializer_profile,
+                &binding.harness,
+            );
+        // Ahead of the wait, so that a deletion that lands in it is seen.
+        let epoch = self.source_capture.epoch();
+        let nobodys = match binding.principal {
+            None if consents || memory_capture::capture_enabled(&binding) => {
+                self.nobodys_of(&binding).await
+            }
+            _ => None,
+        };
+        let of_queue = match binding.principal {
+            Some(_) => Some(source_capture::Nobodys::All),
+            None => nobodys,
+        };
+        let checkpoint = of_queue.and_then(|of_queue| {
+            self.capture_checkpoint_of(
+                Arc::clone(&store),
+                &binding,
+                &parsed,
+                parsed.messages.len(),
+                entry.meter.reserve(),
+                of_queue,
+            )
+        });
         // On a route with a transient tool, and in a session that has withheld something, no message is a source until a pass that holds it has committed.
         // What an offer left here, or on another route of this list, while the root held no lineage of the session waits for one too.
         let after_commit = if !withholds && !self.holds_a_fragment(&binding) {
@@ -11648,21 +11691,8 @@ impl HandlerCore {
             })
         };
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.
-        // A source stands under the project, where a review model reads it on another person's route and can make it a statement of the project, so a route that names its person offers none, and one that names nobody offers what it can tell to be no named person's.
-        let consents = binding.principal.is_none()
-            && !is_unknown
-            && source_capture::consents(
-                &binding.config,
-                parsed.is_subagent,
-                serializer_profile,
-                &binding.harness,
-            );
-        // Ahead of the wait, so that a deletion that lands in it is seen.
-        let epoch = self.source_capture.epoch();
-        let nobodys = match consents {
-            true => self.nobodys_of(&binding).await,
-            false => None,
-        };
+        // A source stands under the project, where a review model reads it on another person's route and can make it a statement of the project, so a route that names its person offers none.
+        let nobodys = nobodys.filter(|_| consents);
         // A command result the window holds is recorded when it reports a
         // failure, off the reply's path as the capture checkpoint is.
         let failures =

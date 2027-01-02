@@ -1107,6 +1107,11 @@ async fn a_refused_pass_that_commits_nothing_has_handed_its_window_to_capture() 
         said("u1", "user", "go on"),
         said("a1", "assistant", "Use port 4321 for staging."),
     ];
+    // No Kernel is open here to say that nobody in the project has a name, so the turn is of behind the bind.
+    let window = window.map(|mut row| {
+        row["message"]["timestamp"] = json!(now_ms());
+        row
+    });
     let mut window = source_capture_tests::pi_request(&window, "test-base");
     window["session_id"] = json!("ses");
     window["lineage_switched"] = json!(true);
