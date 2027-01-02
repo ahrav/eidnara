@@ -315,6 +315,9 @@ export const EXPLICIT_CONNECTION_STORAGE: DaemonStorageCheck = {
     message: "Daemon storage is not checked for an explicit connection (host.connection_file).",
 };
 
+/** What both doctors name as the cause on a machine for which `unsupportedMachine` has a sentence. */
+export const NOT_THIS_MACHINE = "Eidnara does not support this machine";
+
 /**
  * A harness configured with `host.connection_file` connects to the daemon identified by that file. The package beside
  * this command is the plugin's too in an install as the README describes it, so where that one cannot be used, the

@@ -32,7 +32,10 @@ import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
-import { asUnsupportedMachine } from "@eidnara/opencode/testing/unsupported-machine";
+import {
+    asSupportedMachine,
+    asUnsupportedMachine,
+} from "@eidnara/opencode/testing/unsupported-machine";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
@@ -526,10 +529,10 @@ describe("Pi doctor", () => {
             const prompts = new MockPrompts();
             return runCapturing({ ...baseOptions(root, cwd, prompts), prompts, force });
         };
-        expect((await run(false)).output).toContain("doctor --harness pi --force");
+        const supported = await run(false).finally(asSupportedMachine());
+        expect(supported.output).toContain("doctor --harness pi --force");
 
-        const restore = asUnsupportedMachine();
-        const { code, output } = await run(true).finally(restore);
+        const { code, output } = await run(true).finally(asUnsupportedMachine());
         expect(code).toBe(1);
         expect(output).toContain(
             "Nothing was repaired: no repair makes Eidnara run on this machine.",
@@ -537,6 +540,24 @@ describe("Pi doctor", () => {
         expect(output).not.toContain("--force");
         expect(readFileSync(settings, "utf-8")).toBe(text);
         expect(files()).toEqual(before);
+
+        // Another install of Eidnara, and then a model that the daemon cannot call.
+        const older = join(root, "older-install");
+        mkdirSync(older);
+        writeFileSync(join(older, "package.json"), JSON.stringify({ name: "@eidnara/pi" }));
+        writeFileSync(settings, JSON.stringify({ packages: [older] }));
+        const own = join(root, ".config", "eidnara", "eidnara.jsonc");
+        for (const [summarizer, advice] of [
+            [{}, "Run `eidnara setup` and answer"],
+            [{ model: "nobody/model" }, "The daemon cannot call nobody/model"],
+        ] as const) {
+            writeFileSync(own, JSON.stringify({ history_summarizer: summarizer }));
+            const control = await run(false).finally(asSupportedMachine());
+            expect(control.output).toContain(advice);
+            const told = await run(false).finally(asUnsupportedMachine());
+            expect(told.output).toContain(`Take it out with \`pi remove ${older}\``);
+            expect(told.output).not.toContain("eidnara setup");
+        }
     });
 
     it("asks the plugin that --force registered for its daemon package", async () => {

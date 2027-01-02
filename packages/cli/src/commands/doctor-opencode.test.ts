@@ -32,7 +32,10 @@ import { lockedHarnessClosures } from "@eidnara/opencode/shared/runner-offer";
 import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
-import { asUnsupportedMachine } from "@eidnara/opencode/testing/unsupported-machine";
+import {
+    asSupportedMachine,
+    asUnsupportedMachine,
+} from "@eidnara/opencode/testing/unsupported-machine";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
 import { DISABLED_LINE } from "../lib/__tests__/disabled-line";
@@ -2187,21 +2190,43 @@ describe("doctor OpenCode read-only checks", () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         const settings = join(configDir, "..", "eidnara", "eidnara.jsonc");
         const summarizer = readFileSync(settings, "utf-8");
+        const older = makeTempDir("eidnara-doctor-older-install-");
+        writeJsonc(join(older, "package.json"), { name: "@eidnara/opencode", version: "0.1.0" });
         const { errors, restore } = captureDoctorLog();
         const infos: string[] = [];
-        const infoSpy = spyOn(log, "info").mockImplementation((line) => void infos.push(line));
-        const namesSetup = (line: string) => line.includes("'setup'");
-        let undo = (): void => undefined;
+        const spies = (["info", "warn"] as const).map((kind) =>
+            spyOn(log, kind).mockImplementation((line) => void infos.push(line)),
+        );
+        const namesSetup = (line: string) => /'setup'|eidnara setup/.test(line);
+        let undo = asSupportedMachine();
 
         try {
             rmSync(settings);
             writeJsonc(opencodeConfigPath, {});
             await runDoctor();
             expect(infos.filter(namesSetup)).toHaveLength(3);
+            undo();
 
             infos.length = 0;
             undo = asUnsupportedMachine();
             await runDoctor();
+            writeJsonc(opencodeConfigPath, { plugin: [pathToFileURL(older).href] });
+            await runDoctor();
+            expect(infos.join("\n")).toContain("Take the entry out of opencode.jsonc");
+            writeJsonc(settings, { history_summarizer: { model: "nobody/model" } });
+            await runDoctor();
+            rmSync(settings);
+            // Nobody folds here, so turning OpenCode's own compaction on stays the repair.
+            writeJsonc(opencodeConfigPath, { compaction: { auto: false } });
+            await runDoctor();
+            expect(infos).toContain("  Run 'doctor --force' to repair these conflicts");
+            await runDoctor({ force: true });
+            expect(parseJsonc(readFileSync(opencodeConfigPath, "utf-8"))).toEqual({
+                compaction: { auto: true },
+            });
+            expect(infos.filter(namesSetup)).toEqual([]);
+
+            infos.length = 0;
             writeFileSync(settings, summarizer);
             // The same settings with the plugin's entry and without it.
             for (const config of [CONFLICTING_PLUGIN, { compaction: { auto: true } }]) {
@@ -2218,7 +2243,7 @@ describe("doctor OpenCode read-only checks", () => {
             expect(infos.join("\n")).not.toContain("--force");
         } finally {
             undo();
-            infoSpy.mockRestore();
+            for (const spy of spies) spy.mockRestore();
             restore();
         }
     });

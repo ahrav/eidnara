@@ -86,6 +86,7 @@ import {
     type DaemonStorageCheck,
     type DaemonStorageObservation,
     harnessStorageCheck,
+    NOT_THIS_MACHINE,
     observeDaemonStorage,
 } from "./daemon";
 
@@ -337,6 +338,7 @@ async function runHealthChecks(options: {
     quiet?: boolean;
     storage?: DaemonStorageCheck;
 }): Promise<HealthReport> {
+    const isMachineSupported = unsupportedMachine() === undefined;
     const results: CheckResult[] = [];
     const repairPlan: RepairPlan = {
         hostSupported: true,
@@ -428,11 +430,12 @@ async function runHealthChecks(options: {
                     const plain = /^[\w@./-]+$/.test(shown);
                     const remove = `with \`pi remove ${plain ? shown : shellQuote(shown)}\``;
                     const out = shown === loaded.where ? remove : "of packages[]";
+                    const anew = isMachineSupported ? " and run `eidnara setup --harness pi`" : "";
                     // `pi remove` matches the entry's path as text, so the line names that one and not the real path.
                     add(
                         results,
                         "warn",
-                        `${PI_PACKAGE_NAME} at ${shown} is another install than this CLI's, which has it at ${other.own}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out ${out} and run \`eidnara setup --harness pi\``,
+                        `${PI_PACKAGE_NAME} at ${shown} is another install than this CLI's, which has it at ${other.own}. Pi loads the entry; where the two are of two builds, its sessions run without memory and folds. Take it out ${out}${anew}`,
                     );
                 }
             } else if (dead.length === 0 && closed.length === 0) {
@@ -562,10 +565,11 @@ async function runHealthChecks(options: {
         const eidnara = asEidnaraEntry(entry);
         return eidnara?.state === "loads" ? [eidnara.where] : [];
     });
-    const inPi =
-        loading.length === 0
-            ? "doctor found no entry in Pi's user settings that loads Eidnara"
-            : undefined;
+    const inPi = !isMachineSupported
+        ? NOT_THIS_MACHINE
+        : loading.length === 0
+          ? "doctor found no entry in Pi's user settings that loads Eidnara"
+          : undefined;
     if (emptyChainCause(loadedConfig?.config.history_summarizer) === SUMMARIZER_DISABLED)
         add(results, "info", SUMMARIZER_DISABLED_NOTICE);
     add(results, "info", describePastedText(loadedConfig, inPi));
@@ -576,7 +580,7 @@ async function runHealthChecks(options: {
     const keyless = keylessModelNotice(loadedConfig?.config ?? {});
     if (keyless !== undefined) add(results, "info", keyless);
     const uncallable = uncallableModelWarning(loadedConfig?.config ?? {}, "Pi");
-    if (uncallable !== undefined) add(results, "warn", uncallable);
+    if (uncallable !== undefined && isMachineSupported) add(results, "warn", uncallable);
     if (loading.length > 1) {
         add(
             results,

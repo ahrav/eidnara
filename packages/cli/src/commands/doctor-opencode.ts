@@ -93,6 +93,7 @@ import {
     buildSuffix,
     type DaemonStorageObservation,
     harnessStorageCheck,
+    NOT_THIS_MACHINE,
     observeDaemonStorage,
 } from "./daemon";
 import {
@@ -468,7 +469,7 @@ export async function runDoctor(
                 : "its sidebar is of the other build";
         for (const other of others)
             warn(
-                `${what} registered in ${configName} names ${other.registered}, and this CLI is of the install that has ${PLUGIN_NAME} at ${other.own}. OpenCode loads the entry; where the two are of two builds, ${effect}. Take the entry out of ${configName} and run \`eidnara setup --harness opencode\``,
+                `${what} registered in ${configName} names ${other.registered}, and this CLI is of the install that has ${PLUGIN_NAME} at ${other.own}. OpenCode loads the entry; where the two are of two builds, ${effect}. Take the entry out of ${configName}${isMachineSupported ? " and run `eidnara setup --harness opencode`" : ""}`,
             );
         if (others.length > 0) return true;
         pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
@@ -501,7 +502,7 @@ export async function runDoctor(
     // verified replacement for the native managers a repair would turn off.
     // `unsupportedReason` names which case applies.
     let openCodeSupported = isMachineSupported;
-    let unsupportedReason = "Eidnara does not support this machine";
+    let unsupportedReason = NOT_THIS_MACHINE;
     const installationReports = describeOpenCodeInstallations(detectOpenCodeInstallations());
     const activeInstallation = installationReports[0];
     if (!activeInstallation) {
@@ -803,13 +804,15 @@ export async function runDoctor(
     } else {
         pass("No conflicts detected (compaction, DCP, OMO hooks)");
     }
-    const inOpenCode = !serverPluginRegistered
-        ? "doctor found no entry in OpenCode's configuration that loads Eidnara"
-        : projectConfigDisabled()
-          ? "OPENCODE_DISABLE_PROJECT_CONFIG is set, and OpenCode's sessions save nothing under it"
-          : standing?.disposition === "disable"
-            ? "a conflict named above turns Eidnara off"
-            : undefined;
+    const inOpenCode = !isMachineSupported
+        ? NOT_THIS_MACHINE
+        : !serverPluginRegistered
+          ? "doctor found no entry in OpenCode's configuration that loads Eidnara"
+          : projectConfigDisabled()
+            ? "OPENCODE_DISABLE_PROJECT_CONFIG is set, and OpenCode's sessions save nothing under it"
+            : standing?.disposition === "disable"
+              ? "a conflict named above turns Eidnara off"
+              : undefined;
     log.info(describePastedText(loaded, inOpenCode));
     const waiting = waitingExtractionWarning(loaded, inOpenCode);
     if (waiting !== undefined) warn(waiting);
@@ -818,7 +821,7 @@ export async function runDoctor(
     const keyless = keylessModelNotice(loaded?.config ?? {}, process.env, "OpenCode");
     if (keyless !== undefined) log.info(keyless);
     const uncallable = uncallableModelWarning(loaded?.config ?? {}, "OpenCode");
-    if (uncallable !== undefined) warn(uncallable);
+    if (uncallable !== undefined && isMachineSupported) warn(uncallable);
 
     if (userPathsAvailable && !tuiFiles.some((file) => file.present)) {
         fail(
