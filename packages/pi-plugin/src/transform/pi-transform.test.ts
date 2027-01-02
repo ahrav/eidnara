@@ -244,6 +244,9 @@ function syntheticBranch(count: number): {
     return { reader, messages, append, navigate };
 }
 
+/** The user wrote each second message of {@link syntheticBranch}, so the newest prompt ahead of a window is this far off. */
+const TO_THE_PROMPT_AHEAD = 2;
+
 describe("Pi per-turn work", () => {
     it.each([
         10_000, 100_000, 1_000_000,
@@ -820,7 +823,7 @@ describe("Pi publication by return", () => {
 
     it.each([
         10_000, 1_000_000,
-    ])("reads only new entries and the window at %i entries", async (count) => {
+    ])("reads only new entries, the window and the prompt ahead of it at %i entries", async (count) => {
         const { reader, messages, append } = syntheticBranch(count);
         const window = 300;
         const anchor = { mid: `e${count - window + 1}`, sequence: 7 };
@@ -836,16 +839,17 @@ describe("Pi publication by return", () => {
         const steady = await transform.run(passOver(reader, messages, branch));
         expect(steady.outcome?.kind).toBe("applied");
         expect(steady.branchEntriesVisited).toBe(2);
-        expect(steady.entriesAligned).toBe(window + 2);
+        expect(steady.entriesAligned).toBe(window + 2 + TO_THE_PROMPT_AHEAD);
         const sent = transport.calls.filter((call) => call.method === "transform").at(-1)?.body;
         expect((sent?.native_messages as unknown[]).length).toBe(window + 2);
+        expect((sent?.message_ahead as { id: string }).id).toBe(`e${count - window - 1}`);
     }, 60_000);
 
     it.each([
         [1_000, false],
         [10_000, false],
         [10_000, true],
-    ] as const)("aligns only the counted window at %i entries with an off-branch receipt: %s", async (count, offBranch) => {
+    ] as const)("aligns only the counted window and the prompt ahead of it at %i entries with an off-branch receipt: %s", async (count, offBranch) => {
         const messages = Array.from({ length: count }, (_, index) =>
             index === count - 2
                 ? { ...assistant("answered"), timestamp: index + 1 }
@@ -874,13 +878,14 @@ describe("Pi publication by return", () => {
         });
         expect(result.outcome).toEqual({ kind: "applied", boundary: anchor });
         expect(result.branchEntriesVisited).toBe(0);
-        expect(result.entriesAligned).toBe(window);
+        expect(result.entriesAligned).toBe(window + 1);
         const sent = transport.calls.at(-1)?.body;
         expect((sent?.native_messages as unknown[]).length).toBe(window);
     });
 
     // The request before stands on the branch in both cases, so it is looked for. A far one is behind the 4,096 slots
-    // that a pass reads for it: the look ends there, and the provider's count is compared with nothing.
+    // that a pass reads for it: the look ends there, and the provider's count is compared with nothing. For the near one
+    // the pass reads the prompt ahead of the window alone.
     it.each([
         ["far behind the newest messages", 100, 1],
         ["next to the newest messages", 9_998, 2],
@@ -920,12 +925,12 @@ describe("Pi publication by return", () => {
         expect(sent() - asked).toBe(asks);
         const looked = result.entriesAligned - window;
         if (isFar) expect([looked > 4_000, looked <= 4_096]).toEqual([true, true]);
-        else expect(looked).toBe(0);
+        else expect(looked).toBe(1);
     });
 
     it.each([
         10_000, 1_000_000,
-    ])("aligns only the window after a navigation drops the boundary at %i entries", async (count) => {
+    ])("aligns only the window and the prompt ahead of it after a navigation drops the boundary at %i entries", async (count) => {
         const { reader, messages, navigate } = syntheticBranch(count);
         const window = 300;
         const newer = { mid: `e${count - window + 1}`, sequence: 8 };
@@ -945,7 +950,7 @@ describe("Pi publication by return", () => {
         navigate(count - window);
         const navigated = await transform.run(passOver(reader, messages, branch));
         expect(navigated.outcome).toEqual({ kind: "applied", boundary: older });
-        expect(navigated.entriesAligned).toBe(window);
+        expect(navigated.entriesAligned).toBe(window + TO_THE_PROMPT_AHEAD);
         const sent = transport.calls.filter((call) => call.method === "transform").at(-1)?.body;
         expect((sent?.native_messages as { id: string }[])[0]?.id).toBe(older.mid);
     }, 60_000);
