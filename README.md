@@ -2815,7 +2815,20 @@ On public evaluation data, with a build of 2 December 2026 and Claude Opus 5.5 a
 about 0.05 USD per user turn and the sorting about 0.002 USD per session. Neither an opening attempt nor a first
 request guarantees that new memory is available.
 
-Pi and OpenCode leave these calls out of their session totals. `/eidnara-status` shows the summary calls
+OpenCode leaves these calls out of its session totals. Pi's totals of tokens and cost, in its footer and in `/session`,
+hold the tokens that Eidnara's readings of messages for memory and its summaries of the session reported. A reading
+costs what its provider reported, and else the price that Pi lists for the model. A summary costs the price that Pi
+lists for the model by the name that Eidnara's configuration gives it, at the model's base rate where the tokens of
+several calls are added together. Where Pi lists no such price, the tokens are added and no cost. A reading is added
+when its answer arrives, to the session that is open in the Pi that made it, also where the message is from another
+session. It stays out where that session's file is gone or another Pi has written to it since, and while you stand at an
+earlier point of the session after `/tree`. Summaries are added at the end of the agent's turn, and a moment after a
+session with earlier turns opens in Pi's interactive modes, so one that ends after you quit is added when you open the
+session again or at the end of its next turn. What was not yet added when the daemon stops or restarts stays out, and so
+does what the daemon had counted for a session when it dropped that count to keep to 256 sessions. So do calls that
+reported no tokens, as a cancelled one, summaries by a model beyond the first eight that the daemon counts for the
+session or by one whose name looks like a secret or is longer than 512 bytes, the sorting of memories and hosted
+reviews, which belong to the project and not to one session, and `/eidnara-aug`. `/eidnara-status` shows the summary calls
 counted for this session and, for the project, the sorting and hosted review calls and the calls that harnesses
 reported after reading messages for memory. There is no row for a kind with no counted call.
 These counts stay in the running daemon. The status does not count direct reviews under an owner's recorded approval
