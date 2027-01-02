@@ -1,0 +1,16 @@
+$ eidnara-host start -> exit 0 running/started
+capture offer {"id":"m1","by":"user","text":"Always begin a branch name with the word harrowgate."} -> {"request_id":"A-2","outcome":"accepted"}
+the daemon (pid 624918) is ended by SIGKILL. store.db 4096 bytes sha256 f1c1d714b195aa17…; store.db-wal 803432 bytes sha256 676b0c2b622af739…; files under the data root that hold "harrowgate": 1 (store.db-wal)
+the log holds 195 frames; the order: the first read of frame 190 at offset 778712 fails with EIO once
+$ eidnara-host start -> exit 0 running/started
+the library: pread of eidnara/context/store.db-wal 4120 bytes off=778712;plan=1 answered EIO
+$ eidnara-host status -> running/storage_unavailable readiness.storage:fail/storage_unavailable
+on disk: store.db 712704 bytes sha256 b243a6f93d4642ba…; store.db-wal absent; files under the data root that hold "harrowgate": 1 (store.db)
+the host session comes back: work -> {"request_id":"L-9","outcome":"unavailable"}; Find "harrowgate" -> find[0] memory:unavailable
+the daemon's log since that start, lines that name a store or capture: ["2027-01-02T11:33:48Z daemon: store open failed: store: storage backend: database disk image is malformed; SQLite reads the memory store \"<root>/data/eidnara/context/store.db\" as damaged, and it is not served. A copy taken while a daemon ran is a likely cause; a failed read of the disk can look the s"]
+$ eidnara-host stop -> exit 0 stopped/stopped
+$ eidnara-host start (no read is changed from here on) -> exit 0 running/started; status -> running/healthy
+the host session comes back: work -> a piece of 1 message; result -> {"request_id":"B-3","outcome":"taken"}; work -> {"request_id":"B-11","outcome":"idle"}; Find "harrowgate" -> find[1] memory:complete/current
+on disk: store.db 712704 bytes sha256 b243a6f93d4642ba…; store.db-wal 140112 bytes sha256 1ac23ecd26019e5d…; files under the data root that hold "harrowgate": 3 (store.db, kernel/kernel.sqlite-wal, store.db-wal)
+the same offer handed in again -> {"request_id":"C-2","outcome":"accepted"}
+the host session asks: work -> {"request_id":"D-9","outcome":"idle"}; Find "harrowgate" -> find[1] memory:complete/current

@@ -114,6 +114,13 @@ async function main() {
     row.restart = startWord(s2);
     row.after = await look(sc, key, "B");
     row.statusAfter = stat(sc);
+    // One more stop and start, for a store that the start behind the fault refused.
+    if (/kernel_unavailable/.test(row.statusAfter)) {
+      sc.stop(); await sc.killAndWait(); sc.forget();
+      const s3 = await sc.hostAsync(["start", "--payload-dir", `${sc.root}/payload`], 60000);
+      const l3 = await look(sc, key, "C");
+      row.second = `${startWord(s3)}; status ${stat(sc)}; Find ${l3.find1 ?? l3.bind}; files that hold the rule's text ${l3.files1}, the correction's ${l3.files2}`;
+    }
     row.logAfter = sc.log().split("\n").filter((l) => /kernel store|corrupt|malformed|unsupported|starts empty|identity/i.test(l)).slice(-3).map((l) => l.replaceAll(root, "<root>").slice(0, 700));
   } catch (e: any) { row.error = String(e?.stack ?? e).slice(0, 600); }
   sc.stop();

@@ -53,6 +53,11 @@ outside/h705-faults/run-rcases.sh rcases.txt rows-read.jsonl 28
 PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/ranalyze.ts rows-read.jsonl all
 PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/walmap.ts rows-read.jsonl        # the map of the log's reads
 PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/replay-wrong-read.ts "$ROOM/c/rp1" rzero 5   # one case, every word
+PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/mwalk.ts msw rzero 100            # one wrong read of the memory store's log
+outside/h705-faults/run-mcases.sh mcases.txt rows-ms.jsonl 32
+PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/manalyze.ts rows-ms.jsonl
+PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/replay-waiting-rule.ts "$ROOM/c/rw1" rzero 190
+PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/summary.ts rows/sync-eio.jsonl <(cat rows/sync-lie.jsonl rows/sync-first.jsonl)
 ```
 
 `walk.ts`: operations `put`, `correct`, `erase`, `capture`, `start` (a start over a store that holds a rule) and
@@ -60,12 +65,25 @@ PATH=/opt/node/line-24/bin:$PATH bun outside/h705-faults/replay-wrong-read.ts "$
 A row holds what the caller was told, what a fresh binding reads and finds under the same daemon (`live`) and under a
 daemon started behind a SIGKILL (`after`), the same request sent again (`again`), and the files that hold each marker
 word. `rwalk.ts`: families `wal`, `db`, `dbe` and `ack` (its head says what each store holds); `<n>` is the n-th read
-that the starting daemon makes of the family's file.
+that the starting daemon makes of the family's file. `mwalk.ts`: families `msw`, `msd`, `msi` and `art`, the same for
+the memory store's log behind a rule that waits on the capture road.
 
 ## The rows
 
-`rows/` holds the seat's own runs of 2 January 2027, one JSON line a case, and `replay/` the transcripts of the one
-finding that lost a person's words: one wrong read of `kernel.sqlite-wal` inside a start, behind the comparison with
-`acknowledged-commits`, leaves the log with no bytes (`replay/wrong-read-frame5.txt`, its control, the same read
-failed with `EIO`, and the wrong read between a rule and its correction). The seat's requests
-(`OUTSIDE-attack-…`) hold the findings and the table.
+`rows/` holds the seat's own runs of 2 January 2027, one JSON line a case (2,642 cases): `sync-eio.jsonl` and
+`sync-lie.jsonl` (108 each: put, correct, capture, erase, start), `sync-first.jsonl` (84), `read-kernel.jsonl` (1,434:
+`wal`, `db`, `dbe`, `ack`), `read-kernel-second-start.jsonl` (29) and `read-memory-store.jsonl` (874), with the five
+runs of no fault in `record.jsonl`. `replay/` holds the transcripts of the two findings in which the build itself
+destroys what it had accepted behind one wrong read inside a start:
+
+- `kernel.sqlite-wal`, read wrong once when the writer reads it, behind the comparison with `acknowledged-commits`:
+  the log is left with no bytes and the store is refused at every later start (`wrong-read-frame5.txt`, its control,
+  the same read failed with `EIO`, the wrong read between a rule and its correction, between a rule and its
+  retirement, and the two runs on the prototype's build).
+- `store.db-wal`, read wrong once at the start: a rule that was handed in and accepted is in no file, and `status`
+  reads `healthy` (`waiting-rule-wrong-read-frame190.txt`, its control and the same read failed with `EIO`).
+
+The branch also holds a failing test of the first in the tree's own form (`crates/kernel/tests/kernel_open.rs`,
+`a_log_that_reads_wrong_behind_the_comparison_with_its_record_is_refused_and_left_as_it_is`) and a prototype of 18
+lines in `crates/kernel/src/open.rs` under which it passes. The seat's requests (`OUTSIDE-attack-…`) hold the
+findings and the table.

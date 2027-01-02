@@ -1,0 +1,15 @@
+$ eidnara-host start -> exit 0 running/started
+capture offer {"id":"m1","by":"user","text":"Always begin a branch name with the word harrowgate."} -> {"request_id":"A-2","outcome":"accepted"}
+the daemon (pid 624915) is ended by SIGKILL. store.db 4096 bytes sha256 f1c1d714b195aa17…; store.db-wal 803432 bytes sha256 5510c879ec0455cf…; files under the data root that hold "harrowgate": 1 (store.db-wal)
+$ eidnara-host start -> exit 0 running/started
+the library: no read was changed
+$ eidnara-host status -> running/healthy
+on disk: store.db 712704 bytes sha256 b69a035619bfe186…; store.db-wal 0 bytes sha256 e3b0c44298fc1c14…; files under the data root that hold "harrowgate": 1 (store.db)
+the host session comes back: work -> a piece of 1 message; result -> {"request_id":"L-3","outcome":"taken"}; work -> {"request_id":"L-11","outcome":"idle"}; Find "harrowgate" -> find[1] memory:complete/current
+the daemon's log since that start, lines that name a store or capture: ["2027-01-02T11:33:48Z daemon: source capture memory decisions: decisions_source_capture_off (1)","2027-01-02T11:33:48Z daemon: source capture memory decisions: decisions_head_unavailable (1)"]
+$ eidnara-host stop -> exit 0 stopped/stopped
+$ eidnara-host start (no read is changed from here on) -> exit 0 running/started; status -> running/healthy
+the host session comes back: work -> {"request_id":"B-9","outcome":"idle"}; Find "harrowgate" -> find[1] memory:complete/current
+on disk: store.db 712704 bytes sha256 3fd88c58273d24c9…; store.db-wal 4152 bytes sha256 b0c7a95e00cbefe4…; files under the data root that hold "harrowgate": 1 (kernel/kernel.sqlite)
+the same offer handed in again -> {"request_id":"C-2","outcome":"accepted"}
+the host session asks: work -> {"request_id":"D-9","outcome":"idle"}; Find "harrowgate" -> find[1] memory:complete/current

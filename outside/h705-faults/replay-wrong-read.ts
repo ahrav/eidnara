@@ -1,5 +1,5 @@
 // One case with every word (outside seat h705): one wrong read of the kernel store's log inside a start.
-//   bun replay-wrong-read.ts <scratch root> [control|rzero] [frame]
+//   bun replay-wrong-read.ts <scratch root> [control|rzero|reio] [frame] [correct|retire]
 // A rule is written and corrected (both answered `written`), and the daemon is ended by SIGKILL, so both commits stand
 // in `kernel.sqlite-wal` alone. The next start runs with the library giving zeros, once, for the read of one frame of
 // that log when the daemon reads the log for the second time; every other read is true, and so is every later start.
@@ -10,6 +10,7 @@ import { statSync, existsSync, rmSync } from "node:fs";
 const root = process.argv[2];
 const mode = process.argv[3] ?? "rzero";
 const frame = +(process.argv[4] ?? 5);
+const second = process.argv[5] ?? "correct";   // or "retire": the rule is taken out in place of corrected
 const say = (s: string) => console.log(s);
 const sc = new Scene(root);
 const kdir = `${root}/data/eidnara/context/kernel`;
@@ -31,8 +32,10 @@ say(`$ eidnara-host start -> exit ${s0.status} ${s0.json?.state}/${s0.json?.reas
 const g = await bound(sc, "A");
 const w = await g.write("W1", put(`the ${M1} marker lives in harbor one`));
 say(`write W1 put -> ${JSON.stringify(w)}`);
-const c = await g.write("W2", { correct: { key: w.key, revision: 1, content: content(`the ${M2} marker lives in harbor two`) } });
-say(`write W2 correct -> ${JSON.stringify(c)}`);
+const c = second === "retire"
+  ? await g.write("W2", { retire: { key: w.key, revision: 1 } })
+  : await g.write("W2", { correct: { key: w.key, revision: 1, content: content(`the ${M2} marker lives in harbor two`) } });
+say(`write W2 ${second} -> ${JSON.stringify(c)}`);
 await sleep(3500);
 await g.close();
 say(`before the kill: ${await look("P", w.key)}`);

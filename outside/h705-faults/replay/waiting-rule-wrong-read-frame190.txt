@@ -1,0 +1,16 @@
+$ eidnara-host start -> exit 0 running/started
+capture offer {"id":"m1","by":"user","text":"Always begin a branch name with the word harrowgate."} -> {"request_id":"A-2","outcome":"accepted"}
+the daemon (pid 624911) is ended by SIGKILL. store.db 4096 bytes sha256 f1c1d714b195aa17…; store.db-wal 803432 bytes sha256 30ad08e3532879b5…; files under the data root that hold "harrowgate": 1 (store.db-wal)
+the log holds 195 frames; the order: the first read of frame 190 at offset 778712 answers zeros once
+$ eidnara-host start -> exit 0 running/started
+the library: pread of eidnara/context/store.db-wal 4120 bytes off=778712;plan=1 answered zeros
+$ eidnara-host status -> running/healthy
+on disk: store.db 712704 bytes sha256 dc9a2853124473ba…; store.db-wal 0 bytes sha256 e3b0c44298fc1c14…; files under the data root that hold "harrowgate": 0
+the host session comes back: work -> {"request_id":"L-9","outcome":"idle"}; Find "harrowgate" -> find[0] memory:complete/current
+the daemon's log since that start, lines that name a store or capture: []
+$ eidnara-host stop -> exit 0 stopped/stopped
+$ eidnara-host start (no read is changed from here on) -> exit 0 running/started; status -> running/healthy
+the host session comes back: work -> {"request_id":"B-9","outcome":"idle"}; Find "harrowgate" -> find[0] memory:complete/current
+on disk: store.db 712704 bytes sha256 dc9a2853124473ba…; store.db-wal 4152 bytes sha256 6bd78c0d3e291b04…; files under the data root that hold "harrowgate": 0
+the same offer handed in again -> {"request_id":"C-2","outcome":"accepted"}
+the host session asks: work -> a piece of 1 message; result -> {"request_id":"D-3","outcome":"taken"}; work -> {"request_id":"D-11","outcome":"idle"}; Find "harrowgate" -> find[1] memory:complete/current
