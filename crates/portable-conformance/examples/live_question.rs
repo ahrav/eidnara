@@ -169,7 +169,14 @@ impl<'a> Question<'a> {
     fn run(&self) -> Result<(), Fault> {
         let (given, fetched_at_ms) = self.fetched(&HashSet::new());
         let (mut client, handle) = self.bound(given.is_ok())?;
-        let line = self.answered(&mut client, &handle, given, fetched_at_ms, HashSet::new());
+        let line = self.answered(
+            &mut client,
+            &handle,
+            given,
+            fetched_at_ms,
+            HashSet::new(),
+            0,
+        );
         let unwritten = |_| "the result was not written";
         let printed = line.and_then(|line| writeln!(stdout(), "{line}").map_err(unwritten));
         let _ = client.close(EXIT_WAIT);
@@ -244,6 +251,8 @@ impl<'a> Question<'a> {
         given: Given<Records>,
         fetched_at_ms: Option<u64>,
         mut gone: HashSet<String>,
+        // A gateway can rank a key again that it was not sent, so this counts the Finds and not the keys.
+        asked_again: usize,
     ) -> Result<String, Fault> {
         let candidate = |record: Record| Candidate {
             source: HOST_RECORDS_SOURCE.to_owned(),
@@ -292,10 +301,17 @@ impl<'a> Question<'a> {
                     continue;
                 }
                 // In a full list the record held the place of a match behind the cut.
-                Ok(None) if full && gone.len() < ASKS_AGAIN => {
+                Ok(None) if full && asked_again < ASKS_AGAIN => {
                     gone.insert(ranked.key);
                     let (given, fetched_at_ms) = self.fetched(&gone);
-                    return self.answered(client, handle, given, fetched_at_ms, gone);
+                    return self.answered(
+                        client,
+                        handle,
+                        given,
+                        fetched_at_ms,
+                        gone,
+                        asked_again + 1,
+                    );
                 }
                 Ok(None) => {
                     all &= !full;
@@ -306,7 +322,7 @@ impl<'a> Question<'a> {
             };
             // The list was cut with her records in it, so the memories that they displaced would tell of them. The next
             // Find carries none, and an answer that names one all the same ends the run above, so the service rests.
-            return self.answered(client, handle, Err(ended), fetched_at_ms, gone);
+            return self.answered(client, handle, Err(ended), fetched_at_ms, gone, ASKS_AGAIN);
         }
         // A gap word that the client does not know cannot be written. It reads as `partial`, which then stands alone.
         let report = |report: &SourceReport| {

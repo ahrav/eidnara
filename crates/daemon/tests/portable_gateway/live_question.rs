@@ -398,8 +398,9 @@ fn loses_one(held: &mut Held, then: Change) {
 /// A scripted gateway ranks a record that is gone ahead of 31 memories, so the Find is sent again. The candidates of both
 /// Finds are read from the gateway's own input: the second one holds what the service gives her then, without the record
 /// that was gone, also where the service lists it again, and none where she is denied or the service gives no usable
-/// answer. Rejects an example that sends what it holds of the first list or its time, one that sends the gone record
-/// again, and one that takes the second list without the first one's checks.
+/// answer. In the last row the gateway ranks the gone record again that it was not sent, and the third Find is the last one.
+/// Rejects an example that sends what it holds of the first list or its time, one that sends the gone record again, one
+/// that takes the second list without the first one's checks, and one that counts the gone records and not its Finds.
 #[test]
 fn a_find_sent_again_holds_what_the_service_gives_her_then_and_no_record_that_was_gone() {
     let serve = r#"while read -r l; do printf '%s\n' "$l" >> "$0"; [ $# -gt 0 ] || exit 0; printf '%s\n' "$1"; shift; done"#;
@@ -419,12 +420,13 @@ fn a_find_sent_again_holds_what_the_service_gives_her_then_and_no_record_that_wa
     );
     type Row<'a> = (&'a str, Change, Value, Vec<&'a Value>, &'a str, usize);
     #[rustfmt::skip]
-    let rows: [Row<'_>; 5] = [
+    let rows: [Row<'_>; 6] = [
         ("narrowed", |held| held.change = Some(("records", narrows)), json!([candidate(BUOY, 3, "harbor buoy anew")]), vec![&memory, &records], "complete", 5),
         ("listed again", |held| held.raw = Some(("record", r#"{"given":null}"#)), json!([buoy, crane]), vec![&memory, &records], "partial", 5),
         ("denied", |held| held.change = Some(("records", |held| loses_one(held, |held| held.readers.clear()))), Value::Null, vec![&memory], "denied", 4),
         ("silent", |held| held.change = Some(("records", |held| loses_one(held, |held| held.closes_at = Some("access")))), Value::Null, vec![&memory, &silent], "unavailable", 4),
         ("over", |held| held.change = Some(("records", |held| loses_one(held, |held| drop(held.readers.insert("ada", vec![BUOY; 1025]))))), Value::Null, vec![&memory, &silent], "unavailable", 5),
+        ("ranked again", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), json!([buoy, crane]), vec![&memory, &records], "partial", 9),
     ];
     let program = example_of(&PACKAGE, "live_question");
     let scratch = tempfile::tempdir().expect("a scratch directory");
@@ -436,13 +438,21 @@ fn a_find_sent_again_holds_what_the_service_gives_her_then_and_no_record_that_wa
         let mut command = Command::new(&program);
         command.args([&service.address.to_string(), "ada", "ws-alpha", QUERY]);
         command.args(["sh", "-c", serve]).arg(&requests);
-        let answers = [
+        let ranks_again = row == "ranked again";
+        let ranked = json!({"results": full, "sources": [memory, records]});
+        let mut answers = vec![
             json!({"version": 2, "handle": "h", "scope": {"workspace": "ws-alpha", "principal": "ada"}, "capabilities": [
                 {"source": "memory", "operations": ["find", "read"]}, {"source": "host_records", "operations": ["find"], "candidates": true},
             ]}),
-            json!({"results": full, "sources": [memory, records]}),
-            json!({"results": [], "sources": reports}),
+            ranked.clone(),
         ];
+        if ranks_again {
+            answers.extend([ranked.clone(), ranked]);
+            // The example reads each memory of its last list.
+            answers.extend(vec![json!({"outcome": "missing"}); 31]);
+        } else {
+            answers.push(json!({"results": [], "sources": reports}));
+        }
         for (at, mut answer) in answers.into_iter().enumerate() {
             answer["request_id"] = json!(format!("c{}", at + 1));
             command.arg(answer.to_string());
@@ -463,7 +473,8 @@ fn a_find_sent_again_holds_what_the_service_gives_her_then_and_no_record_that_wa
             .lines()
             .map(|line| serde_json::from_str(line).expect("JSON"))
             .collect();
-        assert_eq!(sent.len(), 3, "{row}: a Bind and two Finds");
+        let finds = sent.iter().filter(|line| line["find"].is_object()).count();
+        assert_eq!(finds, if ranks_again { 3 } else { 2 }, "{row}");
         let [first, second] = [1, 2].map(|at| &sent[at]["find"]["candidates"]);
         let first = first.as_array().expect("candidates").iter();
         let first: Vec<&Value> = first.map(|candidate| &candidate["key"]).collect();

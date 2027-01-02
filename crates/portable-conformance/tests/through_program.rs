@@ -311,7 +311,7 @@ fn a_piece_handed_on_behind_a_later_one_is_held_to_its_own_and_to_the_wait_of_it
 /// The relay keeps the text of a piece until the program hands it on. Sixty pieces of the longest texts, 18.75 MiB, go
 /// through one program one behind another. A program that asks twice for each piece and hands on the first alone has one
 /// more in hand at each step: 51 of these pieces stand under the bound of 16 MiB, so the step at which it asks for the
-/// 52nd in hand, its 51st, fails. One that hands its first piece on again fails there. Rejects a relay that keeps each
+/// 52nd in hand, its 51st or the next, fails. One that hands its first piece on again fails there. Rejects a relay that keeps each
 /// piece until its gateway ends, one that drops a piece past its bound and then calls it none that its gateway sent, and
 /// one with no bound.
 #[test]
@@ -339,12 +339,15 @@ fn a_relay_keeps_a_piece_until_it_is_handed_on_and_holds_no_more_than_its_bound(
     let on = r#""$0" "$@""#;
     assert_eq!(failed(on), None);
     // The provider counts its pieces, so the first of two has an odd number.
-    let first = r#"grep --line-buffered '"work_id":"[0-9]*[13579]"'"#;
+    let first = r#"sed -u -n '/"work_id":"[0-9]*[13579]"/p'"#;
     let asks_twice = format!("sed -u p | {on} | {first}");
     let in_hand =
         "the client's program asked for more than 16 MiB of `work` that it has not handed on";
     let in_hand = format!("the program failed: {in_hand}");
-    assert_eq!(failed(&asks_twice), Some((51, in_hand)));
+    // The relay can have let go of the first of two ahead of the second, and has one less in hand then.
+    let (step, said) = failed(&asks_twice).expect("a bound");
+    assert!([51, 52].contains(&step), "{step}");
+    assert_eq!(said, in_hand);
     let again = format!("{on} | sed -u '1h;1!g'");
     let said =
         "the client's program handed on a `work` whose `work_id` is not what its gateway sent";
