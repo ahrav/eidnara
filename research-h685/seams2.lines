@@ -1,0 +1,9 @@
+# bind version 2 with an alias whose name begins host_
+{"bind":{"request_id":"b1","versions":[2],"workspace":"harbor-office","principal":"ada","host_session":"desk-9","sources":["memory","host_records","host_team"],"operations":["find","read","reach"]}}
+# T2a sources [memory, host_records], one candidate that holds both terms
+{"find":{"request_id":"t2a","handle":"@H@","query":"harbor crane","sources":["memory","host_records"],"limit":3,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"ticket/41","revision":3,"fields":["harbor crane inspection"]}]}}
+# T2b the same Find with the sources in the other order
+{"find":{"request_id":"t2b","handle":"@H@","query":"harbor crane","sources":["host_records","memory"],"limit":3,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"ticket/41","revision":3,"fields":["harbor crane inspection"]}]}}
+# T1 a reach that maps the alias host_team
+{"reach":{"request_id":"t1","handle":"@H@","sources":[{"source":"host_team","workspace":"seam-ws"}]}}
+{"find":{"request_id":"t1b","handle":"@H@","query":"seam probe","sources":["host_team"],"limit":3,"deadline_ms":2000}}

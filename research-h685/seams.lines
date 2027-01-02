@@ -1,0 +1,24 @@
+# bind versions [1,2], every source and operation word the tip's page names
+{"bind":{"request_id":"b1","versions":[1,2],"workspace":"seam-ws","principal":"ada","host_session":"desk-1","sources":["memory","host_records","host_references"],"operations":["find","read","write","capture","infer"]}}
+# S1 a Find that names host_records and carries no candidates member
+{"find":{"request_id":"s1","handle":"@H@","query":"harbor","sources":["memory","host_records"],"limit":4,"deadline_ms":2000}}
+# S1b the same with an empty list
+{"find":{"request_id":"s1b","handle":"@H@","query":"harbor","sources":["memory","host_records"],"limit":4,"deadline_ms":2000,"candidates":[]}}
+# S2 a Find of host_references
+{"find":{"request_id":"s2","handle":"@H@","query":"harbor","sources":["host_references"],"limit":4,"deadline_ms":2000}}
+# S3 a put of memory
+{"write":{"request_id":"s3","handle":"@H@","source":"memory","write_id":"seam-put-1","deadline_ms":2000,"put":{"content":{"category":"NOTE","summary":"seam probe harbor note","rationale":""}}}}
+# S3b a retire of memory for a key never written
+{"write":{"request_id":"s3b","handle":"@H@","source":"memory","write_id":"seam-retire-1","deadline_ms":2000,"retire":{"key":"mem_never","revision":1}}}
+# S4 a refer of host_references
+{"write":{"request_id":"s4","handle":"@H@","source":"host_references","write_id":"seam-refer-1","deadline_ms":2000,"refer":{"key":"doc/1","revision":1,"order":1,"fields":["harbor"]}}}
+# S4b a retire of host_references with order
+{"write":{"request_id":"s4b","handle":"@H@","source":"host_references","write_id":"seam-retire-2","deadline_ms":2000,"retire":{"key":"doc/1","revision":1,"order":1}}}
+# S5 capture: offer, work, result
+{"capture":{"request_id":"s5","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"p1","by":"tool","text":"ls output"}]}}}
+{"capture":{"request_id":"s5b","handle":"@H@","deadline_ms":2000,"work":{}}}
+{"capture":{"request_id":"s5c","handle":"@H@","deadline_ms":2000,"result":{"work_id":"nolease","outcome":"cancelled"}}}
+# S5d an offer whose part names its source (the tip's page: a part may hold source)
+{"capture":{"request_id":"s5d","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"p2","by":"assistant","text":"noted","source":"memory"}]}}}
+# S6 a Read of a key never written
+{"read":{"request_id":"s6","handle":"@H@","source":"memory","key":"mem_never","revision":1,"deadline_ms":2000}}

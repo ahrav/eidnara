@@ -1,0 +1,65 @@
+{"bind":{"request_id":"b1","versions":[1,2],"workspace":"mist-ws","principal":"ada","host_session":"desk-1","sources":["memory","host_records","host_references"],"operations":["find","read","write","capture","infer"]}}
+# W1 put with content's strings at the top of put (content object forgotten)
+{"write":{"request_id":"w1","handle":"@H@","source":"memory","write_id":"m-w1","deadline_ms":2000,"put":{"category":"NOTE","summary":"s","rationale":""}}}
+# W2 put without rationale
+{"write":{"request_id":"w2","handle":"@H@","source":"memory","write_id":"m-w2","deadline_ms":2000,"put":{"content":{"category":"NOTE","summary":"s"}}}}
+# W3 put with a key (she means to choose her own key)
+{"write":{"request_id":"w3","handle":"@H@","source":"memory","write_id":"m-w3","deadline_ms":2000,"put":{"key":"my-key","content":{"category":"NOTE","summary":"s","rationale":""}}}}
+# W4 no write_id
+{"write":{"request_id":"w4","handle":"@H@","source":"memory","deadline_ms":2000,"put":{"content":{"category":"NOTE","summary":"s","rationale":""}}}}
+# W5 no deadline_ms
+{"write":{"request_id":"w5","handle":"@H@","source":"memory","write_id":"m-w5","put":{"content":{"category":"NOTE","summary":"s","rationale":""}}}}
+# W6 deadline_ms 10000
+{"write":{"request_id":"w6","handle":"@H@","source":"memory","write_id":"m-w6","deadline_ms":10000,"put":{"content":{"category":"NOTE","summary":"s","rationale":""}}}}
+# W7 revision as a string in correct
+{"write":{"request_id":"w7","handle":"@H@","source":"memory","write_id":"m-w7","deadline_ms":2000,"correct":{"key":"mem_x","revision":"1","content":{"category":"NOTE","summary":"s","rationale":""}}}}
+# W8 empty summary
+{"write":{"request_id":"w8","handle":"@H@","source":"memory","write_id":"m-w8","deadline_ms":2000,"put":{"content":{"category":"NOTE","summary":"","rationale":""}}}}
+# W9 form named "form":"put" (a tagged shape)
+{"write":{"request_id":"w9","handle":"@H@","source":"memory","write_id":"m-w9","deadline_ms":2000,"form":"put","content":{"category":"NOTE","summary":"s","rationale":""}}}
+# W10 two forms
+{"write":{"request_id":"w10","handle":"@H@","source":"memory","write_id":"m-w10","deadline_ms":2000,"put":{"content":{"category":"NOTE","summary":"s","rationale":""}},"retire":{"key":"mem_x","revision":1}}}
+# W11 retire of memory with order
+{"write":{"request_id":"w11","handle":"@H@","source":"memory","write_id":"m-w11","deadline_ms":2000,"retire":{"key":"mem_x","revision":1,"order":1}}}
+# W12 null rationale
+{"write":{"request_id":"w12","handle":"@H@","source":"memory","write_id":"m-w12","deadline_ms":2000,"put":{"content":{"category":"NOTE","summary":"s","rationale":null}}}}
+# W13 a principal named in the write
+{"write":{"request_id":"w13","handle":"@H@","source":"memory","write_id":"m-w13","deadline_ms":2000,"principal":"ada","put":{"content":{"category":"NOTE","summary":"s","rationale":""}}}}
+# W14 put to host_records
+{"write":{"request_id":"w14","handle":"@H@","source":"host_records","write_id":"m-w14","deadline_ms":2000,"put":{"content":{"category":"NOTE","summary":"s","rationale":""}}}}
+# W15 put to host_references
+{"write":{"request_id":"w15","handle":"@H@","source":"host_references","write_id":"m-w15","deadline_ms":2000,"put":{"content":{"category":"NOTE","summary":"s","rationale":""}}}}
+# R1 refer without order
+{"write":{"request_id":"r1","handle":"@H@","source":"host_references","write_id":"m-r1","deadline_ms":2000,"refer":{"key":"doc/1","revision":1,"fields":["harbor"]}}}
+# R2 refer with fields as one string
+{"write":{"request_id":"r2","handle":"@H@","source":"host_references","write_id":"m-r2","deadline_ms":2000,"refer":{"key":"doc/1","revision":1,"order":1,"fields":"harbor"}}}
+# R3 refer with fields over 512 bytes together
+{"write":{"request_id":"r3","handle":"@H@","source":"host_references","write_id":"m-r3","deadline_ms":2000,"refer":{"key":"doc/1","revision":1,"order":1,"fields":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}}}
+# R4 retire of host_references without order
+{"write":{"request_id":"r4","handle":"@H@","source":"host_references","write_id":"m-r4","deadline_ms":2000,"retire":{"key":"doc/1","revision":1}}}
+# R5 refer to memory
+{"write":{"request_id":"r5","handle":"@H@","source":"memory","write_id":"m-r5","deadline_ms":2000,"refer":{"key":"doc/1","revision":1,"order":1,"fields":["harbor"]}}}
+# R6 refer with content (she sends the text with it)
+{"write":{"request_id":"r6","handle":"@H@","source":"host_references","write_id":"m-r6","deadline_ms":2000,"refer":{"key":"doc/1","revision":1,"order":1,"fields":["harbor"],"content":"the whole text"}}}
+# C1 offer with by "human"
+{"capture":{"request_id":"c1","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"p1","by":"human","text":"hello"}]}}}
+# C2 offer with role in place of by
+{"capture":{"request_id":"c2","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"p1","role":"user","text":"hello"}]}}}
+# C3 offer with parts as the capture's own member
+{"capture":{"request_id":"c3","handle":"@H@","deadline_ms":2000,"parts":[{"id":"p1","by":"user","text":"hello"}]}}
+# C4 offer with two parts of one id
+{"capture":{"request_id":"c4","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"p1","by":"user","text":"hello"},{"id":"p1","by":"assistant","text":"hi"}]}}}
+# C5 work with a member
+{"capture":{"request_id":"c5","handle":"@H@","deadline_ms":2000,"work":{"max":1}}}
+# C6 work as true
+{"capture":{"request_id":"c6","handle":"@H@","deadline_ms":2000,"work":true}}
+# C7 result with output and outcome
+{"capture":{"request_id":"c7","handle":"@H@","deadline_ms":2000,"result":{"work_id":"x","output":"{}","outcome":"failed"}}}
+# C8 result with outcome "done"
+{"capture":{"request_id":"c8","handle":"@H@","deadline_ms":2000,"result":{"work_id":"x","outcome":"done"}}}
+# C9 offer with empty text
+{"capture":{"request_id":"c9","handle":"@H@","deadline_ms":2000,"offer":{"parts":[{"id":"p1","by":"user","text":""}]}}}
+# F1 find with a candidate that lacks fields
+{"find":{"request_id":"f1","handle":"@H@","query":"harbor","sources":["host_records"],"limit":4,"deadline_ms":2000,"candidates":[{"source":"host_records","key":"t/1","revision":1}]}}
+# F2 find with limit 33
+{"find":{"request_id":"f2","handle":"@H@","query":"harbor","sources":["memory"],"limit":33,"deadline_ms":2000}}
