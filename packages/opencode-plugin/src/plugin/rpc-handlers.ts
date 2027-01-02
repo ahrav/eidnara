@@ -1192,7 +1192,7 @@ export function registerRpcHandlers(
         const noFold = detail.isSubagent || Boolean(compactionOff) || foldsNothing?.();
         const offers = offersNothing
             ? undefined
-            : owner?.offersCapture(dir) && !laterFolderNo(sessionDirectoryDeps, sessionId);
+            : owner?.offersCapture(dir) && !laterFolderNo(owner.liveSessionState, sessionId);
         const memory = [
             unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,

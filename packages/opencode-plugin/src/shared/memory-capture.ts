@@ -567,7 +567,7 @@ export function captureStatusText(
     if (capture === "on")
         return `Capture is on: Eidnara takes in what you say in this session for memory.${isUnnamed ? " No name is in force, so it is kept for the project, and any session of the project can be given it." : ""}`;
     if (capture === "unanswered")
-        return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+        return "Eidnara cannot tell now whether capture is on, since your settings file or this project's gave no answer in time.";
     return captureRefusalText(status, offers);
 }
 
@@ -1443,8 +1443,9 @@ function unreadConfigurationNotice(config: UserFileConfig): string {
 /** What the user is told of files that gave the daemon no answer, which cannot say then whether one of them turns memory off. */
 export const CONFIGURATION_UNANSWERED_NOTICE =
     "Eidnara takes nothing of what you say into memory for now: your settings file or the one of this project gave no " +
-    "answer within two seconds, as on a disk that hangs, and it may turn memory off. What you say until then is offered " +
-    "to memory again once the files answer.";
+    "answer within two seconds, as on a disk that hangs, and it may turn memory off. Once the files answer " +
+    "and you go on in this session, what you said until then is offered to memory again, but for what you typed behind the " +
+    "name of a command.";
 
 /** The daemon's answer names no file. This process looks where its own daemon does, unless the two were started with
  * other bases. */

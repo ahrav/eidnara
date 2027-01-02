@@ -201,16 +201,13 @@ async function firstRootOf(
 /**
  * What the own settings file of a folder below a checkout's root turns off, and memory where it cannot be read: a look on
  * the disk alone. The daemon reads that file on the folder's route alone, so a folder with such a file counts as in use,
- * unasked.
+ * unasked. The root is the one that the session is held to, where there is one: a `.git` can have come or gone since.
  */
-export function folderFileNo(directory: string): "memory" | "capture" | undefined {
+export function folderFileNo(directory: string, root?: string): "memory" | "capture" | undefined {
     const folder = physical(directory);
     try {
-        if (!sessionOwnFile(folder, resolveProjectRootDirectory(folder))) return undefined;
-        const { memoryOffSources = [], captureOffSources = [] } =
-            inspectPluginConfig(folder).config;
-        if (memoryOffSources.some((no) => no.tier === "project")) return "memory";
-        return captureOffSources.some((no) => no.tier === "project") ? "capture" : undefined;
+        if (!sessionOwnFile(folder, root ?? resolveProjectRootDirectory(folder))) return undefined;
+        return inspectPluginConfig(folder).config.offByProject;
     } catch {
         return "memory";
     }
@@ -225,7 +222,7 @@ export function laterFolderNo(deps: SessionDirectoryDeps, sessionId: string) {
     const root = deps.projectRootBySession?.get(sessionId);
     const directory = knownSessionDirectory(deps, sessionId);
     const isHeldAbove = typeof root === "string" && root !== physical(directory);
-    return isHeldAbove ? folderFileNo(directory) : undefined;
+    return isHeldAbove ? folderFileNo(directory, root) : undefined;
 }
 
 /**

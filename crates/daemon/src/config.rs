@@ -463,7 +463,7 @@ impl TakenBack {
         let off = |is_on: fn(&DaemonConfig) -> bool| !files.is_some_and(is_on);
         Self {
             memory: off(|files| files.memory_enabled),
-            capture: off(|files| files.auto_promote && files.memory_auto_capture),
+            capture: off(DaemonConfig::captures),
             sources: off(|files| files.source_capture_enabled),
             candidates: off(|files| files.contradiction_candidates_enabled),
             classifier: off(|files| files.memory_reviewer_classifier().is_some()),
@@ -473,6 +473,16 @@ impl TakenBack {
 }
 
 impl DaemonConfig {
+    /// Whether each switch of capture is on.
+    pub(crate) fn captures(&self) -> bool {
+        self.memory_enabled && self.auto_promote && self.memory_auto_capture
+    }
+
+    /// Whether the files left memory on as the route was opened, whatever an archive of its project has made of it since.
+    pub(crate) fn opened_with_memory(&self) -> bool {
+        self.memory_before_archive.unwrap_or(self.memory_enabled)
+    }
+
     /// Whether the route stores anything for memory: memory is on, and no file has taken that back since the open.
     pub(crate) fn stores_memory(&self) -> bool {
         self.memory_enabled && !self.taken_back.memory
@@ -743,13 +753,20 @@ impl TierConfig {
         self.value.as_ref().and_then(memory_enabled_at) == Some(false)
     }
 
-    /// Whether the file turns memory, its promotion, its capture or the review off.
+    /// Whether the file says no to something that an open route obeys: memory, its promotion or its capture, in each form that counts as a no in one of the tiers, the review, source capture or its candidates. A no that the merge does not take from this tier only has its file waited for.
     fn holds_a_no(&self) -> bool {
-        let off = |key: ConfigKey| {
-            (self.value.iter()).any(|tier| switch_at(tier, key.pointer()) == Some(false))
+        let says_no = |tier: &Value| {
+            let is_off = |key: ConfigKey| switch_at(tier, key.pointer()) == Some(false);
+            let as_one_key = |key: &str| tier.get(key).is_some_and(|says| *says != true);
+            is_off(ConfigKey::MemoryAutoPromote)
+                || is_off(ConfigKey::MemoryAutoCapture)
+                || as_one_key(AUTO_PROMOTE_AS_ONE_KEY)
+                || as_one_key(AUTO_CAPTURE_AS_ONE_KEY)
+                || tier["source_capture"]["enabled"] == false
+                || tier["contradiction_candidates"]["enabled"] == false
         };
-        let captures_not = off(ConfigKey::MemoryAutoPromote) || off(ConfigKey::MemoryAutoCapture);
-        self.turns_memory_off() || captures_not || self.turns_review_off()
+        let turns_off = self.turns_memory_off() || self.turns_review_off();
+        turns_off || self.value.as_ref().is_some_and(says_no)
     }
 
     /// Whether the file says `false` for the review itself. A value that is no boolean says nothing.
@@ -8485,6 +8502,83 @@ mod memory_switch {
         assert!(!load().memory_enabled, "the second gap");
         std::fs::write(&file, "{").unwrap();
         assert!(!load().memory_enabled, "the document is held");
+    }
+
+    /// A save has a tier's `eidnara.jsonc` aside, and an older `eidnara.json` beside it says yes. Where the missing file held a no to anything that an open route obeys, in any form that counts as one, the load answers by it and asks to look once more. A file that holds none is gone at once. Rejects a loader that waits for a no to memory or to the review alone.
+    #[test]
+    fn a_missing_file_that_held_any_no_is_looked_for_once_more() {
+        const ASIDE: &str = r#"{ "source_capture": { "enabled": true }, "contradiction_candidates": { "enabled": true } }"#;
+        let captures: fn(&DaemonConfig) -> bool = DaemonConfig::captures;
+        let sources: fn(&DaemonConfig) -> bool = |config| config.source_capture_enabled;
+        let candidates: fn(&DaemonConfig) -> bool =
+            |config| config.contradiction_candidates_enabled;
+        for (user_tier, text, is_on, waits) in [
+            (
+                false,
+                r#"{ "memory": { "auto_capture": false } }"#,
+                captures,
+                true,
+            ),
+            (
+                false,
+                r#"{ "memory": { "auto_promote": "no" } }"#,
+                captures,
+                true,
+            ),
+            (false, r#"{ "memory.auto_capture": false }"#, captures, true),
+            (false, r#"{ "memory.auto_promote": 0 }"#, captures, true),
+            (false, r#"{ "memory.auto_capture": true }"#, captures, false),
+            (
+                false,
+                r#"{ "memory": { "auto_capture": true } }"#,
+                captures,
+                false,
+            ),
+            (
+                true,
+                r#"{ "memory": { "auto_promote": false } }"#,
+                captures,
+                true,
+            ),
+            (
+                true,
+                r#"{ "source_capture": { "enabled": false } }"#,
+                sources,
+                true,
+            ),
+            (
+                true,
+                r#"{ "contradiction_candidates": { "enabled": false } }"#,
+                candidates,
+                true,
+            ),
+            (
+                true,
+                r#"{ "source_capture": { "enabled": true } }"#,
+                sources,
+                false,
+            ),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let project = tempfile::tempdir().unwrap();
+            let dir = tier_dir(user_tier, home.path(), project.path());
+            write_tier(dir.clone(), Some(text), 1_000);
+            std::fs::write(
+                dir.join("eidnara.json"),
+                if user_tier { ASIDE } else { "{}" },
+            )
+            .unwrap();
+            let cache = Mutex::new(ConfigCache::default());
+            let reader = reader_of(home.path().join("eidnara/eidnara"));
+            let load = || ConfigCache::effective_for_project(&cache, &reader, project.path());
+            assert_eq!(is_on(&load()), !waits, "{text}");
+            std::fs::remove_file(dir.join("eidnara.jsonc")).unwrap();
+            let in_the_gap = load();
+            assert_eq!(in_the_gap.opt_out_missing, waits, "{text}");
+            assert_eq!(is_on(&in_the_gap), !waits, "{text}, in the gap");
+            std::thread::sleep(REMOVAL_WAIT);
+            assert!(is_on(&load()), "{text}: the file is gone for good");
+        }
     }
 
     /// The miss is young enough when the second lookup begins, and too old when it ends. A loader that measures up to the lookup's beginning takes the two gaps, which lie further apart than the upper age, for one removal.

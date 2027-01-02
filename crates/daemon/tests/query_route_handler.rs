@@ -194,9 +194,19 @@ async fn a_route_whose_memory_is_off_is_disabled_under_an_installed_limit_set() 
         .set_query_route_limits(Some(limits()))
         .unwrap();
     std::fs::create_dir_all(project.join(".eidnara")).unwrap();
+    let open = daemon.bind_another(20, "pi").await;
     let off = r#"{"memory": {"enabled": false}}"#;
     std::fs::write(project.join(".eidnara/eidnara.jsonc"), off).unwrap();
     let plain = request(&project, "id:rule");
+    // A session that was open ahead of the file keeps the project's memory, though it stores nothing more.
+    let typed =
+        json!({"method": "memory.capture", "session_id": plain["session_id"], "messages": []});
+    assert_eq!(
+        body(daemon.outcome_on(open, typed).await)["state"],
+        "disabled"
+    );
+    let ranked = daemon.outcome_on(open, plain.clone()).await;
+    assert_eq!(terminal(&body(ranked)), "lane_unavailable");
     let mut claimed = plain.clone();
     claimed["harness"] = json!("another-harness");
     let mut malformed = plain.clone();

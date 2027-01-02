@@ -738,7 +738,7 @@ impl HandlerCore {
             return unattended_refusal();
         };
         if !capture_enabled(&binding) {
-            return capture_disabled(&binding);
+            return self.capture_refused(&binding).await;
         }
         let key = (capture_project(&binding), binding.harness.clone());
         let caller = (&key, session.as_str(), is_unattended);
@@ -1129,7 +1129,7 @@ impl HandlerCore {
         };
         let counted = self.count_harness_call(&binding, error, request.get("usage"));
         if !capture_enabled(&binding) {
-            return capture_disabled(&binding);
+            return self.capture_refused(&binding).await;
         }
         // The wait runs here, before the blocking hop that takes the capture
         // commit gate. A cancel returns with nothing recorded; the guard then

@@ -251,9 +251,7 @@ pub(crate) fn memory_by_root(
                     let on = found && (config.memory_enabled || reads == ReviewReads::Sessions);
                     RootWord {
                         reads: if on { reads } else { ReviewReads::Nothing },
-                        captures: config.memory_enabled
-                            && config.auto_promote
-                            && config.memory_auto_capture,
+                        captures: config.captures(),
                     }
                 };
                 UserConsent::of_user_tier(|| (None, None), asks)
@@ -398,12 +396,7 @@ pub(crate) fn module_projects(
                 memory_budget_bits: config.memory_budget_tokens.to_bits(),
                 numbered_block: config.memory_numbered_block,
                 // Capture's consent as capture reads it for the root: the user tier's own switches, and the root's merged load, whose project tier may turn each of the three off.
-                record_sentences: config.memory_enabled
-                    && config.auto_promote
-                    && config.memory_auto_capture
-                    && binding.config.memory_enabled
-                    && binding.config.auto_promote
-                    && binding.config.memory_auto_capture,
+                record_sentences: config.captures() && binding.config.captures(),
                 harness: binding.harness.clone(),
                 credential_fingerprints: binding.credential_fingerprints.clone(),
                 provider_addresses: binding.provider_addresses.clone(),
@@ -913,9 +906,7 @@ impl Worker {
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),
                         numbered_block: switch.numbered_block,
                         writes: super::change_detection::Writes {
-                            // A no that came behind the bind counts where an open session obeys one.
-                            record_sentences: switch.record_sentences
-                                && (captures || !crate::follows_files(&switch.harness)),
+                            record_sentences: switch.record_sentences && captures,
                         },
                     },
                     cancel,

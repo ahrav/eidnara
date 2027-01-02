@@ -9363,15 +9363,14 @@ async fn a_session_review_that_is_under_way_goes_on_behind_a_projects_no() {
     }
 }
 
-/// A review of a session goes by what the project's file says of capture as the review begins. A no there keeps what was said from the review model and covers it, so a later yes sends nothing of it. A route of Pi whose last look at the files found them silent, or found a no that is gone by now, keeps nothing out: no request follows a session's end to look again. A gateway's route goes by its bind. Rejects a review that goes by the route's last look, one that goes by the bind for a plugin's session, and one that does not for a gateway's.
+/// A review of a session goes by what the project's file says of capture as the review begins. A no there keeps what was said from the review model and covers it, so a later yes sends nothing of it. A route of Pi whose last look at the files found them silent, or found a no that is gone by now, keeps nothing out: no request follows a session's end to look again. Rejects a review that goes by the route's last look, and one that goes by its bind.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_session_review_goes_by_what_the_projects_file_says_of_capture_then() {
-    for (harness, text, is_sent) in [
-        ("pi", "{}", true),
-        ("pi", r#"{ "memory": { "enabled": false } }"#, false),
-        ("pi", r#"{ "memory": { "auto_capture": false } }"#, false),
-        ("pi", r#"{ "memory": { "auto_promote": false } }"#, false),
-        ("cli", r#"{ "memory": { "auto_capture": false } }"#, true),
+    for (text, is_sent) in [
+        ("{}", true),
+        (r#"{ "memory": { "enabled": false } }"#, false),
+        (r#"{ "memory": { "auto_capture": false } }"#, false),
+        (r#"{ "memory": { "auto_promote": false } }"#, false),
     ] {
         let rig = thursday_stated().await;
         rig.publish_later("later-1", later_than_now(1_000), "That went well.")
@@ -9385,7 +9384,6 @@ async fn a_session_review_goes_by_what_the_projects_file_says_of_capture_then() 
             } = &mut *bindings;
             let bound = by_route.values_mut().map(|route| &mut route.binding);
             for binding in bound.chain(reviewed.values_mut().map(|(_, binding)| binding)) {
-                binding.harness = harness.to_owned();
                 binding.config.taken_back = crate::config::TakenBack::by(None);
             }
         }
@@ -9395,7 +9393,7 @@ async fn a_session_review_goes_by_what_the_projects_file_says_of_capture_then() 
             write_project_file(&rig.project, text);
             worker.drain(&CancellationToken::new()).await;
             let sent = detection_attempts(&rig).len() - before;
-            assert_eq!(sent, usize::from(is_sent), "{harness}, {text}");
+            assert_eq!(sent, usize::from(is_sent), "{text}");
         }
     }
 }

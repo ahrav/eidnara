@@ -565,6 +565,52 @@ async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
     }
 }
 
+/// An open session meets the user's own no, or their file with a typing error, in the look ahead of its next request. That no is
+/// kept as one of theirs, and the answer tells a file that does not read. So what was said under it, which bears no time, is
+/// not taken once the file says yes again. A project's no leaves no mark, and what was said under it is taken then. Rejects a
+/// refusal by that look alone.
+#[tokio::test]
+async fn an_open_route_keeps_the_users_own_no_as_theirs() {
+    const YES: &str = r#"{"history_summarizer":{"model":"test/model"}}"#;
+    const NO: &str = r#"{"memory":{"enabled":false}}"#;
+    for (is_own, no, answers, taken) in [
+        (true, NO, json!({"state": "disabled"}), 0),
+        (true, "{", json!({"state": "disabled", "unread": true}), 0),
+        (false, NO, json!({"state": "disabled"}), 1),
+    ] {
+        let state = Arc::new(ProducerState::default());
+        let (mut handler, store, dir, project) =
+            handler_with_store_and_kernel(state, default_test_config()).await;
+        let home = dir.path().join("home");
+        let (own, projects) = (home.join("eidnara"), project.join(".eidnara"));
+        for (tier, text) in [(&own, YES), (&projects, "{}")] {
+            std::fs::create_dir_all(tier).unwrap();
+            std::fs::write(tier.join("eidnara.jsonc"), text).unwrap();
+        }
+        asks_the_file_under(&mut handler, &home);
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        core.fixed_config = None;
+        core.tier_reader = config::tiers_with_the_users_in(&home);
+        let identity = kernel_route_fixtures::route_identity(&project, "pi", "ses");
+        let bound = handler.bind(test_route(7), identity).await;
+        assert!(matches!(bound, BindOutcome::Accept));
+        let hands_in = async || {
+            let typed = json!({"method": "memory.capture", "session_id": "ses", "messages": [said("m", None)]});
+            tool_body(handler.dispatch_value(test_route(7), typed).await)
+        };
+
+        let (file, yes) = if is_own { (own, YES) } else { (projects, "{}") };
+        std::fs::write(file.join("eidnara.jsonc"), no).unwrap();
+        assert_eq!(hands_in().await, answers, "{no}");
+        let mark = store.capture_mark().unwrap();
+        assert_eq!(mark.off_ms.is_some(), is_own, "{no}");
+        std::fs::write(file.join("eidnara.jsonc"), yes).unwrap();
+        let again = hands_in().await;
+        assert_eq!(again["state"], "accepted", "{again}");
+        assert_eq!(again["jobs"].as_array().unwrap().len(), taken, "{no}");
+    }
+}
+
 /// The user turns the summarizer off while a session is open that has a model of its own for the statement reading, and
 /// another for the review. The reading that was handed out is not kept, and nobody is asked from then on. With the key at
 /// `false` the reading's own model is asked.

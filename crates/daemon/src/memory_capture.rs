@@ -2500,15 +2500,6 @@ fn captured_at_open(binding: &SessionBinding) -> bool {
     binding.memory_on() && config.auto_promote && consents
 }
 
-/// What a call of capture answers on a route that [`capture_enabled`] keeps out. Files that gave no answer say nothing of what
-/// the user wants, so the answer tells it, and a harness can tell the user.
-pub(crate) fn capture_disabled(binding: &SessionBinding) -> PreparedOutcome {
-    respond(match binding.config.taken_back.unanswered {
-        true => json!({"state":"disabled","unanswered":true}),
-        false => json!({"state":"disabled"}),
-    })
-}
-
 /// The source and memory consent a capture citation needs, on a route that
 /// names nobody: one that names a principal publishes no source. With it off,
 /// no submit waits on a source publish and no decision is looked up.
@@ -2884,7 +2875,7 @@ impl HandlerCore {
             Err(error) => return error,
         };
         if !capture_enabled(&binding) {
-            return capture_disabled(&binding);
+            return self.capture_refused(&binding).await;
         }
         if let Some(told) = request.get("told_ms") {
             let (Some(since_ms), None) = (told.as_i64(), request.get("messages")) else {
@@ -3185,8 +3176,24 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
     }
 
-    /// What the user's file says of capture now, for a status that they asked for. The look can wait for a disk, so it runs
-    /// off the workers.
+    /// What a call of capture answers on a route that [`capture_enabled`] keeps out. Files that gave no answer say nothing of
+    /// what the user wants, so the answer tells it, and a harness can tell the user. Where a file has taken capture back, the
+    /// user's own is asked as ahead of a call that is taken: the store keeps since when it says no, and what is said until it
+    /// says yes again is not learned later. A project's no leaves no such mark.
+    pub(crate) async fn capture_refused(&self, binding: &SessionBinding) -> PreparedOutcome {
+        if captured_at_open(binding) && binding.config.taken_back.unanswered {
+            return respond(json!({"state":"disabled","unanswered":true}));
+        }
+        if captured_at_open(binding)
+            && let word @ CaptureWord::No { .. } = self.look_for_a_status().await
+        {
+            return word.refusal(binding);
+        }
+        respond(json!({"state":"disabled"}))
+    }
+
+    /// What the user's file says of capture now, for a status that they asked for and for a refusal. The look can wait for a
+    /// disk, so it runs off the workers.
     pub(crate) async fn look_for_a_status(&self) -> CaptureWord {
         let consent = self.capture_consent.clone();
         let looked = kernel_routes::blocking(move || consent.word()).await;
@@ -3223,7 +3230,7 @@ impl HandlerCore {
             return Some("refused");
         }
         match looked? {
-            _ if is_silent => Some("unanswered"),
+            _ if is_silent => config.memory_auto_capture.then_some("unanswered"),
             CaptureWord::Yes { models, .. } => {
                 (!models.hold_back(&config.session_keys)).then_some("on")
             }

@@ -2645,7 +2645,7 @@ describe("eidnara hook", () => {
         });
 
         const UNANSWERED =
-            "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+            "Eidnara cannot tell now whether capture is on, since your settings file or this project's gave no answer in time.";
         const REFUSED =
             "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
         const PROJECT_OFF =
@@ -12324,12 +12324,16 @@ describe("eidnara hook", () => {
     // turn, and behind a no to memory the next pass says that it stores nothing, and has the project's memory all the same.
     // So does a wrap-up.
     // With the no taken out both go on as before. Rejects a plugin that reads that file only as the session begins, and one
-    // that takes a no to capture for one to memory.
+    // that takes a no to capture for one to memory, one that obeys a literal `false` alone, and one that compares the folder with
+    // the root of today.
     it.each([
         ["memory", { memory: { enabled: false } }, false],
         ["capture", { memory: { auto_capture: false } }, undefined],
         ["nothing readable", undefined, false],
-    ] as const)("obeys a folder's own file that turns off %s in an open session", async (_, no, stores) => {
+        ["memory in another form", { memory: { enabled: "no" } }, false],
+        ["the whole block", { memory: "off" }, false],
+        ["capture in another form", { memory: { auto_capture: 0 } }, undefined],
+    ] as const)("obeys a folder's own file that turns off %s in an open session", async (what, no, stores) => {
         useTempDataHome("hook-later-folder-no-");
         const tree = checkoutTree();
         try {
@@ -12376,6 +12380,8 @@ describe("eidnara hook", () => {
                 offers: true,
                 sent: [[true, undefined]],
             });
+            // A checkout of its own that the folder becomes meanwhile moves the session to no other root.
+            if (what === "memory") mkdirSync(join(tree.below, ".git"));
             writeFileSync(own, no === undefined ? "{" : JSON.stringify(no));
             expect(await turn("m-2", "Never push on Fridays.")).toEqual({
                 offers: false,

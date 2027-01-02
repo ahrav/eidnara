@@ -888,7 +888,7 @@ describe("registerRpcHandlers", () => {
     const CAPTURE_ON =
         "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
     const UNANSWERED =
-        "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+        "Eidnara cannot tell now whether capture is on, since your settings file or this project's gave no answer in time.";
     const REFUSED =
         "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
     const PROJECT_OFF =

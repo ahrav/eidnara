@@ -429,16 +429,19 @@ impl RouteBindings {
         }
     }
 
-    /// Takes from each open route of Pi and OpenCode on `root` what `files` turn off, as reads from `reads_from` on found them, unless a later look has done so by now. What they leave on is back as the open gave it.
-    fn follow(&mut self, root: &Path, reads_from: Instant, files: Option<&DaemonConfig>) {
-        for route in self.by_route.values_mut() {
-            let binding = &mut route.binding;
-            let is_later = route.followed.is_none_or(|followed| followed < reads_from);
-            if is_later && follows_files(&binding.harness) && binding.kernel_project.root() == root
-            {
-                route.followed = Some(reads_from);
-                binding.config.taken_back = config::TakenBack::by(files);
-            }
+    /// Takes from the open route on `channel` that was bound as `seq` what `files` turn off, as reads from `reads_from` on found them, unless a later look has done so by now. What they leave on is back as the open gave it.
+    fn follow(
+        &mut self,
+        (channel, seq): (RouteHandle, u64),
+        reads_from: Instant,
+        files: Option<&DaemonConfig>,
+    ) {
+        let bound = self.by_route.get_mut(&channel);
+        if let Some(route) = bound.filter(|route| route.seq == seq)
+            && route.followed.is_none_or(|followed| followed < reads_from)
+        {
+            route.followed = Some(reads_from);
+            route.binding.config.taken_back = config::TakenBack::by(files);
         }
     }
 
@@ -3187,6 +3190,15 @@ const OPEN_LOAD_BOUND: Duration = Duration::from_secs(4);
 
 /// What a route's open reads from the file system: the effective config and the resolved root.
 type OpenLoad = (Arc<DaemonConfig>, kernel_routes::ProjectBinding);
+
+/// The methods that store nothing for memory and say nothing of what is stored, so they do not wait for the files of an open route ([`HandlerCore::follow_files`]). Any other waits, also one that is new.
+const ASKS_NO_FILE: [&str; 5] = [
+    "kernel.read",
+    "kernel.chain",
+    query_route::OPERATION,
+    "transform.boundary",
+    "session.delete",
+];
 
 /// Whom a load of a root serves. One for an open writes the configuration's warnings, and one for a request of an open route writes none.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -6377,29 +6389,32 @@ impl HandlerCore {
             .map(|(_, loaded)| loaded)
     }
 
-    /// Has the open routes of `channel`'s project obey its files as they stand ahead of a request ([`RouteBindings::follow`]), so that what one of them turns off is refused from that request on, whatever the plugin loaded at its start. Files that do not answer within [`memory_capture::USER_FILE_ANSWERS`] turn off what they could, until a later request has their answer. A route whose memory was off at its open, or whose project is archived, has nothing to take back and asks for no look.
+    /// Has the open route `channel` obey its files as they stand ahead of a request ([`RouteBindings::follow`]), so that what one of them turns off is refused from that request on, whatever the plugin loaded at its start. Files that do not answer within [`memory_capture::USER_FILE_ANSWERS`] turn off what they could, until a later request has their answer, and so does another project that stands at the route's root by now, whose files say nothing of this one. A route whose files had turned memory off at its open has nothing to take back and asks for no look.
     async fn follow_files(&self, channel: RouteHandle) {
         #[cfg(test)]
         if self.fixed_config.is_some() {
             return;
         }
-        let root = {
+        let bound = {
             let bindings = self.bindings.lock().expect("bindings mutex");
-            let bound = bindings.get(&channel);
-            let follows =
-                bound.filter(|binding| follows_files(&binding.harness) && binding.memory_on());
-            follows.map(|binding| binding.kernel_project.root().to_owned())
+            let route = bindings.by_route.get(&channel);
+            let follows = route.filter(|BoundRoute { binding, .. }| {
+                follows_files(&binding.harness) && binding.config.opened_with_memory()
+            });
+            follows.map(|route| (route.seq, route.binding.kernel_project.clone()))
         };
-        let Some(root) = root else {
+        let Some((seq, project)) = bound else {
             return;
         };
         let arrived = Instant::now();
         let bound = (self.open_load_bound).min(memory_capture::USER_FILE_ANSWERS);
-        let loaded = self.load_behind(&root, bound, LoadFor::Request).await.ok();
+        let load = self.load_behind(project.root(), bound, LoadFor::Request);
+        let loaded = load.await.ok();
+        let loaded = loaded.filter(|(_, (_, found))| found.digest() == project.digest());
         let reads_from = loaded.as_ref().map_or(arrived, |(from, _)| *from);
         let files = loaded.as_ref().map(|(_, (config, _))| &**config);
         let mut bindings = self.bindings.lock().expect("bindings mutex");
-        bindings.follow(&root, reads_from, files);
+        bindings.follow((channel, seq), reads_from, files);
     }
 
     /// Waits for a load of `project_root` that began to read behind this call, for `bound` and no longer, and gives when it began to read. The error is when the last load began, where none has loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory or the review off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
@@ -7632,7 +7647,9 @@ impl HandlerCore {
                 project_memory: (project_memory.filter(|_| binding.principal.is_none()))
                     .cloned()
                     .or_else(|| {
-                        self.project_facts_read(binding, &binding.config, &parsed.session_id)
+                        let config = &binding.config;
+                        let reads = || self.project_facts_read(binding, config, &parsed.session_id);
+                        config.stores_memory().then(reads)?
                     }),
                 auto_promote: cfg.auto_promote,
                 user_memory_collection_enabled: cfg.user_memory_collection_enabled,
@@ -7878,7 +7895,7 @@ impl HandlerCore {
                     cfg.history_summarizer_context_limit_tokens,
                 ),
                 boundary: boundary.clone(),
-                memory_enabled: cfg.memory_enabled && !binding.config.taken_back.memory,
+                memory_enabled: cfg.memory_enabled && binding.config.stores_memory(),
                 auto_promote: cfg.auto_promote,
                 user_memory_collection_enabled: cfg.user_memory_collection_enabled,
                 extraction_free: false,
@@ -10001,7 +10018,16 @@ impl HandlerCore {
                 Err(outcome) => return outcome,
             };
         // As a pass says it ([`TransformRequest::stores_memory`]).
-        binding.config.taken_back.memory |= request.get("stores_memory") == Some(&json!(false));
+        match request.get("stores_memory") {
+            None | Some(Value::Bool(true)) => {}
+            Some(Value::Bool(false)) => binding.config.taken_back.memory = true,
+            Some(_) => {
+                return PreparedOutcome::Error {
+                    code: "bad_request".to_string(),
+                    message: "session.wrapup stores_memory must be a boolean".to_string(),
+                };
+            }
+        }
         let command_id = match request.get("command_id") {
             None => None,
             Some(value) => match value.as_str() {
@@ -17626,11 +17652,13 @@ impl HandlerCore {
         inbound_bytes: Option<usize>,
     ) -> PreparedOutcome {
         let channel = entry.route;
-        self.follow_files(channel).await;
         let method = request
             .get("method")
             .and_then(Value::as_str)
             .or_else(|| request.get("kind").and_then(Value::as_str));
+        if !method.is_some_and(|method| ASKS_NO_FILE.contains(&method)) {
+            self.follow_files(channel).await;
+        }
         if let Some(method) = method {
             return match method {
                 "health" | "status" | "diagnostics" => {

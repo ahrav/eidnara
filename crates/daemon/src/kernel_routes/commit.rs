@@ -1925,16 +1925,21 @@ impl HandlerCore {
             return Ok((self.scope_of(channel, binding)?, parse(request)?));
         }
         let refused = || state_only(KernelOutcome::invalid(InvalidReason::AdmissionPolicy));
-        let parsed = parse(request).map_err(|_| refused())?;
+        let mut parsed = parse(request).map_err(|_| refused())?;
         let is_taken = |operation: &Operation| {
             is_mark_where_off(operation) || (binding.memory_on() && operation.takes_out())
         };
         if parsed.operations.is_empty() || !parsed.operations.iter().all(is_taken) {
             return Err(refused());
         }
+        // The commit log keeps the cause, which the agent can have written as a reason.
+        parsed.intent.cause = CAUSE_WHERE_OFF.to_owned();
         Ok((self.scope_of(channel, binding)?, parsed))
     }
 }
+
+/// What the commit log holds for the cause of a commit that is taken where nothing is stored for memory.
+const CAUSE_WHERE_OFF: &str = "memory off";
 
 /// Whether a plugin's route takes `operation` also where its memory is off: a `mark_stale`, an `explicit_reject` or a
 /// `quarantine` that names no approval. The commit's `source_kind` is not asked: it is the caller's own word.

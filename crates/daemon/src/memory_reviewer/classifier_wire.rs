@@ -47,7 +47,7 @@ impl HandlerCore {
             }))
     }
 
-    /// Hands the harness one classifier request of its project, or reports that none waits. A route whose memory is off, and a project that has the switch off, names no classifier, or names another one, answers `disabled`.
+    /// Hands the harness one classifier request of its project, or reports that none waits. A route whose memory is off or that stores nothing for it by now, and a project that has the switch off, names no classifier, or names another one, answers `disabled`.
     pub(crate) fn handle_review_classify_next(
         &self,
         channel: RouteHandle,

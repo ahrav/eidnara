@@ -1911,7 +1911,8 @@ To turn memory off and keep the rest, set `memory.enabled` and not `enabled`. Wr
 ```
 
 Write the `false`, and only then type what is to stay out: an open session of Pi or OpenCode stores nothing more for
-memory from its next request on. It keeps the project's memory until it ends. To end that too, end each open session
+memory from its next request on. That holds while the `false` stands, so do not go on with that session once you have
+taken it out. The session keeps the project's memory until it ends. To end that too, end each open session
 and start the harness anew, in OpenCode the server too.
 
 Where the file holds a `memory` block already, put the key inside it: of two blocks the last one counts alone. Where an
@@ -1943,14 +1944,18 @@ such a folder memory is also off if the file at the root says `false` for
 tools. A `false` there for `memory.auto_capture` or `memory_reviewer.enabled` holds for such a session as well.
 OpenCode's memory tools and its status go by the file at that root, and name no file below it.
 
-A session that is open when you turn memory off can still have the project's memory until it ends. In Pi and OpenCode
-nothing more is stored for memory from it, whatever the harness read at its start: ahead of each request of the session
-Eidnara looks at your own file, or at the daemon's where that is another one, and at the project's. From the next
-request on capture takes nothing from what you type in it, and `eidnara_memory`, which the agent is still offered,
-refuses to store a memory and still archives one. Two readers rest too: one keeps the session's exact text as a source,
+A session that is open when you turn memory off can still have the project's memory until it ends. Where the agent uses
+a memory tool in it for the first time behind the `false`, the tool can find memory off all the same. In Pi and
+OpenCode nothing more is stored for memory from it, whatever the harness read at its start: ahead of each request of
+the session Eidnara looks at your own file, or at the daemon's where that is another one, and at the project's. From
+the next request on capture takes nothing from what you type in it, and `eidnara_memory`, which the agent is still
+offered, refuses to store a memory and still archives one; in OpenCode it goes by your own file and the one at the
+checkout's root, as said above. A proposal of a memory review that somebody accepts by hand is stored all the same. Two
+readers rest too: one keeps the session's exact text as a source,
 and one hands facts from a fold of it to a memory review. The next paragraph says where each is on. Where one of the
 files does not answer within two seconds, as on a disk that hangs, nothing of that request is stored for memory either.
-What you said is offered again once they answer, and a notice says it once in each such time. Once you take the `false`
+Once they answer and you go on in the session, what you said is offered again, but for what you typed behind the name
+of a command. A notice says it once in each such time. Once you take the `false`
 out, the session stores again what it stored as it was opened. A session of any other kind, such as a gateway's, goes
 by the files as they stood when it was opened. `eidnara doctor` names each file of its own environment that says
 `false` for `memory.enabled`; where the daemon reads another file, it does not look at that one.

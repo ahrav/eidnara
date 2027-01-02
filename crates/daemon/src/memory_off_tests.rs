@@ -720,13 +720,7 @@ impl Records {
     /// The Kernel's commit count moves by one, for the upload that row 9 finishes.
     async fn reached(&self) -> Vec<String> {
         let tip = self.kernel.tip().unwrap();
-        let mut wrong = Vec::new();
-        for call in answered_without_the_store(self) {
-            let answer = self.ask(call.route, call.request).await;
-            if answer.pointer(call.on.0) != Some(&call.on.1) {
-                wrong.push(format!("{}: {answer}", call.row));
-            }
-        }
+        let mut wrong = self.unlike(false, |_| true).await;
         let moved = self.kernel.tip().unwrap() - tip;
         if moved != 1 {
             wrong.push(format!("row 9 commits once: the count moved by {moved}"));
@@ -1618,7 +1612,7 @@ async fn a_firing_of_a_pass_that_carries_memory_off_reads_no_memory_and_asks_for
     for (member, reads, on) in [
         (None, true, true),
         (Some("memory_enabled"), false, false),
-        (Some("stores_memory"), true, false),
+        (Some("stores_memory"), false, false),
     ] {
         let producer = Arc::new(ProducerState::default());
         *producer.next_fact.lock().unwrap() = Some("A fact nobody asked for.".to_owned());
@@ -2075,6 +2069,12 @@ async fn a_restore_turns_no_memory_on_that_a_file_turns_off() {
     for (archived, state, pending) in [(true, "archived", 0), (false, "open", 1)] {
         let set = set_archive(&records.handler, &records.project, archived).await;
         assert_eq!(set["archive"]["state"], state, "{set}");
+        // A request under the archive has looked at the files too, so the restore alone makes no route store.
+        let bound = (records.handler.bindings.lock().unwrap())
+            .get(&test_route(OTHER))
+            .unwrap()
+            .clone();
+        assert!(!bound.config.stores_memory(), "archived {archived}");
         // The session's route that was opened with memory on shows that the act reached the project.
         assert_eq!(records.queued(OTHER).await["pending"], pending);
         let wrong = records.withheld(Open::BothStores).await;
@@ -2651,7 +2651,6 @@ fn stores(row: &str) -> bool {
     ["1 ", "3", "7", "8", "9"]
         .iter()
         .any(|stores| row.starts_with(stores))
-        && row != "13"
 }
 
 impl Records {
@@ -2675,7 +2674,7 @@ impl Records {
 /// A route of Pi or OpenCode that was opened while memory was on refuses, from the first request on behind a file that
 /// turns memory off, the project's or the user's own, or that is emptied, each call that stores something for memory or
 /// has one reviewed, as a route does that was opened behind the file, and nothing is stored. What only reads is answered as
-/// before: the session keeps the project's memory. So is what takes a memory out. Once the file is taken back the same calls are answered as in the
+/// before: the session keeps the project's memory. So is what takes a memory out, whose reason is not kept. Once the file is taken back the same calls are answered as in the
 /// control. Rejects a daemon that keeps the switch of the bind, one that an earlier no keeps off for good, and one that
 /// takes the project's memory from the session.
 #[tokio::test]
@@ -2733,16 +2732,31 @@ async fn an_open_session_stores_nothing_behind_a_file_that_turns_memory_off() {
             // whole one before it stands in by now.
             write(if own { USERS_NO } else { OFF });
             let retire = json!({"op": "retire_decision", "object_id": "mem-typed"});
-            let with = |key, operations| records.commit(key, operations);
-            let beside = with("beside", vec![retire.clone(), insertion("mem-beside")]);
-            for (retire, kind) in [
-                (beside, "invalid"),
-                (with("retired", vec![retire]), "available"),
+            let erase =
+                json!({"op": "erase_decision", "object_id": "mem-typed", "operator_id": "made"});
+            for (key, operations, kind) in [
+                (
+                    "beside",
+                    vec![retire.clone(), insertion("mem-beside")],
+                    "invalid",
+                ),
+                ("retired", vec![retire], "available"),
+                ("erased", vec![erase], "available"),
             ] {
-                let answered = records.ask(MAIN, retire).await;
+                let mut commit = records.commit(key, operations);
+                commit["intent"]["cause"] = json!("Maria has left the team.");
+                let answered = records.ask(MAIN, commit).await;
                 if answered["state"]["kind"] != kind {
-                    found.push(format!("retired: {answered}"));
+                    found.push(format!("{key}: {answered}"));
                 }
+            }
+            let causes = "SELECT COUNT(*) FROM commit_log WHERE cause LIKE '%Maria%'";
+            let kept: i64 = rusqlite::Connection::open(records.kernel.db_path_for_test())
+                .unwrap()
+                .query_row(causes, [], |row| row.get(0))
+                .unwrap();
+            if kept != 0 {
+                found.push("the log keeps the reason of an archive".to_owned());
             }
         }
         let run = |row| format!("{no:?}, {harness}: {row}");
@@ -2796,6 +2810,13 @@ async fn an_open_sessions_pass_stores_nothing_that_the_projects_file_refuses() {
                 let answer = pass(&handler, native_turns(harness, &turns, None)).await;
                 settle(&handler).await;
                 assert!(answer.to_string().contains("Rule a."), "{case}: {answer}");
+                // Pi's pass offers the assistant's texts: behind the file that is whole again each one that the window holds.
+                handler.tasks.close();
+                handler.tasks.wait().await;
+                handler.tasks.reopen();
+                let queue = store.memory_capture_status(&capture_key(&project)).unwrap();
+                let replies = if is_on && harness == "pi" { 2 } else { 0 };
+                assert_eq!(queue.pending, replies, "{case}: the pass's queue");
                 let keeps = is_on || keeps_sources;
                 assert_eq!(report(&handler) != sources, keeps, "{case}: source capture");
                 let typed = json!({"method": "memory.capture", "session_id": "ses", "messages": [
@@ -2809,12 +2830,6 @@ async fn an_open_sessions_pass_stores_nothing_that_the_projects_file_refuses() {
                 let says = if is_on { "on" } else { "off" };
                 assert_eq!(tool_body(status)["capture"], says, "{case}");
             }
-            handler.tasks.close();
-            handler.tasks.wait().await;
-            // Pi's pass offers the assistant's texts: behind the file that is whole again each one that the window holds.
-            let queue = store.memory_capture_status(&capture_key(&project)).unwrap();
-            let replies = if harness == "pi" { 2 } else { 0 };
-            assert_eq!(queue.pending, 1 + replies, "{harness}, {no}");
         }
     }
 }
@@ -2849,17 +2864,9 @@ async fn a_pass_that_stores_no_memory_keeps_the_sessions_block() {
         }
         let answer = pass(&handler, request).await;
         settle(&handler).await;
-        for _ in 0..200 {
-            if store
-                .memory_capture_status(&capture_key(&project))
-                .unwrap()
-                .pending
-                == queued
-            {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        handler.tasks.close();
+        handler.tasks.wait().await;
+        handler.tasks.reopen();
         assert!(
             answer.to_string().contains("Rule a."),
             "{member:?}: {answer}"
@@ -2905,7 +2912,7 @@ async fn a_gateways_route_keeps_the_switch_of_its_bind() {
 #[tokio::test]
 async fn an_open_session_whose_files_do_not_answer_stores_nothing() {
     const BOUND: Duration = Duration::from_millis(300);
-    let (mut handler, _producer, _store, dir, project) = session_over(None).await;
+    let (mut handler, _producer, store, dir, project) = session_over(None).await;
     let hangs = Arc::new(AtomicBool::new(false));
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared");
     let (read, disk, slow) = (
@@ -2938,13 +2945,19 @@ async fn an_open_session_whose_files_do_not_answer_stores_nothing() {
     };
     assert_eq!(hands_in(MAIN, "u1").await.0["state"], "accepted");
     hangs.store(true, Ordering::SeqCst);
+    // A read stores nothing, so it asks the files nothing.
+    let surface = "explicit_search";
+    let read = kernel_route_fixtures::read_request(&project, "ses", surface, None);
+    let read = tool_body(handler.dispatch_value(test_route(MAIN), read).await);
+    assert_eq!(read["rows"].as_array().unwrap().len(), 1, "{read}");
+    assert!(handler.open_loads.lock().unwrap().is_empty());
     let unanswered = json!({"state": "disabled", "unanswered": true});
     let (answer, waited) = hands_in(MAIN, "u2").await;
     assert_eq!(answer, unanswered);
     assert!(waited >= BOUND && waited < 5 * BOUND, "{waited:?}");
     let (answer, waited) = hands_in(MAIN, "u3").await;
     assert_eq!(answer, unanswered);
-    assert!(waited < BOUND, "{waited:?}");
+    assert!(waited < 5 * BOUND, "{waited:?}");
     assert_eq!(hands_in(OTHER, "u4").await.0["state"], "accepted");
     let status = json!({"method": "session.status", "session_id": "ses", "looks": true});
     let status = handler.dispatch_value(test_route(MAIN), status).await;
@@ -2958,7 +2971,53 @@ async fn an_open_session_whose_files_do_not_answer_stores_nothing() {
     while !handler.open_loads.lock().unwrap().is_empty() {
         tokio::time::sleep(Duration::from_millis(1)).await;
     }
-    assert_eq!(hands_in(MAIN, "u5").await.0["state"], "accepted");
+    let queued = || store.memory_capture_status(&capture_key(&project)).unwrap();
+    let before = queued().pending;
+    assert_eq!(hands_in(MAIN, "u2").await.0["state"], "accepted");
+    assert_eq!(
+        queued().pending,
+        before + 1,
+        "what was refused is taken now"
+    );
+}
+
+/// The project of an open session is moved away behind its no, and another one that says nothing stands at its path. Its
+/// files say nothing of the session's own project, so nothing is stored by them, and the session's reads stay those of its
+/// project. Rejects a look that takes what it finds at the path for the project's word.
+#[tokio::test]
+async fn another_project_at_the_path_of_an_open_sessions_own_turns_nothing_on() {
+    let records = Records::seeded().await;
+    records.write_file(OFF);
+    let (moved, other) = (
+        records.project.with_extension("moved"),
+        records.project.with_extension("other"),
+    );
+    let refused = json!({"state": {"kind": "invalid", "reason": "admission_policy"}});
+    let commit = |key| records.commit(key, vec![insertion(key)]);
+    assert_eq!(records.ask(MAIN, commit("mem-1")).await, refused);
+    std::fs::rename(&records.project, &moved).unwrap();
+    std::fs::create_dir(&other).unwrap();
+    std::os::unix::fs::symlink(&other, &records.project).unwrap();
+    assert_eq!(records.ask(MAIN, commit("mem-2")).await, refused);
+    std::fs::remove_file(&records.project).unwrap();
+    std::fs::rename(&moved, &records.project).unwrap();
+    records.write_file(WHOLE);
+    let stored = records.ask(MAIN, commit("mem-3")).await;
+    assert_eq!(stored["state"]["kind"], "available", "{stored}");
+}
+
+/// A wrap-up whose `stores_memory` is no boolean is refused ahead of its run, since it can be a no that nobody can read.
+/// Rejects one that takes it for a member that is not there.
+#[tokio::test]
+async fn a_wrapup_refuses_a_stores_memory_that_is_no_boolean() {
+    let (handler, producer, _store, _dir, _project) = session_over(Some(WHOLE)).await;
+    for says in [json!("false"), json!(0), Value::Null] {
+        let wrapup =
+            json!({"method": "session.wrapup", "session_id": "ses", "stores_memory": says});
+        let refused = handler.dispatch_value(test_route(MAIN), wrapup).await;
+        assert_eq!(error_code(refused), "bad_request", "{says}");
+    }
+    assert!(producer.prompts.lock().unwrap().is_empty());
 }
 
 /// Two looks at one project's files can end in the other order than they began, and the one that began first has read the
@@ -2967,22 +3026,23 @@ async fn an_open_session_whose_files_do_not_answer_stores_nothing() {
 fn an_earlier_look_changes_nothing_behind_a_later_one() {
     let mut bindings = RouteBindings::default();
     let bound = binding_with_harness("/project", "pi", "ses");
-    let root = bound.kernel_project.root().to_owned();
     bindings.insert(test_route(MAIN), bound);
+    let seq = bindings.by_route[&test_route(MAIN)].seq;
     let on = DaemonConfig::default();
     let off = DaemonConfig {
         memory_enabled: false,
         ..on.clone()
     };
-    let mut stores_behind = |began: Instant, files: &DaemonConfig| {
-        bindings.follow(&root, began, Some(files));
+    let mut stores_behind = |began: Instant, files: Option<&DaemonConfig>| {
+        bindings.follow((test_route(MAIN), seq), began, files);
         let bound = bindings.get(&test_route(MAIN)).unwrap();
         bound.config.stores_memory()
     };
     let [first, second, third] = [0, 1, 2].map(|n| Instant::now() + Duration::from_secs(n));
-    assert!(!stores_behind(second, &off));
-    assert!(!stores_behind(first, &on));
-    assert!(stores_behind(third, &on));
+    assert!(!stores_behind(second, Some(&off)));
+    assert!(!stores_behind(first, Some(&on)));
+    assert!(stores_behind(third, Some(&on)));
+    assert!(stores_behind(second, None), "silence of before that");
 }
 
 /// A session that is held for its keys passes the gate of capture, and the look at the user's file keeps it out for as

@@ -787,8 +787,8 @@ impl HandlerCore {
         request: Value,
         operation: &str,
     ) -> Result<(Option<RouteScope>, T), PreparedOutcome> {
-        let (binding, memory_on) = self.memory_binding(channel, &request, operation)?;
-        let scope = memory_on
+        let binding = self.checked_binding(channel, &request, operation)?;
+        let scope = (binding.memory_on())
             .then(|| self.scope_of(channel, binding))
             .transpose()?
             .filter(|scope| !scope.archived);
@@ -796,8 +796,8 @@ impl HandlerCore {
         Ok((scope, parsed))
     }
 
-    /// [`Self::kernel_request`] for a call that memory off refuses. On a route whose memory is off, `refusal`
-    /// gives the answer once the `project_root` has passed, ahead of the store's state and the body; where it gives
+    /// [`Self::kernel_request`] for a call that memory off refuses. On a route whose memory is off, or from which a file
+    /// has taken back that it stores, `refusal` tells the two apart and gives the answer once the `project_root` has passed, ahead of the store's state and the body; where it gives
     /// none, the request goes on as on a route whose memory is on.
     pub(crate) fn kernel_request_behind_switch<T: DeserializeOwned>(
         &self,
@@ -815,19 +815,6 @@ impl HandlerCore {
         let scope = self.scope_of(channel, binding)?;
         let parsed = parse_request_body(request, operation)?;
         Ok((scope, parsed))
-    }
-
-    /// [`Self::checked_binding`], and whether memory is on in the configuration the route was opened with, for the two
-    /// forms above.
-    fn memory_binding(
-        &self,
-        channel: RouteHandle,
-        request: &Value,
-        operation: &str,
-    ) -> Result<(SessionBinding, bool), PreparedOutcome> {
-        let binding = self.checked_binding(channel, request, operation)?;
-        let memory_on = binding.memory_on();
-        Ok((binding, memory_on))
     }
 }
 

@@ -756,6 +756,8 @@ export interface LoadedOffSources {
     captureOffSources?: readonly MemoryOffSource[];
     /** Whether the user's own file says no to capture, in any form and at any switch that the daemon takes for one. */
     isOffByUser?: true;
+    /** What the project's file turns off, in any such form. */
+    offByProject?: "memory" | "capture";
 }
 
 export function loadedOffSources(tiers: readonly MemoryOptOutTier[]): LoadedOffSources {
@@ -764,10 +766,17 @@ export function loadedOffSources(tiers: readonly MemoryOptOutTier[]): LoadedOffS
         const says = [raw.enabled, ...keys.map((key) => memorySwitchIn(raw, key))];
         return tier === "user" && (unread || says.some((it) => it !== undefined && it !== true));
     });
+    const project = tiers.find(({ tier }) => tier === "project");
+    const isOffThere = (key: (typeof PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)[number]) =>
+        project !== undefined &&
+        (project.unread || ![undefined, true].includes(memorySwitchIn(project.raw, key) as true));
+    const ofCapture = isOffThere("auto_capture") ? "capture" : undefined;
+    const offByProject = isOffThere("enabled") ? "memory" : ofCapture;
     return {
         memoryOffSources: memoryOffSources(tiers),
         captureOffSources: memoryOffSources(tiers, "auto_capture"),
         ...(isOffByUser && { isOffByUser }),
+        ...(offByProject && { offByProject }),
     };
 }
 
