@@ -9892,7 +9892,7 @@ mod tests {
     /// row again. Fails for an enqueue that looks for a replay ahead of the record.
     #[test]
     fn a_taken_message_names_no_job_in_a_queue_that_keeps_a_finished_row_of_it() {
-        for finished in ["commit_seq=1", "abandoned_at_ms=1"] {
+        for finished in ["commit_seq=1", "abandoned_at_ms=1,last_error='given_up'"] {
             let (_dir, store) = session_of(&["/acme"], &[]);
             let offer = |project: &str| {
                 let said = CaptureSource {
