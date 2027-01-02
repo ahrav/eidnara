@@ -16,7 +16,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::captures::{capture_of, offer_of, outcome_of, result_of, work};
+use super::captures::{LATER_MS, capture_of, offer_of, offer_said, outcome_of, result_of, work};
 use super::end::end_request;
 use super::find::find_request;
 use super::label::read_request;
@@ -33,9 +33,6 @@ const KITE: &str = "delta is the word for a paper kite";
 const LAMP: &str = "gamma is the word for a paper lamp";
 const CAPTURE_OFF: &str = r#"{"memory": {"auto_capture": false}}"#;
 const CAPTURE_ON: &str = r#"{"memory": {"auto_capture": true}}"#;
-
-/// More than the daemon's widest margin about a change of the user's file: a stamp of whole seconds and 20 ms.
-const FILE_MARGIN_MS: u64 = 1_100;
 
 /// A row of the capture queue: its role, its text and its last error.
 type Queued = (String, String, Option<String>);
@@ -117,17 +114,10 @@ impl Host {
         Self { gateway, handle }
     }
 
-    /// The answer to the `capture` of `form`, without its request id. It is dated ahead by the margin, so that an `offer` sent
-    /// right behind a change of the user's file is dated behind that change.
+    /// The answer to the `capture` of `form`, without its request id.
     async fn answer(&self, form: Value) -> Value {
-        let mut received = Received::now();
-        received.unix_ms += FILE_MARGIN_MS;
-        self.answer_at(form, received).await
-    }
-
-    async fn answer_at(&self, form: Value, received: Received) -> Value {
         let request = capture_of(&self.handle, form);
-        let answer = json!(self.gateway.capture(&request, received).await);
+        let answer = json!(self.gateway.capture(&request, Instant::now()).await);
         without_id(answer, "c-1")
     }
 
@@ -191,6 +181,7 @@ fn quoting(work: &LeasedWork, quotes: &[(&str, &str)]) -> String {
     let part = |text: &str, by| Part {
         id: text.to_owned(),
         by,
+        said_at_ms: LATER_MS,
         text: text.to_owned(),
         source: None,
     };
@@ -750,62 +741,69 @@ async fn a_restore_leaves_the_users_no_that_came_under_the_archive_standing() {
     assert_eq!(queued(&root), [waits(KITE)]);
 }
 
-/// A binding is made ahead of an archive, on a daemon that runs with no user's file. A part that is dated while the
-/// workspace was archived and handed in behind the restore is `accepted`, and the queue's rows stand as they stood: no file
-/// shows a change and capture was never off, so the restore's time alone leaves the part out. Handed in again with a date
-/// behind the restore, the same part is `accepted` and waits once. Rejects a build that holds a part's date to the user's
-/// file and to the time capture came on again alone: its first `offer` queues the part.
+/// A binding is made ahead of an archive, on a daemon that runs with no user's file. An `offer` of a part that was said while
+/// the workspace was archived is `denied` behind the restore, and the queue's rows stand as they stood: no file shows a
+/// change and capture was never off, so the restore's time alone refuses it. One of the same part said behind the restore is
+/// `accepted`, and it waits once. Rejects a build that holds a part to the user's file and to the time capture came on again
+/// alone.
 #[tokio::test]
-async fn a_part_dated_under_an_archive_is_accepted_and_left_out_behind_the_restore() {
+async fn an_offer_of_a_part_said_under_an_archive_is_denied_behind_the_restore() {
     let daemon = Daemon::start().await;
     let root = daemon.fixture.root().to_owned();
     let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
     order(&daemon, MemoryAct::Archive).await;
     let under_the_archive = Received::now().unix_ms;
     order(&daemon, MemoryAct::Restore).await;
-    let kite = offer_of(&[("a-kite", "user", KITE)]);
+    let kite = ("a-kite", "user", KITE);
     let before = rows(&root);
-    let received = Received {
-        unix_ms: under_the_archive,
-        ..Received::now()
-    };
-    let answer = host.answer_at(kite.clone(), received).await;
-    assert_eq!(answer, json!({"outcome": "accepted"}));
+    let early = offer_said(&[(kite, under_the_archive)]);
+    assert_eq!(host.word(early).await, "denied");
     assert_eq!(rows(&root), before);
-    assert_eq!(host.word(kite).await, "accepted");
+    assert_eq!(host.offer(&[kite]).await, "accepted");
     assert_eq!(queued(&root), [waits(KITE)]);
 }
 
-/// A part whose date is not later than the last change of the user's file is left out, though its `offer` is `accepted` and
-/// capture was never off: one of an hour ago, as by a clock that was set back behind the change, and one that was handed in
-/// ahead of a change of another key. Handed in again behind the change, each is queued once. The other part's date is the
-/// clock's just ahead of the second change, so it lies behind the first one's stamp, and the second alone leaves the part
-/// out wherever the file system stamps finer than by the second.
+/// A part that was said no later than the last change of the user's file is not read later, whatever changed: one of an
+/// hour ago, one said ahead of a change of another key, and one said while the file turned capture off. The `offer` that
+/// holds it is `denied` each time and none of its parts is queued, also where the others were said behind the change; the
+/// part of a tool counts for nothing. An `offer` of parts that were all said later is `accepted`, and each part that the
+/// build keeps waits: that is the control. Rejects a build that leaves the early part out behind an `accepted`, one that
+/// queues the others of a `denied` one, and one that goes by the time at which the part was handed in.
 #[tokio::test]
-async fn a_part_dated_ahead_of_any_change_of_the_users_file_is_accepted_and_left_out() {
+async fn an_offer_with_a_part_said_ahead_of_the_files_last_change_is_denied_whole() {
     let daemon = Daemon::start_beside(Some(CAPTURE_ON)).await;
     let root = daemon.fixture.root().to_owned();
     let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
-    let dated = async |part, received: Received| {
-        let answer = host.answer_at(offer_of(&[part]), received).await;
-        assert_eq!(answer["outcome"], "accepted");
+    let users_file = user_tier(&daemon, Path::new(""));
+    let now_ms = || Received::now().unix_ms;
+    let (kite, lamp) = (("a-kite", "user", KITE), ("a-lamp", "assistant", LAMP));
+    let count = ("a-count", "tool", "delta: 3 kites counted");
+    let denied = async |said_at_ms: u64| {
+        for parts in [
+            &[(kite, said_at_ms)][..],
+            &[(lamp, LATER_MS), (kite, said_at_ms)],
+        ] {
+            for _ in 0..2 {
+                assert_eq!(host.word(offer_said(parts)).await, "denied", "{parts:?}");
+            }
+        }
+        assert_eq!(rows(&root), [""; 0]);
     };
-    let (kite, lamp) = (("a-kite", "user", KITE), ("a-lamp", "user", LAMP));
-    let mut set_back = Received::now();
-    set_back.unix_ms -= 3_600_000;
-    dated(kite, set_back).await;
-    assert_eq!(queued(&root), []);
-    assert_eq!(host.word(work()).await, "idle");
-    assert_eq!(host.offer(&[kite]).await, "accepted");
-    assert_eq!(queued(&root), [waits(KITE)]);
-
+    denied(now_ms() - 3_600_000).await;
     let another_key = r#"{"memory": {"auto_capture": true, "injection_budget_tokens": 500}}"#;
-    let ahead = Received::now();
-    std::fs::write(user_tier(&daemon, Path::new("")), another_key).unwrap();
-    dated(lamp, ahead).await;
-    assert_eq!(queued(&root), [waits(KITE)]);
-    assert_eq!(host.offer(&[lamp]).await, "accepted");
-    assert_eq!(queued(&root), [waits(KITE), waits(LAMP)]);
+    let ahead = now_ms();
+    std::fs::write(&users_file, another_key).unwrap();
+    denied(ahead).await;
+    std::fs::write(&users_file, CAPTURE_OFF).unwrap();
+    let under_the_no = now_ms();
+    denied(LATER_MS).await;
+    std::fs::write(&users_file, CAPTURE_ON).unwrap();
+    denied(under_the_no).await;
+
+    let parts = [(kite, LATER_MS), (count, 0), (lamp, LATER_MS)];
+    assert_eq!(host.word(offer_said(&parts)).await, "accepted");
+    let by_the_assistant = ("assistant".to_owned(), LAMP.to_owned(), None);
+    assert_eq!(queued(&root), [waits(KITE), by_the_assistant]);
 }
 
 /// A key that the build does not know may be a misspelled no, so it denies an `offer`. The same binding is served once the

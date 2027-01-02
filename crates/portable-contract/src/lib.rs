@@ -161,6 +161,9 @@ pub const MAX_OFFER_PARTS: usize = 32;
 /// The fewest and most bytes of a part's id.
 pub const PART_ID_BYTES: (usize, usize) = (1, 128);
 
+/// The latest time at which a part was said, 2^53 - 1 milliseconds since 1970-01-01T00:00:00Z; the earliest is 0.
+pub const MAX_SAID_AT_MS: u64 = (1 << 53) - 1;
+
 /// The most bytes of the texts of one `offer` together. Each text holds one byte at least.
 pub const MAX_OFFER_TEXT_BYTES: usize = 64 * 1024;
 

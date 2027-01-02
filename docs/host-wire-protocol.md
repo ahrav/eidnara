@@ -1194,8 +1194,8 @@ then be stored in pieces. A daemon that does not know the members refuses the wh
 checkpoint with `invalid_params` and stores none of it.
 
 `created_at_ms` is when the message was said, by its harness, or, for a part that the portable contract's gateway hands
-in, when the line of its `offer` arrived, in milliseconds: an integer from 0 to 2^53 - 1, and any other value, `null`
-included, is refused with `invalid_params`. It is Pi's `message.timestamp`, or else its entry's
+in, by the host, as the part's `said_at_ms` gives it, in milliseconds: an integer from 0 to 2^53 - 1, and any other
+value, `null` included, is refused with `invalid_params`. It is Pi's `message.timestamp`, or else its entry's
 `timestamp`, and OpenCode's `time.created`, so an answer of the assistant is dated by its start. A harness can make the
 message later than the user typed it, and the user can have had capture off as they typed it. So the plugin offers the
 earlier of the message's time and the one at which it was given the text, where it has that. In Pi that is the time of
@@ -2531,16 +2531,17 @@ behind its stamp, and as a second more where the file system keeps whole seconds
 clock. What gives no time is taken as long as no time is settled. Where neither the file nor a link on the way to it is
 there, no change is known, and a yes passes over what the settled time does alone. The settled time never goes back.
 What was said at or before it is passed over too, and once a time is settled, so is what gives no time. For what either
-of the two passes over, `memory.capture` answers `accepted` with no id for it in `jobs`, so its place counts as taken, a
-failed command that was called or that ended by the later of the two and a named file write nothing, and a session
-review neither sends nor uses it. That review asks the file itself:
+of the two passes over, `memory.capture` answers `accepted` with no id for it in `jobs`, so its place counts as taken,
+but on an observational route, where it answers `disabled` and queues no message of the request. A failed command that
+was called or that ended by the later of the two and a named file write nothing, and a session review neither sends nor
+uses it. That review asks the file itself:
 when it reads the session, ahead of each request, and ahead of what it writes. Where the store does not give or take
 that time, a yes takes nothing: `memory.capture` answers `store_failed` with an empty `accepted`, and `next` and
 `submit` answer `store_failed`. The daemon keeps the time through a restart, the deletion of a session and a recomp. A
 no that the store did not take is lost where the daemon ends ahead of the next look. Where the clock is set back while
 capture is off, a message that bears a later time than the last look can be taken. On a yes, the time of a project's last
 restore from an archive (Section 7.20) is a further time for that project alone: what bears a time at or before it, or
-gives no time, is passed over in the same ways, and no `came_on_ms` tells of it. Behind a start of the daemon,
+gives no time, is passed over or refused in the same ways, and no `came_on_ms` tells of it. Behind a start of the daemon,
 `memory.capture` can queue such a message before the Kernel store's open brings back that time (Section 7.20). A tier
 file that is there and gives no JSON object (it does not parse, is no UTF-8, is over 1 MiB, is no regular file, is a link that its tier does not
 follow, is or lies below a link without a target, or holds at any depth an object with the key

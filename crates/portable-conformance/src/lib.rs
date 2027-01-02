@@ -39,7 +39,8 @@
 //! A `capture` that asks for work may name the piece it is answered, and a later one hands back what the host's model
 //! answers of it, which the provider's own stand-in writes ([`Provider::infer`]), or the word of an outcome in its place; a
 //! `lapse` ends the lease of a named piece ([`Provider::lapse`]); and a Find counts the statements that
-//! read as the user's own ([`FindExpect::user_stated`]). A build lists its capabilities for each version alone, so the
+//! read as the user's own ([`FindExpect::user_stated`]). Each part that a case expects taken in was said at the end of the
+//! range that the contract gives `said_at_ms`, so it is behind each change of the settings that a provider runs under. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version, with every other of the case in the sources that
 //! take candidates, which are the same under each version, and with the run's first in the operations of `memory` beside
 //! Find and Read, which a build lists for every binding of either version. No case of the release is one:

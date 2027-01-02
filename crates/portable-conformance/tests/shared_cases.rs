@@ -325,7 +325,7 @@ again {"write": {"gateway": "g", "again": "held", "expect": {"written": {"memory
 elsewhere {"write": {"gateway": "h", "again": "held", "expect": {"written": {"memory": "new"}}}}
 denied {"write": {"gateway": "g", "again": "held", "expect": "denied"}}
 statement {"put": {"memory": "m", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "r", "writer": "assistant", "lineage": "m"}}
-offer {"capture": {"gateway": "g", "deadline_ms": 50, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is a kite"}]}}, "expect": "accepted"}}
+offer {"capture": {"gateway": "g", "deadline_ms": 50, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 7, "text": "delta is a kite"}]}}, "expect": "accepted"}}
 piece {"capture": {"gateway": "g", "deadline_ms": 50, "form": {"work": {"piece": "kite"}}, "expect": "work"}}
 work {"capture": {"gateway": "g", "deadline_ms": 50, "form": {"work": {}}, "expect": "work"}}
 taken {"capture": {"gateway": "g", "deadline_ms": 50, "form": {"result": {"piece": "kite", "answer": [{"id": "a-kite", "quote": "delta is a kite", "speaker": "user"}]}}, "expect": "taken"}}

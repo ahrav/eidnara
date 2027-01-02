@@ -120,8 +120,7 @@ pub async fn serve<D: Daemon>(
 ///
 /// The gateway takes the lines up in their order, one at a time, and reads both clocks at the take-up as [`serve`]
 /// reads them at its receipt: a line's budget and the instant its expiry rule reads start there. A shed line's
-/// budget alone is counted from its arrival, so it is spent; its expiry instant stays the take-up's. The parts of an `offer`
-/// are dated by its line's arrival. A Find, a Read, a
+/// budget alone is counted from its arrival, so it is spent; its expiry instant stays the take-up's. A Find, a Read, a
 /// `write` or a `capture` that waited from its arrival to its take-up longer than its deadline plus the client's grace of
 /// [`CLIENT_GRACE_MS`] is shed: a client that keeps the client rules counts both from its handoff of the line, which
 /// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
@@ -546,11 +545,7 @@ pub(crate) async fn answer<D: Daemon>(
             Ok(Answered { form, ..answered })
         }
         Ok(Request::Capture(request)) => {
-            let mut received = start(request.deadline_ms);
-            // A part was said ahead of its line's arrival, and the user may have turned capture on during the wait.
-            let waited_ms = waited.as_micros().div_ceil(1_000);
-            let waited_ms = u64::try_from(waited_ms).unwrap_or(u64::MAX);
-            received.unix_ms = received.unix_ms.saturating_sub(waited_ms);
+            let received = start(request.deadline_ms).at;
             let answer = gateway.capture(&request, received).await;
             let outcome = match &answer.body {
                 CaptureBody::Refused { refusal } => word(refusal),

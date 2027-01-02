@@ -1875,11 +1875,11 @@ mod tests {
     #[test]
     fn a_quotation_stands_under_the_part_that_it_names() {
         let offered = json!([
-            {"id": "typed", "by": "user", "text": "delta"},
-            {"id": "said", "by": "assistant", "text": "delta"},
-            {"id": "counted", "by": "tool", "text": "delta"},
-            {"id": "twice", "by": "user", "text": "alpha"},
-            {"id": "twice", "by": "user", "text": "gamma"},
+            {"id": "typed", "by": "user", "said_at_ms": 7, "text": "delta"},
+            {"id": "said", "by": "assistant", "said_at_ms": 7, "text": "delta"},
+            {"id": "counted", "by": "tool", "said_at_ms": 7, "text": "delta"},
+            {"id": "twice", "by": "user", "said_at_ms": 7, "text": "alpha"},
+            {"id": "twice", "by": "user", "said_at_ms": 7, "text": "gamma"},
         ]);
         let offered: Vec<Part> = serde_json::from_value(offered).unwrap();
         let written = |of: &[usize], id: &str, quote: &str| {

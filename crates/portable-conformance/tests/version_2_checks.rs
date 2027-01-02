@@ -579,7 +579,7 @@ fn expect_of(word: &str, memory: &str) -> Value {
 /// An `offer` of one part on `g`.
 fn offer(expect: Value) -> Value {
     json!({"capture": {"gateway": "g", "deadline_ms": 1000,
-        "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta"}]}}, "expect": expect}})
+        "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 7, "text": "delta"}]}}, "expect": expect}})
 }
 
 /// The adapter in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
@@ -1679,7 +1679,8 @@ fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
             bind["bind"]["sources"] = listed.split(' ').collect();
             let mut offer = offer(word.clone());
             let named = sources.split(' ').enumerate().map(|(n, source)| {
-                let mut part = json!({"id": n.to_string(), "by": "user", "text": "t"});
+                let mut part =
+                    json!({"id": n.to_string(), "by": "user", "said_at_ms": 7, "text": "t"});
                 if !source.is_empty() {
                     part["source"] = json!(source);
                 }

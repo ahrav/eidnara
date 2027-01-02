@@ -4508,7 +4508,8 @@ fn the_pinned_build_refuses_a_well_formed_capture_under_its_request_id() {
     let BindBody::Bound { handle, .. } = bound.expect("an answer").body else {
         panic!("the Bind is refused");
     };
-    let part = serde_json::json!({"id": "a-kite", "by": "user", "text": "a paper kite"});
+    let part =
+        serde_json::json!({"id": "a-kite", "by": "user", "said_at_ms": 7, "text": "a paper kite"});
     let result = serde_json::json!({"work_id": "0".repeat(32), "output": "an output"});
     for (form, body) in [
         ("offer", serde_json::json!({ "parts": [part] })),

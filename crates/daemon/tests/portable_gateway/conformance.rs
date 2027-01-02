@@ -759,7 +759,7 @@ impl Provider for Library {
         if gateway.lost() {
             return Err(ProviderError("the gateway takes no further line".into()));
         }
-        let answer = runtime.block_on(gateway.capture(&request, received));
+        let answer = runtime.block_on(gateway.capture(&request, received.at));
         // As `BuildProvider` keeps them.
         use CaptureOutcome::{Accepted, Unavailable};
         if let CaptureBody::Answered(Accepted | Unavailable) = answer.body {
@@ -1176,7 +1176,7 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
     };
     let refused = library.write("g", &sent(put)).expect_err("no answer");
     assert!(refused.0.contains("no further line"), "{refused:?}");
-    let form = json!({"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta"}]}});
+    let form = json!({"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 7, "text": "delta"}]}});
     let offer = SentCapture {
         request_id: "c-1".to_owned(),
         handle,

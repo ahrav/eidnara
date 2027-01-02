@@ -24,9 +24,9 @@ use crate::{
     DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, KEY_BYTES, LIMIT,
     MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES,
     MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES,
-    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES,
-    NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES,
-    WRITE_ID_BYTES,
+    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_SAID_AT_MS, MAX_WORK_OUTPUT_BYTES,
+    MAX_WRITE_CONTENT_BYTES, NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES,
+    WORK_ID_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
@@ -346,6 +346,10 @@ pub struct Part {
     /// The host's name for the part, which no other part of the request holds.
     pub id: String,
     pub by: Author,
+    /// When the part was said, by the clock of the machine on which the gateway runs: whole milliseconds since
+    /// 1970-01-01T00:00:00Z, at most [`MAX_SAID_AT_MS`]. Where that is not behind the last change of the user's settings, the
+    /// time at which capture came on again and the workspace's last restore, a provider takes in no part of the `offer`.
+    pub said_at_ms: u64,
     pub text: String,
     /// The source of the binding that the text comes from; with none the part is kept as content of `memory` is, but that a
     /// provider refuses one of `assistant` on a binding that has answered `reached`. Where a part of `assistant` or of `tool`
@@ -1170,6 +1174,7 @@ impl CaptureForm {
             && (parts.iter()).all(|part| {
                 bytes_within(&part.id, PART_ID_BYTES)
                     && ids.insert(&part.id)
+                    && part.said_at_ms <= MAX_SAID_AT_MS
                     && !part.text.is_empty()
                     && part.source.as_deref().is_none_or(word_ok)
             })

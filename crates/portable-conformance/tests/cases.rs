@@ -2951,7 +2951,7 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
             r#""reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "a"}], "expect": "denied"}"#,
             r#""write": {"gateway": "g", "source": "memory", "write_id": "a-kite", "deadline_ms": 100,
                 "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}"#,
-            r#""capture": {"gateway": "g", "deadline_ms": 100, "form": {"offer": {"parts": [{"id": "k", "by": "user",
+            r#""capture": {"gateway": "g", "deadline_ms": 100, "form": {"offer": {"parts": [{"id": "k", "by": "user", "said_at_ms": 7,
                 "text": "a kite"}]}}, "expect": "denied"}"#,
         ] {
             row(format!(", {{{call}}}"), Some(HELD));

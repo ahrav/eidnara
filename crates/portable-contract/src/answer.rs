@@ -1303,10 +1303,9 @@ pub enum CaptureOutcome {
     /// The `result` names no lease that stands for this workspace, principal and host session, whatever the cause. It takes
     /// no effect.
     Expired,
-    /// The binding does not allow the `capture`, or the `source` that a part of its `offer` names, and this one takes no
-    /// effect; or capture is turned off. A `result` that is
-    /// refused because capture is off stores no output and leaves its lease, and a `work` that is can have finished the commit
-    /// of an earlier result.
+    /// The binding does not allow the `capture`, or the `source` that a part of its `offer` names; or capture is turned off; or a
+    /// part was said no later than what changed the user's settings, turned capture on or restored the workspace. An `offer` or
+    /// a `result` that is so answered takes no effect, and a `work` can have finished the commit of an earlier result.
     Denied,
     /// An `offer` may have handed in all of its parts, some or none, and a `result` may have ended its lease. The host sends
     /// the same one again under a new request id, on a binding of the same store, workspace, principal and host session,

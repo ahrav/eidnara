@@ -738,7 +738,8 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// The same gateway measuring its deadlines on `clock`, so a test can make time pass as a call takes it. The
-    /// instants a caller passes in [`Received`], to [`Gateway::read`] and to [`Gateway::write`] are then instants of `clock`.
+    /// instants a caller passes in [`Received`], to [`Gateway::read`], to [`Gateway::write`] and to [`Gateway::capture`] are then
+    /// instants of `clock`.
     #[cfg(feature = "test-support")]
     pub fn with_clock(
         self,
@@ -1109,14 +1110,16 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// Otherwise each form is at most one step of the daemon's capture queue, on the route of Bind's own workspace, within
     /// the one budget, `deadline_ms` from `received`. An `offer` queues its parts of `user` and of `assistant` as messages
-    /// of that role, dated at `received`, and keeps nothing of a part of `tool` or of white space alone; one with no other
-    /// part is `accepted` with no call. A `work` answers a lease of the daemon's, with its token as `work_id`, or `idle`
+    /// of that role, and keeps nothing of a part of `tool` or of white space alone; one with no other
+    /// part is `accepted` with no call. The daemon queues all of them or, where one was said no later than what turned capture
+    /// on or changed the user's file, none, and then answers `disabled`.
+    /// A `work` answers a lease of the daemon's, with its token as `work_id`, or `idle`
     /// where the daemon gives none out. A `result` is `taken` where the daemon settled the lease with it, whether it hands an
     /// output or an outcome back, and `expired`
     /// where it knows no such lease of this binding's workspace, principal and host session, or, with no call, where
     /// `work_id` has not the form of one. The daemon's `disabled`, its word where capture is turned off, is `denied`,
-    /// whatever the form. Such a `denied` stores nothing of an
-    /// output and leaves the lease that a `result` names, and a `work` can have finished the commit of an earlier result. A
+    /// whatever the form. Such a `denied` takes in no part, stores nothing of an output and leaves the lease that a `result`
+    /// names as it stood. A `work` that is so denied can have finished the commit of an earlier result. A
     /// statement is kept for the binding's principal alone. A
     /// spent budget, a look at the user's file that got no answer in time, a `result` under a lease whose earlier `result` is
     /// still being settled, a full queue, a store that failed, a host session that the daemon still knows under another root of the
@@ -1127,7 +1130,11 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// As [`Gateway::read`] does.
     #[must_use = "the answer is the only output of a `capture`"]
-    pub async fn capture(&self, request: &CaptureRequest, received: Received) -> CaptureAnswer {
+    pub async fn capture(
+        &self,
+        request: &CaptureRequest,
+        received: std::time::Instant,
+    ) -> CaptureAnswer {
         let served = self.binding(&request.handle).ok().and_then(|binding| {
             let source = binding.source(MEMORY_SOURCE, Operation::Capture)?;
             Some((source, binding.unkept(&request.form)))

@@ -2242,7 +2242,7 @@ fn write(id: &str) -> Request {
 }
 
 fn capture(id: &str) -> Request {
-    let parts = json!([{"id": "a-kite", "by": "user", "text": "a paper kite"}]);
+    let parts = json!([{"id": "a-kite", "by": "user", "said_at_ms": 7, "text": "a paper kite"}]);
     let capture =
         json!({"request_id": id, "handle": "h", "deadline_ms": 9, "offer": {"parts": parts}});
     serde_json::from_value(json!({ "capture": capture })).expect("a `capture`")

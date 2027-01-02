@@ -4,7 +4,7 @@
   "steps": [
     {"workspace": {"name": "a"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
-    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 9007199254740991, "text": "delta is the word for a paper kite"}]}}, "expect": "accepted"}},
     {"close": {"gateway": "g"}},
     {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
     {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},

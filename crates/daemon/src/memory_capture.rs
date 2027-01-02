@@ -2997,8 +2997,14 @@ impl HandlerCore {
                     beside,
                     charge: None,
                 })
-                .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
+            let is_read = |offered: &Offered| read_from.takes(offered.beside.said_at_ms);
+            // The contract says of an accepted `offer` that its parts are kept, so a contract host's request with one that is
+            // passed over is refused whole.
+            if binding.is_observational() && !offered.iter().all(is_read) {
+                return respond(json!({"state":"disabled"}));
+            }
+            offered.retain(is_read);
             let withholds = !tools.is_empty()
                 || is_anothers
                 || match store.load_meta(&queue.session) {

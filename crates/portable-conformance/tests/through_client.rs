@@ -1164,7 +1164,7 @@ impl CaseClient for Wire {
                 "write" => json!({"source": "memory", "write_id": "a-lamp", "deadline_ms": 9,
                     "retire": {"key": "k", "revision": 0}}),
                 _ => json!({"deadline_ms": 9,
-                    "offer": {"parts": [{"id": "a-kite", "by": "user", "text": "a paper kite"}]}}),
+                    "offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 7, "text": "a paper kite"}]}}),
             };
             members["request_id"] = json!(request_id);
             members["handle"] = json!(request.handle);

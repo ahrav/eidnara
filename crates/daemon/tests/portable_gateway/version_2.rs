@@ -31,7 +31,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 ) {
     let dir = fixtures_version_2_dir();
     let mut cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 100);
+    assert_eq!(cases.len(), 101);
     cases.extend([
         erases_beside_a_directory(),
         deletes_an_own_memory(),
@@ -106,8 +106,8 @@ fn quotes_beside_a_refused_offer() -> Case {
     let quote = "delta is the word for a paper kite";
     let longer = format!("a lamp is made of tin and {quote}");
     let capture = |form: Value, expect: Value| json!({"capture": {"gateway": "g", "deadline_ms": 1000, "form": form, "expect": expect}});
-    let accepted = json!([{"id": "k", "by": "user", "text": quote}, {"id": "l", "by": "user", "text": longer}]);
-    let refused = json!([{"id": "k", "by": "user", "text": longer, "source": "host_records"}]);
+    let accepted = json!([{"id": "k", "by": "user", "said_at_ms": 7, "text": quote}, {"id": "l", "by": "user", "said_at_ms": 7, "text": longer}]);
+    let refused = json!([{"id": "k", "by": "user", "said_at_ms": 7, "text": longer, "source": "host_records"}]);
     let answer = json!([{"id": "k", "quote": quote, "speaker": "user"}]);
     let steps = [
         json!({"workspace": {"name": "a"}}),

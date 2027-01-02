@@ -5,7 +5,7 @@
     {"workspace": {"name": "a"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "delta gamma", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "before", "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
-    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite. gamma is the word for a street lamp"}, {"id": "a-reply", "by": "assistant", "text": "delta it is"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 9007199254740991, "text": "delta is the word for a paper kite. gamma is the word for a street lamp"}, {"id": "a-reply", "by": "assistant", "said_at_ms": 9007199254740991, "text": "delta it is"}]}}, "expect": "accepted"}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
     {"close": {"gateway": "g"}},

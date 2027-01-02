@@ -1,0 +1,21 @@
+{
+  "name": "an offer with a part that states no time at which it was said, or a value that is no whole number in its bounds, is refused on a binding that takes the same part with one, and nothing of it is taken in",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that each of these leaves served alone", "writer": "assistant", "lineage": "own"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "before", "expect": {"count": 1, "includes": ["own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": null, "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": "1798848000000", "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 1798848000000.5, "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": -1, "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 9007199254740992, "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-whole-kite", "by": "user", "said_at_ms": 9007199254740991, "text": "delta is the word for a paper kite"}, {"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 9007199254740991, "text": "delta is the word for a paper kite"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "work"}}
+  ]
+}

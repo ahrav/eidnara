@@ -3,12 +3,11 @@
 //! tests against the fixture daemon stand in `leases.rs`.
 
 use std::io;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use portable_contract::{CLIENT_GRACE_MS, CaptureRequest, Operation, Request, decode_request};
 use portable_gateway::{
-    Arrival, CallFailed, Gateway, GatewayConfig, Received, Served, serve, serve_arrivals,
-    unmapped_root,
+    Arrival, CallFailed, Gateway, GatewayConfig, Served, serve, serve_arrivals, unmapped_root,
 };
 use serde_json::{Value, json};
 
@@ -30,9 +29,18 @@ pub(super) fn capture_of(handle: &str, form: Value) -> CaptureRequest {
     }
 }
 
-/// An `offer` of the parts, each its `id`, its `by` and its `text`.
+/// The first moment of the year 2100, which is behind every change that a test makes.
+pub(super) const LATER_MS: u64 = 4_102_444_800_000;
+
+/// An `offer` of the parts, each its `id`, its `by` and its `text`, and each said at [`LATER_MS`].
 pub(super) fn offer_of(parts: &[(&str, &str, &str)]) -> Value {
-    let part = |(id, by, text): &(&str, &str, &str)| json!({"id": id, "by": by, "text": text});
+    let said: Vec<_> = parts.iter().map(|part| (*part, LATER_MS)).collect();
+    offer_said(&said)
+}
+
+/// An `offer` of the parts, each with the time at which it was said.
+pub(super) fn offer_said(parts: &[((&str, &str, &str), u64)]) -> Value {
+    let part = |((id, by, text), said_at_ms): &((&str, &str, &str), u64)| json!({"id": id, "by": by, "said_at_ms": said_at_ms, "text": text});
     json!({"offer": {"parts": parts.iter().map(part).collect::<Vec<_>>()}})
 }
 
@@ -53,7 +61,7 @@ pub(super) fn outcome_of(work_id: &str, outcome: &str) -> Value {
 fn offer_from(by: &str, sources: &[&str]) -> Value {
     let part = |(n, source): (usize, &&str)| {
         let id = format!("a-marked-part-{n}");
-        let mut part = json!({"id": id, "by": by, "text": "a marked harbor"});
+        let mut part = json!({"id": id, "by": by, "said_at_ms": 7, "text": "a marked harbor"});
         if !source.is_empty() {
             part["source"] = json!(source);
         }
@@ -88,12 +96,8 @@ async fn capturing(double: &Workspaces) -> Bound {
 /// The answer to the `capture` of `form` on the binding, received as its clock began. A step that it takes gets the next
 /// answer of [`Store::step_answers`](super::reach::Store::step_answers).
 async fn answered(bound: &Bound, form: Value) -> Value {
-    let received = Received {
-        at: bound.began,
-        unix_ms: 1_000_000,
-    };
     let request = capture_of(&bound.handle, form);
-    let answer = json!(bound.gateway.capture(&request, received).await);
+    let answer = json!(bound.gateway.capture(&request, bound.began).await);
     assert_eq!(answer["request_id"], "c-1");
     answer
 }
@@ -215,7 +219,7 @@ async fn an_offer_is_one_step_that_holds_its_parts_of_the_user_and_of_the_assist
         panic!("two steps: {steps:?}");
     };
     assert_eq!(root.as_os_str(), unmapped_root("ws-own").as_os_str());
-    let message = |digest: &str, role: &str, text: &str| json!({"id": format!("part-{digest}"), "role": role, "text": text, "created_at_ms": 1_000_000});
+    let message = |digest: &str, role: &str, text: &str| json!({"id": format!("part-{digest}"), "role": role, "text": text, "created_at_ms": LATER_MS});
     let as_user = "c728660afb8e42404134a49e1c35c9203816ce7f8c2224240aa1c253ca4f9800";
     let as_assistant = "5ad26b1b423efe861d11e6515dfaec95b30a0a94c4c7e72de0939234b96cb006";
     let messages = first["messages"].as_array().unwrap();
@@ -412,28 +416,30 @@ async fn a_capture_has_its_deadline_as_its_one_budget_and_takes_no_step_behind_i
     assert_eq!(double.store().steps, []);
 }
 
-/// A part is dated by the arrival of its line, ahead of the time that the line waited for an earlier one: the user may have
-/// turned capture on meanwhile.
+/// The daemon is given the time that the host states for each part, also where the line waited for an earlier one. Rejects a
+/// gateway that dates a part by its own clock, one that gives every part the time of one, and one that takes the wait off.
 #[tokio::test]
-async fn a_part_is_dated_by_the_arrival_of_its_line() {
+async fn each_part_is_handed_on_with_the_time_that_its_host_states() {
     let double = Workspaces::default();
     let mut bound = capturing(&double).await;
     double.store().elapsed = Duration::from_millis(4_000);
     let accepted = Ok(json!({"state": "accepted"}));
     double.store().step_answers.push_back(accepted);
-    let offer = offer_of(&[("a-kite", "user", "delta")]);
+    let parts = [
+        (("a-kite", "user", "delta"), 0),
+        (("a-lamp", "assistant", "gamma"), 9_007_199_254_740_991),
+    ];
+    let offer = offer_said(&parts);
     let line = json!({"capture": capture_of(&bound.handle, offer)}).to_string();
     let arrival = Arrival {
         line: Some(line.into_bytes()),
         at: bound.began,
     };
-    let ahead = Received::now().unix_ms;
     let served = serve_arrivals(&mut bound.gateway, [Ok(arrival)], io::sink(), io::sink()).await;
-    let behind = Received::now().unix_ms;
     assert_eq!(served.unwrap(), Served::Ended);
     let (_, step) = double.store().steps.pop().unwrap();
-    let dated = step["messages"][0]["created_at_ms"].as_u64().unwrap();
-    assert!((ahead - 4_000..=behind - 4_000).contains(&dated), "{dated}");
+    let said = [0, 1].map(|at| step["messages"][at]["created_at_ms"].as_u64());
+    assert_eq!(said, [Some(0), Some(9_007_199_254_740_991)]);
 }
 
 /// The whole body that the gateway sends for each form, as a host of the test's own reads it, on the one route that Bind
@@ -447,10 +453,6 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
         .extend(["capture", "infer"].map(str::to_owned));
     let handle = handle_of(&gateway.bind(&bind).await);
     let (_, identity) = host.opens().remove(0);
-    let received = Received {
-        unix_ms: 1_000_000,
-        ..Received::now()
-    };
     let body = |method: &str, step: Value| {
         let mut body = json!({"method": method, "session_id": identity.session, "project_root": identity.project_root});
         body.as_object_mut()
@@ -459,7 +461,7 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
         body
     };
     let id = "part-c728660afb8e42404134a49e1c35c9203816ce7f8c2224240aa1c253ca4f9800";
-    let message = json!({"id": id, "role": "user", "text": "delta", "created_at_ms": 1_000_000});
+    let message = json!({"id": id, "role": "user", "text": "delta", "created_at_ms": LATER_MS});
     let without_output = |error: &str| {
         let step = json!({"unattended": true, "lease": LEASE, "error": error});
         body("memory.capture.submit", step)
@@ -489,7 +491,9 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
     ];
     for (form, sent) in cases {
         host.script.requests.lock().unwrap().clear();
-        let _ = gateway.capture(&capture_of(&handle, form), received).await;
+        let _ = gateway
+            .capture(&capture_of(&handle, form), Instant::now())
+            .await;
         assert_eq!(*host.script.requests.lock().unwrap(), [sent]);
     }
     assert_eq!(host.opens().len(), 1);
@@ -583,7 +587,7 @@ async fn a_refused_capture_leaves_its_fault_and_nothing_of_a_part_in_the_log() {
     let double = Workspaces::default();
     let mut bound = capturing(&double).await;
     let before = double.store().seam_calls;
-    let part = |by: &str| json!({"id": "a-marked-kite", "by": by, "text": "a marked harbor"});
+    let part = |by: &str| json!({"id": "a-marked-kite", "by": by, "said_at_ms": 7, "text": "a marked harbor"});
     let mut sourced = part("user");
     sourced["source"] = json!("a-marked-source");
     let outcome = json!({"work_id": "a-marked-lease", "outcome": "a-marked-outcome"});

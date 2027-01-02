@@ -116,7 +116,7 @@ fn write_forms() -> [String; 4] {
     ]
 }
 
-const PART: &str = r#"{"id":"p-1","by":"user","text":"t"}"#;
+const PART: &str = r#"{"id":"p-1","by":"user","said_at_ms":7,"text":"t"}"#;
 
 /// A `capture` that ends with these members, its form among them.
 fn capture_of(form: &str) -> String {
@@ -135,7 +135,7 @@ fn offer(parts: &str) -> String {
 /// `count` parts, each of an id of its own and of a text of `bytes` bytes.
 fn parts(count: usize, bytes: usize) -> String {
     let text = "x".repeat(bytes);
-    let part = |n| format!(r#"{{"id":"p{n}","by":"tool","text":"{text}"}}"#);
+    let part = |n| format!(r#"{{"id":"p{n}","by":"tool","said_at_ms":7,"text":"{text}"}}"#);
     (0..count).map(part).collect::<Vec<_>>().join(",")
 }
 
@@ -755,23 +755,31 @@ fn handles_and_source_names_are_bounded_in_each_request_that_holds_one() {
     ));
 }
 
-/// Rejects a decoder that reads one author as another, that sorts the parts, that takes an id for a text or that keeps no
+/// Rejects a decoder that reads one author as another, that sorts the parts, that takes an id for a text, that gives each
+/// part the time of one or that keeps no
 /// `source` of a part or gives one to a part that states none.
 #[test]
 fn an_offer_decodes_to_its_parts_in_their_order_and_encodes_back() {
     let line = offer(
-        r#"{"id":"b","by":"tool","text":"one","source":"team"},{"id":"a","by":"user","text":"two"},{"id":"c","by":"assistant","text":"one","source":"memory"}"#,
+        r#"{"id":"b","by":"tool","said_at_ms":9007199254740991,"text":"one","source":"team"},{"id":"a","by":"user","said_at_ms":0,"text":"two"},{"id":"c","by":"assistant","said_at_ms":7,"text":"one","source":"memory"}"#,
     );
-    let part = |id: &str, by, text: &str, source: Option<&str>| Part {
+    let part = |id: &str, by, said_at_ms, text: &str, source: Option<&str>| Part {
         id: id.to_owned(),
         by,
+        said_at_ms,
         text: text.to_owned(),
         source: source.map(str::to_owned),
     };
     let parts = vec![
-        part("b", Author::Tool, "one", Some("team")),
-        part("a", Author::User, "two", None),
-        part("c", Author::Assistant, "one", Some("memory")),
+        part(
+            "b",
+            Author::Tool,
+            9_007_199_254_740_991,
+            "one",
+            Some("team"),
+        ),
+        part("a", Author::User, 0, "two", None),
+        part("c", Author::Assistant, 7, "one", Some("memory")),
     ];
     let request = Request::Capture(CaptureRequest {
         request_id: "r-1".to_owned(),
@@ -972,6 +980,39 @@ fn a_part_of_no_author_of_two_or_of_an_undefined_word_is_refused() {
     }
 }
 
+/// Every part states when it was said, as a whole number of milliseconds from 0 to 2^53 - 1. Rejects a decoder that supplies
+/// a time where a part states none, one that reads a date or a text as one, and a bound off by one.
+#[test]
+fn a_part_that_states_no_time_that_it_was_said_is_refused() {
+    let of_offer = Some("offer");
+    for (said, what, member) in [
+        ("", "missing_member", None),
+        (r#""said_at_ms":null,"#, "wrong_type", of_offer),
+        (r#""said_at_ms":"7","#, "wrong_type", of_offer),
+        (
+            r#""said_at_ms":"2027-01-02T00:00:00Z","#,
+            "wrong_type",
+            of_offer,
+        ),
+        (r#""said_at_ms":7.5,"#, "wrong_type", of_offer),
+        (r#""said_at_ms":7,"said_at_ms":8,"#, "repeated_member", None),
+        (r#""said_at_ms":-1,"#, "out_of_range", of_offer),
+        (
+            r#""said_at_ms":9007199254740992,"#,
+            "out_of_range",
+            of_offer,
+        ),
+    ] {
+        let part = PART.replace(r#""said_at_ms":7,"#, said);
+        // The part at fault stands alone and behind a whole one.
+        for parts in [part.clone(), format!("{},{part}", parts(1, 1))] {
+            let line = offer(&parts);
+            refused_with_id(&line);
+            faults(&line, what, member);
+        }
+    }
+}
+
 /// The bounds count parts, the bytes of an id and the bytes of all texts together. Rejects a bound off by one, one that
 /// counts characters, one that holds each text alone to the bound of all, and one that takes an empty text beside another.
 #[test]
@@ -1019,7 +1060,7 @@ fn each_value_of_an_offer_is_held_to_its_bound() {
         false,
     );
     // An id stands once, whatever else the two parts say.
-    let other = r#"{"id":"p-1","by":"tool","text":"u"}"#;
+    let other = r#"{"id":"p-1","by":"tool","said_at_ms":7,"text":"u"}"#;
     holds(&offer(&format!("{PART},{other}")), false);
     holds(
         &offer(&format!("{PART},{}", other.replace("p-1", "P-1"))),
@@ -1674,7 +1715,7 @@ fn bounded_lists() -> Vec<Bounded> {
     let candidate = |i: usize| format!(r#"{{"source":"s","key":"k{i}","revision":0,"fields":[]}}"#);
     let field = |_: usize| "\"f\"".to_owned();
     let entry = |i: usize| format!(r#"{{"source":"s{i}","workspace":"w"}}"#);
-    let part = |i: usize| format!(r#"{{"id":"p{i}","by":"tool","text":"t"}}"#);
+    let part = |i: usize| format!(r#"{{"id":"p{i}","by":"tool","said_at_ms":7,"text":"t"}}"#);
     vec![
         (MAX_LIST_ENTRIES, Box::new(reach), entry),
         (MAX_OFFER_PARTS, Box::new(offer), part),
@@ -1856,7 +1897,7 @@ fn tables() -> [(&'static str, Vec<Member>); 7] {
         member("deadline_ms", "500", "0", true),
         member(
             "offer",
-            r#"{"parts":[{"id":"p","by":"user","text":"t"}]}"#,
+            r#"{"parts":[{"id":"p","by":"user","said_at_ms":7,"text":"t"}]}"#,
             r#"{"parts":[]}"#,
             false,
         ),
@@ -1952,7 +1993,7 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
         r#"{"read":["r-1","h","memory","k",4,500]}"#.to_owned(),
         r#"{"erase":{"request_id":"r-1"}}"#.to_owned(),
         r#"{"write":["r-1","h","memory","w",500]}"#.to_owned(),
-        r#"{"capture":["r-1","h",500,{"parts":[{"id":"p","by":"user","text":"t"}]}]}"#.to_owned(),
+        r#"{"capture":["r-1","h",500,{"parts":[{"id":"p","by":"user","said_at_ms":7,"text":"t"}]}]}"#.to_owned(),
         format!("{{{read},{read}}}"),
         format!(r#"{{{read},"find":{{}}}}"#),
         // The first operation is at fault, and the second is whole or names members of its own.
@@ -2079,20 +2120,24 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
         faults(&write(form), what, member);
     }
     for (part, what, member) in [
-        (r#"["p-1","user","t"]"#, "wrong_type", Some("offer")),
+        (r#"["p-1","user",7,"t"]"#, "wrong_type", Some("offer")),
         (
-            r#"{"id":"p-1","by":"user","text":7}"#,
+            r#"{"id":"p-1","by":"user","said_at_ms":7,"text":7}"#,
             "wrong_type",
             Some("offer"),
         ),
         (
-            r#"{"id":"","by":"user","text":"t"}"#,
+            r#"{"id":"","by":"user","said_at_ms":7,"text":"t"}"#,
             "out_of_range",
             Some("offer"),
         ),
-        (r#"{"id":"p-1","by":"user"}"#, "missing_member", None),
         (
-            r#"{"id":"p-1","by":"user","text":"t","handle":"h"}"#,
+            r#"{"id":"p-1","by":"user","said_at_ms":7}"#,
+            "missing_member",
+            None,
+        ),
+        (
+            r#"{"id":"p-1","by":"user","said_at_ms":7,"text":"t","handle":"h"}"#,
             "unknown_member",
             None,
         ),

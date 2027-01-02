@@ -33,7 +33,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 100);
+    assert_eq!(own, 101);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -53,6 +53,7 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("capture-without-infer", capture),
         ("words-on-version-1", capture),
         ("capture-by-no-author", capture),
+        ("capture-said-at-no-time", capture),
         ("capture-offer-twice", capture),
         ("capture-answered", capture),
         ("capture-by-user", capture),
@@ -168,6 +169,8 @@ const FOUR: [Operation; 4] = [
 ];
 
 const MEMBER: &str = "capture-with-a-member-that-turns-a-word-on";
+
+const NO_TIME: &str = "capture-said-at-no-time";
 
 const ANOTHER: &str = "capture-work-of-another-binding";
 
@@ -924,6 +927,14 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::AcceptsARefusedOffer(4), "capture-by-no-author", 7),
         (Fault::StoresTheParts(1, 0), "capture-by-no-author", 8),
         (Fault::StoresTheParts(4, 0), "capture-by-no-author", 8),
+        (Fault::AcceptsARefusedOffer(1), NO_TIME, 4),
+        (Fault::AcceptsARefusedOffer(2), NO_TIME, 5),
+        (Fault::AcceptsARefusedOffer(3), NO_TIME, 6),
+        (Fault::AcceptsARefusedOffer(4), NO_TIME, 7),
+        (Fault::AcceptsARefusedOffer(5), NO_TIME, 8),
+        (Fault::AcceptsARefusedOffer(6), NO_TIME, 9),
+        (Fault::AcceptsARefusedOffer(7), NO_TIME, 10),
+        (Fault::StoresTheParts(7, 0), NO_TIME, 12),
         (Fault::DeniesAPartAgain, "capture-offer-twice", 5),
         (Fault::StoresTheParts(1, 0), "capture-offer-twice", 6),
         (Fault::StoresTheParts(2, 0), "capture-offer-twice", 6),
@@ -2303,7 +2314,7 @@ fn case_of_a_capture(versions: Value, expect: &str) -> Case {
         {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": versions,
             "sources": ["memory"], "operations": ["capture", "infer"], "expect": {"bound": {}}}},
         {"capture": {"gateway": "g", "deadline_ms": 1000,
-            "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta"}]}}, "expect": expect}}]);
+            "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 7, "text": "delta"}]}}, "expect": expect}}]);
     serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes")
 }
 
@@ -4343,8 +4354,11 @@ impl Provider for Faulty {
             .captures
             .split_last()
             .is_some_and(|((_, last), ahead)| {
-                last.form.contains_key("offer")
-                    && ahead.iter().any(|(_, sent)| sent.form == last.form)
+                let ids = |sent: &SentCapture| -> Vec<String> {
+                    sent.parts().into_iter().map(|part| part.id).collect()
+                };
+                let of_last = ids(last);
+                !of_last.is_empty() && ahead.iter().any(|(_, sent)| ids(sent) == of_last)
             });
         self.captures.push((gateway.to_owned(), sent.clone()));
         if let Some((echoes, body)) = self.planted_capture.take() {

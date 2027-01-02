@@ -2,13 +2,14 @@
 //! capture queue, and the daemon's word for the step is read as an outcome of the contract. The model work is the host's,
 //! so no step names a model.
 
+use std::time::Instant;
+
 use portable_contract::{
     Author, CaptureBody, CaptureForm, CaptureOutcome, CaptureRequest, LeasedWork, OfferForm, Part,
     Refusal, ResultForm, Retention, WorkForm, WorkOutcome, WorkResult,
 };
 use serde::Deserialize;
 
-use crate::Received;
 use crate::find::{Budget, Clock, Met};
 use crate::identity::tagged_digest;
 use crate::route::{CallFailed, CaptureStep, Daemon, HandedIn};
@@ -46,18 +47,16 @@ pub(crate) async fn capture<D: Daemon>(
     clock: &Clock,
     met: &Met,
     request: &CaptureRequest,
-    received: Received,
+    received: Instant,
 ) -> CaptureOutcome {
-    let budget = Budget::starting(received.at, request.deadline_ms, clock, met);
+    let budget = Budget::starting(received, request.deadline_ms, clock, met);
     let Some(budget) = budget.filter(|budget| !budget.left().is_zero()) else {
         return CaptureOutcome::Unavailable;
     };
     let messages: Vec<HandedIn<'_>>;
     let step = match &request.form {
         CaptureForm::Offer(OfferForm { parts }) => {
-            messages = (parts.iter())
-                .filter_map(|part| handed_in(part, received.unix_ms))
-                .collect();
+            messages = parts.iter().filter_map(handed_in).collect();
             if messages.is_empty() {
                 return CaptureOutcome::Accepted;
             }
@@ -98,7 +97,7 @@ pub(crate) async fn capture<D: Daemon>(
 /// The message that hands `part` in: `None` for a part of `tool`, of which nothing is kept, and for one of white space
 /// alone, which the daemon does not take. The id follows from the part's `id` and `by`, so a part that is handed in again
 /// is the same message to the queue, and it is never of the form by which the daemon knows a fragment of a message.
-fn handed_in(part: &Part, created_at_ms: u64) -> Option<HandedIn<'_>> {
+fn handed_in(part: &Part) -> Option<HandedIn<'_>> {
     let role = match part.by {
         Author::User => "user",
         Author::Assistant => "assistant",
@@ -108,7 +107,7 @@ fn handed_in(part: &Part, created_at_ms: u64) -> Option<HandedIn<'_>> {
         id: format!("part-{}", tagged_digest(PART_TAG, &[&part.id, role])),
         role,
         text: &part.text,
-        created_at_ms,
+        created_at_ms: part.said_at_ms,
     })
 }
 

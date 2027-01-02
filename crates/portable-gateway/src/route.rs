@@ -345,7 +345,9 @@ pub struct HandedIn<'a> {
     /// `user` or `assistant`.
     pub role: &'static str,
     pub text: &'a str,
-    /// When the part was handed in, by which the daemon leaves it out or not, as [`Received`](crate::Received) says.
+    /// When the part was said, as the host gives it. The daemon takes in no message of a hand-in where one was said no later
+    /// than the last change of the user's file, than the time that capture came on again or than the workspace's last restore
+    /// from an archive.
     pub created_at_ms: u64,
 }
 

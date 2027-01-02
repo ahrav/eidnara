@@ -1286,10 +1286,13 @@ impl Provider for ScriptedProvider {
                 match request.form {
                     CaptureForm::Offer(OfferForm { parts }) => {
                         let held = self.store.parts.entry(of).or_default();
-                        for mut part in parts {
-                            // A kept part is content of `memory`, whether or not it says so, and is told again without it.
-                            part.source = None;
-                            if !held.contains(&part) {
+                        for part in parts {
+                            // A part is told again by these three: not by a source, `memory` whether or not it says so, nor by
+                            // the time that it was said.
+                            let is_it = |held: &Part| {
+                                (&held.id, &held.by, &held.text) == (&part.id, &part.by, &part.text)
+                            };
+                            if !held.iter().any(is_it) {
                                 held.push(part);
                             }
                         }
@@ -1547,7 +1550,8 @@ mod tests {
         handle: &str,
         parts: &[[&str; 3]],
     ) -> CaptureBody {
-        let part = |[id, by, text]: &[&str; 3]| json!({"id": id, "by": by, "text": text});
+        let part =
+            |[id, by, text]: &[&str; 3]| json!({"id": id, "by": by, "said_at_ms": 7, "text": text});
         let parts: Vec<Value> = parts.iter().map(part).collect();
         sends(
             provider,
@@ -1992,8 +1996,7 @@ mod tests {
     fn an_offer_is_decided_by_the_class_of_the_source_of_each_part() {
         let refusal = Refusal::UnsupportedUse;
         let refused = CaptureBody::Refused { refusal };
-        let part =
-            |id: &str, source: &str| json!({"id": id, "by": "user", "text": "t", "source": source});
+        let part = |id: &str, source: &str| json!({"id": id, "by": "user", "said_at_ms": 7, "text": "t", "source": source});
         for (class, answer) in [
             (Retention::Durable, &ACCEPTED),
             (Retention::Reference, &refused),
@@ -2282,7 +2285,7 @@ mod tests {
         );
         assert_eq!(refused, CaptureBody::Refused { refusal });
 
-        let parts = json!({"parts": [{"id": "k", "by": "user", "text": "kite"}]});
+        let parts = json!({"parts": [{"id": "k", "by": "user", "said_at_ms": 7, "text": "kite"}]});
         let extra: Map<String, Value> = [("offer".to_owned(), parts)].into_iter().collect();
         let request = FindRequest {
             request_id: "f".into(),

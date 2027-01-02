@@ -1049,7 +1049,7 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     let mut ids = 2..;
     let mut next = || ids.next().expect("an id");
     let reach = json!({"sources": [{"source": "team", "workspace": "ws-further"}]});
-    let part = json!({"id": "a-part", "by": "user", "text": "a lantern of mine"});
+    let part = json!({"id": "a-part", "by": "user", "said_at_ms": 7, "text": "a lantern of mine"});
     let offer = json!({"deadline_ms": 1000, "offer": {"parts": [part]}});
     for (operation, arguments) in [("reach", reach), ("end", json!({})), ("capture", offer)] {
         for name in [operation.to_owned(), format!("memory_{operation}")] {

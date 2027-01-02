@@ -1326,7 +1326,7 @@ mod tests {
         let lines = br#"{"reach":{"request_id":"h-1","handle":"h","sources":[{"source":"team","workspace":"w"}]}}
 {"end":{"request_id":"h-2","handle":"h"}}
 {"write":{"request_id":"h-3","handle":"h","source":"memory","write_id":"w","deadline_ms":9,"retire":{"key":"k","revision":0}}}
-{"capture":{"request_id":"h-4","handle":"h","deadline_ms":9,"offer":{"parts":[{"id":"p","by":"user","text":"t"}]}}}
+{"capture":{"request_id":"h-4","handle":"h","deadline_ms":9,"offer":{"parts":[{"id":"p","by":"user","said_at_ms":7,"text":"t"}]}}}
 {"read":{"request_id":"r-2"}}
 "#;
         let (inner, seen) = (Mutex::new(ScriptedProvider::new()), Seen::default());
@@ -1461,7 +1461,7 @@ mod tests {
         for (deadline_ms, form) in [
             (
                 9,
-                r#""offer":{"parts":[{"id":"p","by":"tool","text":"t"}]}"#,
+                r#""offer":{"parts":[{"id":"p","by":"tool","said_at_ms":7,"text":"t"}]}"#,
             ),
             (2500, r#""work":{}"#),
             (5000, r#""result":{"work_id":"l-1","output":"[]"}"#),
