@@ -2149,8 +2149,9 @@ says so.
   1,024, a further `offer` is `unavailable` and hands in none. Their parts are counted together, those that wait under
   no principal among them: with 3,072 waiting a principal can still have its whole 1,024 waiting, and with 3,073 none
   more. An `offer` none of whose parts needs a place, since the build knows them, leaves them out or holds them back,
-  is `accepted` as before. A workspace is here the project that a Bind, or a session of the product's integrations,
-  resolves to, so the ids that map one project share one half with the sessions there.
+  is `accepted` as before. A part that the build holds back stays held beside parts that get no place, too, and can be
+  queued later, though that `offer` is `unavailable`. A workspace is here the project that a Bind, or a session of the
+  product's integrations, resolves to, so the ids that map one project share one half with the sessions there.
   So what is done under one workspace leaves half of the leases and of the places to the others. Where two have taken
   their halves, a third gets nothing until a lease ends or a part has been read. A store that an earlier build left
   with more than 4,096 parts for one workspace loses none of them, and the workspace hands in no further one until
