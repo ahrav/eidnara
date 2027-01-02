@@ -8,15 +8,14 @@
  */
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
-import type { GivenInputs, Means } from "../src/ab-eval/compare";
-import { readHarness } from "../src/ab-eval/harness-file";
+import type { Means } from "../src/ab-eval/compare";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
 import type { Labels, Workflow } from "../src/ab-eval/workflow";
-import { KEPT, lived, REPO, said } from "./lab";
+import { KEPT, lived, said } from "./lab";
+import { FIXTURE, HARNESS, INPUTS, loopbackUnproxied } from "./opencode";
 
 const [name = "e", runs = "1", orders = "both"] = process.argv.slice(2);
-for (const proxy of ["NO_PROXY", "no_proxy"])
-    process.env[proxy] = [process.env[proxy], "127.0.0.1", "localhost"].filter(Boolean).join();
+loopbackUnproxied();
 
 const RELAY = { subject: "relay TCP port", now: "47321", before: "58214" };
 const QUOTA = { subject: "ingest retry quota", now: "36905", before: "21440" };
@@ -92,35 +91,6 @@ const TRUTH: ScriptedTruth = {
     captures: Object.values(SAID).map((quote) => ({ category: "PROJECT_RULES", quote })),
 };
 
-const OPENCODE_TOOLS = "bash edit glob grep question read skill task todowrite webfetch write".split(" ");
-const EIDNARA_TOOLS = [...OPENCODE_TOOLS, "eidnara_memory", "eidnara_note", "eidnara_reduce", "eidnara_search"];
-const HARNESS = {
-    ...readHarness(join(import.meta.dir, "../harnesses/opencode.json")),
-    note: "An invented name for OpenCode.",
-    name: "h672-harness",
-};
-const INPUTS: GivenInputs = {
-    time: { pace_ms: 0, session_gap_ms: 0, history_deadline_ms: 120_000, task_deadline_ms: 120_000 },
-    permissions: {
-        tools: {
-            [HARNESS.name]: {
-                none: OPENCODE_TOOLS,
-                keyed: [...OPENCODE_TOOLS, "keyed_lookup", "keyed_search"],
-                eidnara: EIDNARA_TOOLS,
-                eidnara_off: EIDNARA_TOOLS.filter((tool) => tool !== "eidnara_memory"),
-            },
-        },
-    },
-    model: { identifier: "invented.scripted-model-v1", output_tokens: 4096 },
-    budget: {
-        max_model_calls: 8,
-        max_tool_calls: 8,
-        max_tokens_in: 200_000,
-        max_tokens_out: 8192,
-        max_no_progress_iterations: 3,
-        context_window_tokens: 180_000,
-    },
-};
 
 // `H672_MEANS` names fewer means, and `H672_KEEP` keeps each run's whole directory in the seat's room.
 const FORWARD = (process.env.H672_MEANS ?? "none,keyed,eidnara,eidnara_off").split(",") as Means[];
@@ -139,7 +109,7 @@ for (let run = 0; run < Number(runs); run++) {
             means,
             upstream: scriptedModel(TRUTH),
             harness: HARNESS,
-            fixtureBin: join(REPO, "target/release/examples/direct_host_fixture"),
+            fixtureBin: FIXTURE,
             inputs: INPUTS,
             keepRun: process.env.H672_KEEP === "1",
         });

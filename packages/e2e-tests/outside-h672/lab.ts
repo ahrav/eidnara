@@ -88,6 +88,15 @@ export function reader<T extends Asked>(
     };
 }
 
+/** `forTask` for a request of an agent that asks one of `tasks`, and `other` for every other request. */
+export function tasksElse(tasks: readonly Asked[], forTask: Upstream, other: Upstream): Upstream {
+    return (command, sent) => {
+        const body = { ...command.input } as ConverseBody;
+        const isTask = classify(body) === "main" && taskOf(body, tasks) !== undefined;
+        return isTask ? forTask(command, sent) : other(command, sent);
+    };
+}
+
 const searched = (body: ConverseBody, { query }: Asked) =>
     toolUseEvents(`tooluse_scripted${(body.messages ?? []).length}`, SEARCH, { query });
 
