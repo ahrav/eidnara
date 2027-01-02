@@ -262,7 +262,7 @@ sessions, and a long session keeps working inside its context window where the h
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
   right. The model that writes a summary is told which text beside your words a record of the harness shows as added, such
-  as the output of a `!` command in Pi or a file attached in OpenCode. The agent is told that the later statement holds,
+  as the output of a `!` command in Pi or a file that you gave with a message (`pi @notes.md`, or `@notes.md` in OpenCode). The agent is told that the later statement holds,
   beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. The summary's own call is the daemon's: it goes on when
@@ -2445,7 +2445,7 @@ command that you run yourself with `!` counts as `bash`: where the list names `b
 ended, and none of its output. A file that you give with a message counts as `read`: one that you name with `@` in
 OpenCode's prompt or in the text of one of its slash commands or give with `opencode run -f`, one that you give as
 `pi @notes.md`, and a file or selection that you attach from an editor that runs `opencode acp`, where its first line is a path or
-a URI alone in brackets. Where the list names `read`, Eidnara keeps its name, the size of what was read of it and all that you typed beside it. But for the cases
+a URI alone in brackets, but for a path that holds `] ` and a URI whose scheme is in capitals. Where the list names `read`, Eidnara keeps its name, the size of what was read of it and all that you typed beside it. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
 memory or a note that the model writes inside that answer is refused, and in Pi a script can call neither

@@ -1500,9 +1500,12 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
 /// Where the text of `block`, of a message under the user's role, holds what nobody typed: by the record of its origin, never by its words.
 /// It is not asked of a withheld block, whose shown text is another. What a run was started with, the body of a command and a comment are
 /// what a person asked for, and have no such range. A prompt that a person types in the form of an attachment has the plugin's record of
-/// one too, so that record counts where `has_a_prompt` says that the message holds another.
+/// one too, so that record counts where `has_a_prompt` says that the message holds another. What was read of the files that the user
+/// gave with a message of Pi stands at the place that the codec marks, ahead of what was typed.
 fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Range<usize>> {
-    if let Some(output) = block.wire.shell_output.as_deref() {
+    let given =
+        (block.wire.given_file.as_deref()).filter(|place| !place.is_empty() && !is_attached(block));
+    if let Some(output) = block.wire.shell_output.as_deref().or(given) {
         return block.text().get(output.clone()).map(|_| output.clone());
     }
     (is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())

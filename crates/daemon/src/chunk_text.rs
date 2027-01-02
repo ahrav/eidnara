@@ -752,7 +752,12 @@ pub(crate) fn user_text_ranges(
                 )))
             })
         {
-            ranges.extend(presented_prose(native, typed_bytes, start..end));
+            // What was read of a file that Pi puts ahead of the typed words can have a mark in `text`, which `native` lacks. So the
+            // native text is laid along the end of the part.
+            let plain = normalize_text(&clean_user_text_cow(native));
+            let plain = crate::history_summarizer_chunk::escape_native(&plain).unwrap_or(plain);
+            let from = end.saturating_sub(plain.len());
+            ranges.extend(presented_prose(native, typed_bytes, from..end));
         }
         start = end + " / ".len();
     }

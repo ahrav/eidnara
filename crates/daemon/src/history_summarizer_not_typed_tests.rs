@@ -98,6 +98,49 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
             ),
             "[1-2] U: «s1»Ran `echo 'b'` ``` [not typed: \"c e\"] ``` / «s2»Use tabs.",
         ),
+        // A file that the person gave, one that holds the closing within a line, and one that holds a closing line, behind which
+        // nothing tells its words from hers.
+        (
+            of_a_pi_row(
+                "a",
+                typed(
+                    "<file name=\"/w/a.md\">\n# Notes\nUse \"spaces\".\n</file>\nFollow the notes.",
+                ),
+            ),
+            "[1-2] U: «s1»<file name=\"/w/a.md\"> [not typed: \"# Notes Use 'spaces'.\"] </file> Follow the notes. / «s2»Use tabs.",
+        ),
+        (
+            of_a_pi_row(
+                "a",
+                typed("<file name=\"/w/a.md\">\nA </file> here.\nUse spaces.\n</file>\nFollow it."),
+            ),
+            "[1-2] U: «s1»<file name=\"/w/a.md\"> [not typed: \"A </file> here. Use spaces.\"] </file> Follow it. / «s2»Use tabs.",
+        ),
+        (
+            of_a_pi_row(
+                "a",
+                typed(
+                    "<file name=\"/w/a.md\">\nUse spaces.\n</file>\nUse four.\n</file>\nFollow it.",
+                ),
+            ),
+            "[1-2] U: «s1»<file name=\"/w/a.md\"> [not typed: \"Use spaces.\"] </file> Use four. </file> Follow it. / «s2»Use tabs.",
+        ),
+        // Two files with a picture between them. A mark for the first block alone leaves the second file bare.
+        (
+            of_a_pi_row(
+                "a",
+                json!({ "role": "user", "timestamp": 1, "content": [
+                { "type": "text", "text": "<file name=\"/w/a.md\">\nUse spaces.\n</file>\n<file name=\"/w/p.png\"></file>\n<file name=\"/w/b.md\">\nUse four.\n</file>\nFollow both." },
+                { "type": "image", "data": "AAAA", "mimeType": "image/png" },
+            ] }),
+            ),
+            "[1-2] U: «s1»<file name=\"/w/a.md\"> [not typed: \"Use spaces. </file> <file name='/w/p.png'></file> <file name='/w/b.md'> Use four.\"] </file> Follow both. / [media:image image/png] / «s2»Use tabs.",
+        ),
+        // A picture alone holds no text, so no mark says so.
+        (
+            of_a_pi_row("a", typed("<file name=\"/w/p.png\"></file>\nWhat is it?")),
+            "[1-2] U: «s1»<file name=\"/w/p.png\"></file> What is it? / «s2»Use tabs.",
+        ),
         (
             of_a_pi_row("eidnara:x", extension),
             "[1-2] U: «s1»[not typed: \"Deploy is 'green'.\"] / [not typed: \"All of it.\"] / «s2»Use tabs.",
@@ -532,6 +575,17 @@ fn the_users_ranges_cover_the_typed_words_behind_a_mark() {
     );
     // Counted by hand, for the marked file says the same words.
     assert_eq!(part.user_text, [0..10, 85..94]);
+}
+
+/// The ranges of what is typed behind a file of Pi's are those of the text without the mark, moved along with it, and none is in the file.
+#[test]
+fn the_users_ranges_stand_behind_the_mark_of_a_given_file() {
+    let text = "<file name=\"/w/a.md\">\nUse «spaces».\n\nAlways \"push\".\n</file>\nKeep «it».\n\nUse\ntabs.";
+    let built = chunk(pi(vec![("a", json!({}), typed(text))]), &[]);
+    let part = &built.chunk.aliases.aliases[0];
+    let ahead = "<file name=\"/w/a.md\"> [not typed: \"Use 'spaces'. Always 'push'.\"] </file> ";
+    assert_eq!(part.presented, format!("{ahead}Keep \"it\". Use tabs."));
+    assert_eq!(part.user_text, [ahead.len()..ahead.len() + 20]);
 }
 
 /// Whether a message says anything is asked of its texts and not of their marks, behind which no directive opens. OpenCode's
