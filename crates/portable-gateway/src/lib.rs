@@ -37,7 +37,8 @@
 //! report as hidden, the read of that head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and, by the same rule, the read of a head that moved, then a last `kernel.chain`:
 //! at most three
-//! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
+//! lookups and two reads, and behind `content` and `changed` one `kernel.since` on a binding that asked for it. A
+//! `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
 //! two of which ask for a receipt alone, beside the calls of at most two Reads. A `kernel.read` of no object goes ahead of
 //! each `write` that the binding allows and that was not shed, which tells whether its memory is on. A Find of
 //! `host_references` reads its pages of `kernel.read` ahead of the memory's, and once its results by id behind them. The
@@ -256,8 +257,8 @@ use portable_contract::{
     EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
     HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, OfferForm, Operation, ReachAnswer,
     ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Request, Retention, SERVED_VERSIONS, SourceReport, Unsupported, UnsupportedReason, WriteAnswer,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, has_rules_of_2,
+    Request, Retention, SERVED_VERSIONS, SINCE, SourceReport, Unsupported, UnsupportedReason,
+    WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, has_rules_of_2,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -447,6 +448,9 @@ pub struct Binding<D: Daemon = Wire> {
     lists_end: bool,
     /// Whether Bind's `operations` listed `write`.
     lists_write: bool,
+    /// Whether the binding's version defines [`SINCE`] and Bind's `operations` listed it. The tool mode, whose listing
+    /// names no such member, has it on no binding.
+    tells_since: bool,
     project_root: PathBuf,
     memory: Reached<D::Route>,
     /// Each alias that the binding's one `reach` mapped and no `end` named, with what it reaches; `None` until a `reach`
@@ -684,8 +688,8 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// An `end` has ended the gateway's binding, so it takes no other.
     is_over: bool,
-    /// Whether the next Bind's binding does not hold [`HOST_REFERENCES_SOURCE`] though the Bind lists it: [`serve_tools`]
-    /// sets it for its launch's Bind, and each Bind takes it, a refused one too.
+    /// Whether the next Bind's binding does not hold [`HOST_REFERENCES_SOURCE`] though the Bind lists it, and tells no
+    /// [`SINCE`] though the Bind asks for it: [`serve_tools`] sets it for its launch's Bind, and each Bind takes it, a refused one too.
     omits_references: bool,
     /// The routes that an `end` ended, until [`Gateway::close_ended`] has closed each.
     ended: Vec<D::Route>,
@@ -867,6 +871,7 @@ impl<D: Daemon> Gateway<D> {
             lists_reach: lists(REACH),
             lists_end: lists(END),
             lists_write: request.allows(Operation::Write),
+            tells_since: Addition::Since.is_in(version) && lists(SINCE) && !omits_references,
             memory: Reached::of(route, &project_root, &identity),
             project_root,
             reached: None,
@@ -1359,15 +1364,19 @@ impl<D: Daemon> Gateway<D> {
     /// gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes nothing and keeps
     /// nothing beyond its answer.
     ///
+    /// On a binding of version 3 whose Bind listed `since`, `content` and `changed` are followed by one more call on what
+    /// is left of the budget, which tells the answer's `since`. Where it fails or comes late, the outcome stands and the
+    /// answer has no `since`.
+    ///
     /// # Panics
     ///
     /// A call that a Read sends through [`Wire`] builds a timer of the Tokio runtime for its time limit, so it
     /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says for Find.
     #[must_use = "the answer is Read's only output"]
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
-        let source = (self.binding(&request.handle).ok())
-            .and_then(|binding| binding.source(&request.source, Operation::Read));
-        let outcome = match source {
+        let binding = self.binding(&request.handle).ok();
+        let source = binding.and_then(|it| it.source(&request.source, Operation::Read));
+        let (outcome, since) = match source {
             Some(source) => {
                 read::read(
                     &self.daemon,
@@ -1376,14 +1385,16 @@ impl<D: Daemon> Gateway<D> {
                     &self.met,
                     request,
                     received,
+                    binding.is_some_and(|it| it.tells_since),
                 )
                 .await
             }
-            None => ReadOutcome::Denied,
+            None => (ReadOutcome::Denied, None),
         };
         ReadAnswer {
             request_id: Some(request.request_id.clone()),
             body: ReadBody::Answered(outcome),
+            since,
         }
     }
 }

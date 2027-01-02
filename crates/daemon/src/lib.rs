@@ -17647,6 +17647,7 @@ impl HandlerCore {
                 "session.wrapup" => self.handle_session_wrapup_value(channel, &request).await,
                 "kernel.read" => self.handle_kernel_read(entry, request).await,
                 "kernel.chain" => self.handle_kernel_chain(entry, request).await,
+                "kernel.since" => self.handle_kernel_since(entry, request).await,
                 "kernel.project.show" => self.handle_kernel_project_show(entry, request).await,
                 "kernel.project.export" => self.handle_kernel_project_export(entry, request).await,
                 "kernel.commit" => {

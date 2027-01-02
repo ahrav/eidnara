@@ -2111,7 +2111,11 @@ impl Provider for Broken {
                 Some(request.request_id.clone()),
                 ReadBody::Answered(outcome),
             );
-            return Ok(ReadAnswer { request_id, body });
+            return Ok(ReadAnswer {
+                request_id,
+                body,
+                since: None,
+            });
         }
         if let Some(&revision) = self.hidden.get(&request.key)
             && match self.rule {
@@ -2123,7 +2127,11 @@ impl Provider for Broken {
             let key = request.key.clone();
             let body = ReadBody::Answered(ReadOutcome::Changed { key, revision });
             let request_id = Some(request.request_id.clone());
-            return Ok(ReadAnswer { request_id, body });
+            return Ok(ReadAnswer {
+                request_id,
+                body,
+                since: None,
+            });
         }
         let mut answer = self.inner.read(gateway, &sent)?;
         match &mut answer.body {

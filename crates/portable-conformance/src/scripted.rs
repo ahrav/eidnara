@@ -1457,7 +1457,11 @@ impl Provider for ScriptedProvider {
             let body = ReadBody::Refused {
                 refusal: Refusal::MalformedRequest,
             };
-            return Ok(ReadAnswer { request_id, body });
+            return Ok(ReadAnswer {
+                request_id,
+                body,
+                since: None,
+            });
         }
         let request = &sent.request;
         // `denied` is decided from the binding alone, before any row is looked at.
@@ -1486,6 +1490,7 @@ impl Provider for ScriptedProvider {
         Ok(ReadAnswer {
             request_id: Some(request.request_id.clone()),
             body: ReadBody::Answered(outcome),
+            since: None,
         })
     }
 

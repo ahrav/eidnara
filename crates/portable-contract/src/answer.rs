@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use crate::json::{self, Reader, Text};
 use crate::request::{present, word_ok};
 use crate::{
-    HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
+    HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION, MAX_SINCE,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, MAX_WORK_SYSTEM_BYTES,
     NAME_BYTES, Operation, WORD_BYTES, WORK_ID_BYTES, has_rules_of_2,
 };
@@ -488,7 +488,7 @@ fn source_report(
 impl Sealed for ReadAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut outcome, mut revision, mut key) = (None, None, None, None);
-        let (mut content, mut provenance) = ([None; 3], [None; 6]);
+        let (mut content, mut provenance, mut since) = ([None; 3], [None; 6], None);
         let members = [
             "request_id",
             "outcome",
@@ -496,6 +496,7 @@ impl Sealed for ReadAnswer {
             "key",
             "content",
             "provenance",
+            "since",
             "refusal",
         ];
         line.object(&members, |line, member| {
@@ -504,6 +505,7 @@ impl Sealed for ReadAnswer {
                 1 => outcome = Some(line.string()?),
                 2 => revision = self::revision(line)?,
                 3 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
+                6 => since = pairs(line)?,
                 4 => {
                     let names = ["category", "summary", "rationale"];
                     content = strings(line, names, [(0, MAX_TEXT_FIELD_BYTES); 3])?;
@@ -582,9 +584,14 @@ impl Sealed for ReadAnswer {
             Some("denied") => ReadOutcome::Denied,
             _ => ReadOutcome::Unavailable,
         };
+        let stands = matches!(
+            outcome,
+            ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }
+        );
         Some(Self {
             request_id: Some(request_id.into_string()),
             body: ReadBody::Answered(outcome),
+            since: since.filter(|_| stands),
         })
     }
 
@@ -593,8 +600,34 @@ impl Sealed for ReadAnswer {
         Self {
             request_id,
             body: ReadBody::Refused { refusal },
+            since: None,
         }
     }
+}
+
+/// Reads `since`; `None` within for a value that is no list of at most [`MAX_SINCE`] pairs, each within its bounds. It
+/// reads as an absent one, by which the provider told nothing.
+fn pairs(line: &mut Reader) -> Option<Option<Vec<Pair>>> {
+    let (mut pairs, mut fits) = (Vec::new(), true);
+    fits &= line.list(|line| {
+        let (mut key, mut revision) = (None, None);
+        line.object(&["key", "revision"], |line, member| {
+            match member {
+                0 => key = line.string()?.filter(|key| key.within(KEY_BYTES)),
+                _ => revision = self::revision(line)?,
+            }
+            Some(())
+        })?;
+        match key.zip(revision) {
+            Some((key, revision)) if pairs.len() < MAX_SINCE => pairs.push(Pair {
+                key: key.into_string(),
+                revision,
+            }),
+            _ => fits = false,
+        }
+        Some(())
+    })?;
+    Some(fits.then_some(pairs))
 }
 
 impl Sealed for ReachAnswer {
@@ -1089,6 +1122,18 @@ pub struct ReadAnswer {
     pub request_id: Option<String>,
     #[serde(flatten, deserialize_with = "outcome_word")]
     pub body: ReadBody,
+    /// Beside `content` and `changed` alone, and on a binding whose Bind listed [`SINCE`](crate::SINCE) alone: the
+    /// records that the store took behind the revision the Read names, the oldest first and [`MAX_SINCE`] at most. An
+    /// empty list says that there is none; `None` says that the provider told nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<Vec<Pair>>,
+}
+
+/// A record by its key and the revision at which it stood.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pair {
+    pub key: String,
+    pub revision: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1658,6 +1703,7 @@ mod tests {
             let answer = ReadAnswer {
                 request_id: Some("r-1".to_owned()),
                 body: ReadBody::Answered(outcome),
+                since: None,
             };
             let line = serde_json::to_string(&answer).unwrap();
             assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");

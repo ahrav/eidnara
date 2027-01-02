@@ -48,7 +48,7 @@ mod request;
 pub use answer::{
     Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, CaptureAnswer,
     CaptureBody, CaptureOutcome, Coverage, EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody,
-    FindResult, Freshness, Gap, Label, LeasedWork, MemoryContent, Provenance, ReachAnswer,
+    FindResult, Freshness, Gap, Label, LeasedWork, MemoryContent, Pair, Provenance, ReachAnswer,
     ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Retention, Scope,
     SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteOutcome,
     decode_answer,
@@ -94,6 +94,8 @@ pub const fn has_rules_of_2(version: u32) -> bool {
 pub enum Addition {
     /// The source [`HOST_REFERENCES_SOURCE`], a `write` of the form `refer` and the `order` of a `retire`.
     References,
+    /// The word [`SINCE`] of Bind's `operations` and the member of a Read's answer that it asks for.
+    Since,
 }
 
 impl Addition {
@@ -101,7 +103,7 @@ impl Addition {
     #[must_use]
     pub const fn is_in(self, version: u32) -> bool {
         let first = match self {
-            Self::References => CONTRACT_VERSION_3,
+            Self::References | Self::Since => CONTRACT_VERSION_3,
         };
         first <= version && version <= CONTRACT_VERSION_3
     }
@@ -212,6 +214,13 @@ pub const CLIENT_GRACE_MS: u32 = 250;
 
 /// The most times a client follows `changed` for one Read of its caller's, whatever keys the answers name.
 pub const MAX_CHANGED_FOLLOWS: u32 = 3;
+
+/// The word of Bind's `operations` by which a host has each Read tell which records the store took behind the revision it
+/// names, on a binding of a version that has [`Addition::Since`]. It is no request, and no capability lists it.
+pub const SINCE: &str = "since";
+
+/// The most pairs of a Read's `since`.
+pub const MAX_SINCE: usize = 32;
 
 /// The corrections the build that release 1 pins promises to follow from a record's first version to the head it leads
 /// to, merges on the way included. It is that build's figure, not a bound every provider keeps: each chooses its own.

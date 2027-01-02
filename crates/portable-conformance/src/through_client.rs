@@ -1256,6 +1256,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
             ReadAnswer {
                 request_id: Some(id.clone()),
                 body: ReadBody::Answered(ReadOutcome::Unavailable),
+                since: None,
             }
         }))
     }

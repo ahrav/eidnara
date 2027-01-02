@@ -7,15 +7,17 @@
 use std::time::Instant;
 
 use portable_contract::{
-    Attribution, KEY_BYTES, Label, MAX_REVISION, MemoryContent, Provenance, ReadOutcome,
+    Attribution, KEY_BYTES, Label, MAX_REVISION, MemoryContent, Pair, Provenance, ReadOutcome,
     ReadRequest,
 };
 
-use crate::find::{Budget, Chain, Clock, Met, Row, Source, lookup, names_fit, page};
+use crate::find::{Budget, Chain, Clock, Met, Row, Source, lookup, names_fit, page, since};
 use crate::route::{Daemon, Rows};
 
 /// Answers `request` from `source`, as [`Gateway::read`](crate::Gateway::read) states, within the budget that starts
-/// at `received`. If the budget has ended when [`judged`] returns, `read` returns `ReadOutcome::Unavailable`.
+/// at `received`. If the budget has ended when [`judged`] returns, `read` returns `ReadOutcome::Unavailable`. Where it
+/// `tells_since`, the records taken behind the pair stand beside `content` and `changed` ([`since`]): they are asked for
+/// behind the outcome, so what was taken between the two is among them.
 pub(crate) async fn read<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
@@ -23,15 +25,24 @@ pub(crate) async fn read<D: Daemon>(
     met: &Met,
     request: &ReadRequest,
     received: Instant,
-) -> ReadOutcome {
+    tells_since: bool,
+) -> (ReadOutcome, Option<Vec<Pair>>) {
     let Some(budget) = Budget::starting(received, request.deadline_ms, clock, met) else {
-        return ReadOutcome::Unavailable;
+        return (ReadOutcome::Unavailable, None);
     };
-    judged(daemon, source, &budget, (&request.key, request.revision))
+    let pair = (request.key.as_str(), request.revision);
+    let outcome = judged(daemon, source, &budget, pair)
         .await
         .map(|(outcome, _)| outcome)
         .filter(|_| !budget.left().is_zero())
-        .unwrap_or(ReadOutcome::Unavailable)
+        .unwrap_or(ReadOutcome::Unavailable);
+    let since = match outcome {
+        ReadOutcome::Content { .. } | ReadOutcome::Changed { .. } if tells_since => {
+            since(daemon, source, &budget, pair).await
+        }
+        _ => None,
+    };
+    (outcome, since)
 }
 
 /// What a Read of a pair gives, and beside `content` the object id of the head it was read from, which a

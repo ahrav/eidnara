@@ -1,6 +1,6 @@
 //! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open and close, a further route's
 //! open on the first one's connection, the ungated `kernel.read` of the explicit-search surface, a chain lookup
-//! through `kernel.chain`, the `kernel.commit` of a `write` and the three steps of the capture queue, and nothing else;
+//! through `kernel.chain`, a `kernel.since`, the `kernel.commit` of a `write` and the three steps of the capture queue, and nothing else;
 //! and [`Wire`], the seam over the internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function and an operator's acts, which no
@@ -425,6 +425,18 @@ pub trait Daemon: Sync {
         self.chain(route, ids, limit)
     }
 
+    /// `kernel.since` for the record of `object_id` at `revision`. The default, for an implementation whose callers ask for
+    /// none, answers as a daemon that refuses the call.
+    fn since(
+        &self,
+        _route: &Self::Route,
+        _object_id: &str,
+        _revision: u64,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { Err(CallFailed::Answered) }
+    }
+
     /// `kernel.commit` of `commit`, with `limit` as the time the daemon may wait to begin it too. An error leaves open
     /// whether the commit took effect. The default, for an
     /// implementation whose callers send no `write` that their binding allows, panics.
@@ -569,6 +581,19 @@ impl Daemon for Wire {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
         body["head_hidden"] = json!(true);
+        route.call(&body, limit).await
+    }
+
+    async fn since(
+        &self,
+        route: &Route,
+        object_id: &str,
+        revision: u64,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let mut body = route.body("kernel.since");
+        body["object_id"] = json!(object_id);
+        body["revision"] = json!(revision);
         route.call(&body, limit).await
     }
 

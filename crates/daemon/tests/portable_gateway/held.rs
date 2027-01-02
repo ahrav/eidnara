@@ -147,6 +147,7 @@ impl Host {
                 Reply::Answer(ReadAnswer {
                     request_id: Some(id),
                     body: ReadBody::Answered(ReadOutcome::Content { content, .. }),
+                    ..
                 }) => {
                     self.answered.push(id);
                     return content;

@@ -828,7 +828,12 @@ impl Provider for Library {
                 let body = ReadBody::Refused {
                     refusal: Refusal::MalformedRequest,
                 };
-                return Ok(ReadAnswer { request_id, body });
+                let since = None;
+                return Ok(ReadAnswer {
+                    request_id,
+                    body,
+                    since,
+                });
             }
         };
         let ends = self.ending(request.deadline_ms);

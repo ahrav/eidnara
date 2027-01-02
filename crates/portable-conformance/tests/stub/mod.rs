@@ -856,6 +856,7 @@ impl Provider for Stub {
         let answer = |body| ReadAnswer {
             request_id: request_id.clone(),
             body,
+            since: None,
         };
         if (malformed && !self.is(Fault::ServesMalformedRead)) || self.is(Fault::RefusesRead) {
             let refusal = if self.is(Fault::OtherReadRefusal) {

@@ -8912,6 +8912,84 @@ async fn merged_memories_lead_to_a_survivor_that_starts_a_chain() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+fn since_request(project: &Path, session: &str, object_id: &str, revision: i64) -> Value {
+    let mut request = route_request("kernel.since", session, project);
+    request["object_id"] = json!(object_id);
+    request["revision"] = json!(revision);
+    request
+}
+
+/// `kernel.since` begins behind the object at the revision asked for, on the way from the id asked to its head: of a
+/// record that was merged, behind its own revision, so the survivor is named by a first id of its own, and of a survivor
+/// behind the survivor. At a revision that none of them stood at it begins behind the id asked. An id of another project
+/// and one never written are told nothing, in the same bytes, which is no empty list, and a body with a member too few,
+/// too many or of another type is refused. The Kernel's log stands as it was.
+#[tokio::test]
+async fn what_came_since_begins_behind_the_revision_asked_for() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let memory = |index| {
+        let mut spec = decision_spec(index);
+        spec["domain_id"] = json!("memory");
+        spec
+    };
+    let insert = |index| json!({"op": "insert_decision", "spec": memory(index)});
+    for index in 1..=3 {
+        let key = format!("create-{index}");
+        daemon.commit(&key, vec![insert(index)], vec![]).await;
+    }
+    let merge = [1, 2].map(|index| supersede_decision(index, memory(4)));
+    let merged = daemon.commit("merge", merge.to_vec(), vec![]).await;
+    assert_state(&merged, "available", None);
+    daemon.commit("another", vec![insert(5)], vec![]).await;
+    // A decision of another domain is none of the memories.
+    daemon
+        .commit("beside", vec![insert_decision(6)], vec![])
+        .await;
+    let (route_b, project_b) = daemon.bind_project("project-b").await;
+    let tip = daemon.store().tip().unwrap();
+    let ask = |object_id, revision| since_request(&daemon.project, SESSION, object_id, revision);
+    let pair =
+        |index: i64| json!({"first_id": format!("decision-object-{index}"), "revision": index});
+    for (object_id, revision, since) in [
+        ("decision-object-1", 1, vec![3, 4, 5]),
+        ("decision-object-2", 2, vec![3, 4, 5]),
+        ("decision-object-2", 4, vec![5]),
+        ("decision-object-2", 9, vec![3, 4, 5]),
+        ("decision-object-4", 4, vec![5]),
+        ("decision-object-5", 5, vec![]),
+    ] {
+        let answer = daemon.call(daemon.route, ask(object_id, revision)).await;
+        let since: Vec<Value> = since.into_iter().map(pair).collect();
+        let expected = json!({"since": since, "state": {"kind": "available"}});
+        assert_eq!(answer, expected, "{object_id} at {revision}");
+    }
+    let nothing = json!({"state": {"kind": "available"}});
+    let never = daemon.call(daemon.route, ask("never-written", 1)).await;
+    assert_eq!(never, nothing);
+    let foreign = since_request(&project_b, "session-b", "decision-object-1", 1);
+    assert_eq!(daemon.call(route_b, foreign).await, nothing);
+    for (member, value) in [
+        ("object_id", Value::Null),
+        ("object_id", json!(1)),
+        ("revision", Value::Null),
+        ("revision", json!("1")),
+        ("limit", json!(1)),
+    ] {
+        let mut request = ask("decision-object-1", 1);
+        request[member] = value;
+        let refused = daemon
+            .handler
+            .dispatch_value_for_test(daemon.route, request);
+        assert!(
+            matches!(refused.await, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
+            "{member}"
+        );
+    }
+    assert_eq!(daemon.store().tip().unwrap(), tip);
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// A later fold into a live survivor leads the folded id to it and leaves the
 /// survivor's first id as it was (KR2).
 #[tokio::test]
@@ -9962,6 +10040,9 @@ impl Daemon {
             "state": {"kind": "available"},
         });
         assert_eq!(self.call_counting_units(route, request).await, (chains, 0));
+        let request = since_request(root, SESSION, "decision-object-1", 1);
+        let nothing = json!({"state": {"kind": "available"}});
+        assert_eq!(self.call_counting_units(route, request).await, (nothing, 0));
 
         let too_many = vec!["never-written"; 65];
         let mut no_session = read_with(root, &json!({}));

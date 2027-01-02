@@ -132,6 +132,7 @@ fn served(client: &mut Client, request: Request) -> bool {
                     ReadAnswer {
                         request_id: Some(id),
                         body: ReadBody::Answered(ReadOutcome::Unavailable),
+                        since: None,
                     }
                 }
             };

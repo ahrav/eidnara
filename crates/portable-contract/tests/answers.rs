@@ -4,7 +4,7 @@
 use portable_contract::{
     Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, CaptureAnswer,
     CaptureBody, CaptureOutcome, Coverage, EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody,
-    FindResult, Freshness, Gap, Label, LeasedWork, MemoryContent, Operation, Provenance,
+    FindResult, Freshness, Gap, Label, LeasedWork, MemoryContent, Operation, Pair, Provenance,
     ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Request,
     Retention, Scope, SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody,
     WriteForm, WriteOutcome, choose_version, decode_answer,
@@ -239,6 +239,53 @@ fn find_answers_decode_and_encode_back() {
     }
 }
 
+/// The pairs of `since` are read in their order beside `changed` and `content`, and an empty list stays a list: it says that
+/// nothing came. A list with one entry that is no pair, one of 33 and a value that is no list read as no `since`, so a
+/// caller takes no shortened list for a whole one, and so does one beside another outcome. Twice on a line it is no answer.
+#[test]
+fn what_came_since_is_read_whole_or_not_at_all() {
+    let line =
+        |outcome: &str, since: &str| format!(r#"{{"request_id":"r-1",{outcome},"since":{since}}}"#);
+    let changed = r#""outcome":"changed","key":"k","revision":2"#;
+    let content = r#""outcome":"content","revision":2,"content":{"category":"c","summary":"s","rationale":""},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}"#;
+    let told = |line: String| {
+        decode_answer::<ReadAnswer>(line.as_bytes())
+            .expect("an answer")
+            .since
+    };
+    let pair = |key: &str, revision| Pair {
+        key: key.to_owned(),
+        revision,
+    };
+    let many = |count: usize| format!("[{}]", vec![r#"{"key":"k","revision":1}"#; count].join(","));
+    for outcome in [changed, content] {
+        let two = r#"[{"key":"z","revision":1,"later":[]},{"revision":0,"key":"a"}]"#;
+        assert_eq!(
+            told(line(outcome, two)),
+            Some(vec![pair("z", 1), pair("a", 0)])
+        );
+        assert_eq!(told(line(outcome, "[]")), Some(vec![]));
+        assert_eq!(told(line(outcome, &many(32))), Some(vec![pair("k", 1); 32]));
+        let over = many(33);
+        for none in [
+            r#"[{"key":"z","revision":1},{"key":"a"}]"#,
+            r#"[{"key":"z","revision":1},"a"]"#,
+            r#"[{"key":"","revision":1}]"#,
+            r#"[{"key":"z","revision":9007199254740992}]"#,
+            r#"{"key":"z","revision":1}"#,
+            "null",
+            &over,
+        ] {
+            assert_eq!(told(line(outcome, none)), None, "{none}");
+        }
+    }
+    for outcome in [r#""outcome":"missing""#, r#""outcome":"unavailable""#] {
+        assert_eq!(told(line(outcome, &many(1))), None, "{outcome}");
+    }
+    let twice = line(&format!(r#"{changed},"since":[]"#), "[]");
+    assert_eq!(decode_answer::<ReadAnswer>(twice.as_bytes()), None);
+}
+
 #[test]
 fn read_answers_decode_and_encode_back() {
     let content = r#"{"request_id":"r-1","outcome":"content","revision":7,"content":{"category":"ARCHITECTURE","summary":"Use one writer.","rationale":"Leases fence it."},"provenance":{"source_kind":"agent","lineage":"writer-lease","label":"outdated","scope":"workspace"}}"#;
@@ -264,6 +311,7 @@ fn read_answers_decode_and_encode_back() {
                     applies_to: None,
                 },
             }),
+            since: None,
         }
     );
     let changed = r#"{"request_id":"r-2","outcome":"changed","key":"k-other","revision":9}"#;
@@ -1498,6 +1546,7 @@ fn each_example_line_of_the_document_decodes() {
     let mut bound = 0;
     let mut reached = 0;
     let mut ended = 0;
+    let mut read = 0;
     let mut asked = None;
     let mut refused = Vec::new();
     for line in document.lines() {
@@ -1576,6 +1625,13 @@ fn each_example_line_of_the_document_decodes() {
                     assert_eq!(answer.body, EndBody::Answered { outcome }, "{line}");
                     ended += 1;
                 }
+                Some(Request::Read(request)) => {
+                    let answer: ReadAnswer = round_trip(line);
+                    assert_eq!(answer.request_id, Some(request.request_id), "{line}");
+                    let since = answer.since.expect("the document's answer tells `since`");
+                    assert_eq!(since.len(), 2, "{line}");
+                    read += 1;
+                }
                 other => panic!("{line} answers {other:?}, which has no arm here"),
             }
         }
@@ -1585,10 +1641,11 @@ fn each_example_line_of_the_document_decodes() {
     };
     assert_eq!(write.source, "host_references");
     assert!(matches!(write.form, WriteForm::Refer(_)));
-    assert_eq!(lines, 10, "the document's example lines");
+    assert_eq!(lines, 12, "the document's example lines");
     assert_eq!(bound, 1, "the document's bound answer");
     assert_eq!(reached, 1, "the document's answer to a `reach`");
     assert_eq!(ended, 1, "the document's answer to an `end`");
+    assert_eq!(read, 1, "the document's answer to a Read");
     assert_eq!(
         refused,
         [Some("r-7".to_owned()), None],
@@ -2164,6 +2221,10 @@ fn every_member_a_provider_encodes_decodes_back() {
                 applies_to: None,
             },
         }),
+        since: Some(vec![Pair {
+            key: "k3".to_owned(),
+            revision: 1,
+        }]),
     };
     let changed = ReadAnswer {
         request_id: Some("r-3".to_owned()),
@@ -2171,12 +2232,14 @@ fn every_member_a_provider_encodes_decodes_back() {
             key: "k2".to_owned(),
             revision: 5,
         }),
+        since: Some(Vec::new()),
     };
     let read_refused = ReadAnswer {
         request_id: Some("r-4".to_owned()),
         body: ReadBody::Refused {
             refusal: Refusal::MalformedRequest,
         },
+        since: None,
     };
     for answer in [content, changed, read_refused] {
         let line = serde_json::to_string(&answer).unwrap();

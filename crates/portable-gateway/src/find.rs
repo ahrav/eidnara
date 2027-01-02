@@ -25,8 +25,8 @@ use context_core::redaction::first_redaction_token;
 use portable_contract::{
     Attribution, Candidate, Counted, Coverage, FindRequest, FindResult, Freshness, Gap,
     HOST_REFERENCES_SOURCE, KEY_BYTES, Label, MAX_CANDIDATE_FIELDS, MAX_QUERY_BYTES,
-    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, NAME_BYTES, ScannedRow, Scope, TermMatcher,
-    expired, query_terms, rank_counted,
+    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, NAME_BYTES, Pair, ScannedRow, Scope,
+    TermMatcher, expired, query_terms, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -1884,6 +1884,44 @@ pub(crate) async fn lookup<D: Daemon>(
         answer.state.kind == AVAILABLE && answer.chains.len() == ids.len()
     })?;
     Ok(chains.map(|answer| answer.chains))
+}
+
+/// An answer of `kernel.since`. It holds no `since` where the daemon tells nothing.
+#[derive(Deserialize)]
+struct Behind {
+    state: State,
+    #[serde(default)]
+    since: Option<Vec<BehindPair>>,
+}
+
+#[derive(Deserialize)]
+struct BehindPair {
+    first_id: String,
+    revision: i64,
+}
+
+/// The records of `source` that the store took behind the revision that `pair` names, as the daemon tells them while the
+/// budget lasts: `None` where it tells nothing, and where it names a record whose key or revision no answer can carry,
+/// since a list without that one could read as the last.
+pub(crate) async fn since<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+    (key, revision): (&str, u64),
+) -> Option<Vec<Pair>> {
+    let left = budget.left();
+    if left.is_zero() {
+        return None;
+    }
+    let answer = daemon.since(source.route, key, revision, left).await;
+    let keep = |answer: &Behind| answer.state.kind == AVAILABLE;
+    let told = decoded(budget, source.is_own, answer, keep).ok()??.since?;
+    let pairs = told.into_iter().map(|it| {
+        let revision = u64::try_from(it.revision).ok()?;
+        let key = it.first_id;
+        (named(&key) && revision <= MAX_REVISION).then_some(Pair { key, revision })
+    });
+    pairs.collect()
 }
 
 /// The chain lookup supplies the memory's key, whether the memory is its chain's live head, and the head's caution.

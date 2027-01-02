@@ -894,17 +894,8 @@ fn candidate_of<'a>(
 /// [`portable_contract::ScannedRow`]; `None` for a row that every other clause admits where the stored sizes do not
 /// tell whether each text is within the contract's bound.
 fn scan_counts(row: &VisibleRow, candidate: &MatchingCandidate) -> Option<bool> {
-    let object = &row.object;
     // Asked with no text first, for the other clauses alone.
-    let mut scanned = portable_contract::ScannedRow {
-        visibility: row.visibility.as_str(),
-        labeled: row.labeled,
-        sensitivity: object.sensitivity.as_str(),
-        source_revision: object.source_revision,
-        source_kind: &object.source_kind,
-        source_id: &object.source_id,
-        longest_text: 0,
-    };
+    let mut scanned = scanned(row, 0);
     if !scanned.counts() {
         return Some(false);
     }
@@ -912,6 +903,38 @@ fn scan_counts(row: &VisibleRow, candidate: &MatchingCandidate) -> Option<bool> 
     let longest_text = candidate.payload_bytes.max(candidate.text_bytes);
     scanned.longest_text = usize::try_from(longest_text).unwrap_or(usize::MAX);
     scanned.counts().then_some(true)
+}
+
+/// A served row with the length of its longest text, as a scan of the portable gateway judges one.
+fn scanned(row: &VisibleRow, longest_text: usize) -> portable_contract::ScannedRow<'_> {
+    let object = &row.object;
+    portable_contract::ScannedRow {
+        visibility: row.visibility.as_str(),
+        labeled: row.labeled,
+        sensitivity: object.sensitivity.as_str(),
+        source_revision: object.source_revision,
+        source_kind: &object.source_kind,
+        source_id: &object.source_id,
+        longest_text,
+    }
+}
+
+/// Whether a Find of the portable gateway can name the served row of `decision`: a scan counts it by its texts as a page
+/// serves them, an answer can carry its object id and the names it stores, and it has not expired at `now_ms`.
+pub(super) fn can_be_named(row: &VisibleRow, decision: DecisionRow, now_ms: u64) -> bool {
+    use portable_contract::{KEY_BYTES, NAME_BYTES, expired};
+    let stored = PageDecision::from_row(decision);
+    let shown = stored.masked();
+    let text = |token: &[u8]| serde_json::from_slice::<String>(token).unwrap_or_default();
+    let (kind, summary) = (&shown.decision_kind, text(shown.summary_json()));
+    let rationale = text(shown.rationale_json());
+    let longest_text = kind.len().max(summary.len()).max(rationale.len());
+    let names = [shown.author_json(), shown.applies_to_json()];
+    let mut names = names.into_iter().flatten().map(|name| text(name).len());
+    scanned(row, longest_text).counts()
+        && (KEY_BYTES.0..=KEY_BYTES.1).contains(&row.object.object_id.len())
+        && names.all(|name| (NAME_BYTES.0..=NAME_BYTES.1).contains(&name))
+        && !expired(kind, &summary, now_ms)
 }
 
 /// `candidates` in the order of [`portable_contract::rank_counted`], best first, by the number of terms each holds in

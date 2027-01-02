@@ -86,6 +86,7 @@ fn missing() -> Option<ReadAnswer> {
     Some(ReadAnswer {
         request_id: Some("r-1".to_owned()),
         body: ReadBody::Answered(ReadOutcome::Missing),
+        since: None,
     })
 }
 
