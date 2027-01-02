@@ -5268,6 +5268,21 @@ fn apply_once(
     }
     let planning_started_at = Instant::now();
     let pending_drops_started_at = Instant::now();
+    // Prototype of the outside seat h720, with `EIDNARA_H720_CUTS` set: a cut is in force where the window shows the
+    // agent's request for it. A request whose target stands behind no cut and in no queue is queued again.
+    if std::env::var_os("EIDNARA_H720_CUTS").is_some() {
+        let queued = store.load_pending_agent_drops(&req.session_id)?;
+        let again = requested_cuts_not_in_force(
+            &projection,
+            &tag_rows,
+            &loaded.core,
+            loaded.meta.coverage_ordinal,
+            &queued,
+        );
+        if !again.is_empty() {
+            store.append_pending_agent_drops(&req.session_id, &again, ctx.now_ms)?;
+        }
+    }
     let (refused_agent_drops, pending_agent_drops) = split_user_text_drops(
         store.load_pending_agent_drops(&req.session_id)?,
         &projection,
@@ -9241,6 +9256,78 @@ pub(crate) fn split_user_text_drops(
     pending
         .into_iter()
         .partition(|drop| refused.contains(drop.target_id.as_str()))
+}
+
+/// Prototype of the outside seat h720. The targets of the calls of `eidnara_reduce` that the window shows and whose
+/// cut is not in force: the target stands in the window ahead of the call and behind no summary, no cut of it is
+/// frozen, none is queued, and the daemon would not refuse it. A pass from another branch or another terminal, whose
+/// window held neither the call nor the target, can have let the session's cuts go; the request in the window is what
+/// is left of them.
+pub(crate) fn requested_cuts_not_in_force(
+    projection: &FlatProjection,
+    tag_rows: &[Arc<TagRow>],
+    core: &CoreState,
+    coverage: Option<u64>,
+    queued: &[PendingAgentDrop],
+) -> Vec<String> {
+    let target_of = tag_rows
+        .iter()
+        .map(|row| (row.tag_number, row.block_id.as_str()))
+        .collect::<HashMap<_, _>>();
+    if target_of.is_empty() {
+        return Vec::new();
+    }
+    let place_of = projection
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(place, block)| (block.id.as_str(), place))
+        .collect::<HashMap<_, _>>();
+    let cut = frozen_red_targets(core);
+    let waiting = queued
+        .iter()
+        .map(|drop| drop.target_id.as_str())
+        .collect::<HashSet<_>>();
+    let questions = question_arcs(projection);
+    let mut again: Vec<String> = Vec::new();
+    for (place, block) in projection.blocks.iter().enumerate() {
+        let wire::BlockKind::ToolCall { name, input, .. } = block.wire.kind() else {
+            continue;
+        };
+        if !name.ends_with("eidnara_reduce") {
+            continue;
+        }
+        let Some(tags) = input
+            .get("drop")
+            .and_then(Value::as_str)
+            .and_then(|drop| crate::parse_tag_range_string(drop).ok())
+        else {
+            continue;
+        };
+        for tag in tags {
+            let Some(target) = i64::try_from(tag)
+                .ok()
+                .and_then(|tag| target_of.get(&tag).copied())
+            else {
+                continue;
+            };
+            let Some(target_place) = place_of.get(target).copied() else {
+                continue;
+            };
+            let target_block = &projection.blocks[target_place];
+            if target_place < place
+                && !target_block.synthetic
+                && is_tail(target_block.ordinal, coverage)
+                && !cut.contains(target)
+                && !waiting.contains(target)
+                && !refuses_agent_drop(target_block, &questions)
+                && !again.iter().any(|queued| queued == target)
+            {
+                again.push(target.to_string());
+            }
+        }
+    }
+    again
 }
 
 fn consumed_pending_drop_ids(
