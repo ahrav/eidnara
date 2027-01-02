@@ -44,6 +44,7 @@ import {
     KERNEL_UNSUPPORTED_NOTICE,
     SESSION_STATE_UNSUPPORTED_NOTICE,
     SESSION_UNRESOLVED_NOTICE,
+    createStartRefusalAnnouncer,
 } from "../../shared/host-lifecycle/start-notice";
 import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { KernelClient } from "../../shared/kernel-client";
@@ -142,7 +143,7 @@ import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
 import { SUMMARY_WAIT_NOTICES } from "./request-ahead";
-import type { TuiToast } from "./send-session-notification";
+import { showHostToast, type TuiToast } from "./send-session-notification";
 import { __sessionDirectoryTest, folderUse } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import { defaultTransformCaptureAdmission } from "./transform-capture";
@@ -9522,6 +9523,69 @@ describe("eidnara hook", () => {
             ],
             [false, []],
             [isUpAgain, [back]],
+        ]);
+    });
+
+    // Rejects a word that the daemon is not up yet, or gave no answer, where its start is refused for a reason that stays.
+    it("tells of a start that is refused for good alone where the memory goes behind the last form", async () => {
+        useTempDataHome("hook-start-refused-");
+        const client = createClientMock(undefined, "/project");
+        const starts = createStartRefusalAnnouncer(() => process.env, "opencode");
+        starts.listen((message) => {
+            void showHostToast(client, { title: "Eidnara", message, variant: "warning" });
+        });
+        let goes: "up" | "silent" | "refused" = "up";
+        const fake = createFakeModuleClient(({ sessionId, body }) => {
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const first = memoryBlock(sessionId);
+            for (const part of first.parts)
+                part.text = `<session-history>\n## 1-1 · A title\nIt began.\n</session-history>\n\n${part.text}`;
+            return recipeResponse(body, [first, ...window]);
+        });
+        const { call } = fake.client;
+        fake.client.hasSessionRoute = () => false;
+        fake.client.call = async (args) => {
+            if (goes === "up") return await call(args);
+            if (goes === "silent")
+                throw new HostCallError("outcome_unknown", "no answer", "request_deadline");
+            const code = "native_payload_missing";
+            starts.refused(code, "reinstall_eidnara");
+            throw Object.assign(new Error("start"), { code });
+        };
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+        );
+        const messages = installOneRawMessage("ses-refused");
+        const said: unknown[] = [];
+        for (const [index, next] of (["up", "silent", "refused", "refused"] as const).entries()) {
+            goes = next;
+            client.tui.showToast.mockClear();
+            messages.push({
+                info: { id: `m-${index + 2}`, role: "user", sessionID: "ses-refused" },
+                parts: [{ type: "text", text: "go on" }],
+            });
+            const output = { messages: [...messages] };
+            await hook["experimental.chat.messages.transform"]({}, output);
+            await Bun.sleep(0);
+            const sent = JSON.stringify(output.messages);
+            said.push([
+                ...["<session-history>", "<project-memory>"].map((tag) => sent.includes(tag)),
+                client.tui.showToast.mock.calls.map(
+                    ([toast]) => (toast as { body: { message: string } }).body.message,
+                ),
+            ]);
+        }
+        expect(said).toEqual([
+            [true, true, []],
+            [
+                true,
+                true,
+                [
+                    "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon gave no answer.",
+                ],
+            ],
+            [true, false, [expect.stringContaining("native_payload_missing")]],
+            [true, false, []],
         ]);
     });
 
