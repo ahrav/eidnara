@@ -651,8 +651,9 @@ async fn a_correction_behind_cut_answers(
         assert_eq!(given, stored[0]);
         let (correction, _) = record_of(&daemon, CORRECTION).await;
         let existing = &prompt["existing_memories"];
+        let bytes = ["system", "prompt"].map(|part| work[part].as_str().unwrap().len());
         println!(
-            "{cut} cut answers, then {link}: the request shows {existing}; stored: {stored:?}"
+            "{cut} cut answers, then {link}: the request of {bytes:?} bytes shows {existing}; stored: {stored:?}"
         );
         steps.push((existing.as_array().unwrap().len(), stored, correction));
     }

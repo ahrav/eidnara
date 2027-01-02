@@ -2568,6 +2568,7 @@ impl CaptureWork {
         &self,
         compact_references: bool,
     ) -> Result<Option<(NativePlan, String)>, &'static str> {
+        // An observational route has no chain, and its work is made from its queued sources alone.
         if self.models.is_empty() {
             return Ok(None);
         }
@@ -3459,8 +3460,7 @@ impl CaptureWork {
                     .map(|plan| plan.memories)
                     .unwrap_or_default();
                 changed.extend(held.iter().flat_map(links).map(|row| (at, row)));
-                // The work of an observational route is made from its queued sources alone.
-                if !plan.withheld.is_empty() && states_whole && !self.runs_its_own {
+                if !plan.withheld.is_empty() && states_whole {
                     self.hold_unlinked_statements(&job, &held);
                 }
                 // The plan's copy of the job predates the dispatch that
