@@ -417,10 +417,15 @@ async fn at_the_cut_the_lowest_keys_of_equal_references_stand() {
     host.hand_in(&handed_in, "delta").await;
     let found = host.found("delta", 32).await;
     assert_eq!(found, (keys[..32].to_vec(), complete()));
-    // The terms leave the daemon's own mark no room, so the Find could not see a loss.
-    let longest = format!("delta {}", "x".repeat(4090));
-    let found = host.found(&longest, 32).await;
-    assert_eq!(found, (keys[..32].to_vec(), partial("read_interrupted")));
+    // The terms leave the daemon's own mark no room, so the Find could not see a loss. Those of the second leave it room,
+    // and none beside it for the final sigma.
+    for longest in [
+        format!("delta {}", "x".repeat(4090)),
+        format!("delta σ2 {}", "x".repeat(4077)),
+    ] {
+        let found = host.found(&longest, 32).await;
+        assert_eq!(found, (keys[..32].to_vec(), partial("read_interrupted")));
+    }
 }
 
 /// A gateway of the host that is bound for the reader `principal`, in a host session of that name.
@@ -889,6 +894,51 @@ async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
         };
         assert_eq!(found, (keys, report), "{what}");
     }
+}
+
+/// A JSON newline escape in stored metadata is not the letter `n` in a search field.
+#[tokio::test]
+async fn a_field_escape_does_not_spend_the_reference_scan_bound() {
+    let daemon = Daemon::start().await;
+    let gateway = daemon.unhurried().with_clock(start).with_scan_bound(1);
+    let host = Host::of(gateway, "s-1").await;
+    host.hand_in(&["atlas"], "north").await;
+    let expected = (vec!["atlas".to_owned()], complete());
+    assert_eq!(host.found("north", 1).await, expected);
+    host.hand_in(&["index"], "maple\northographic").await;
+    assert_eq!(host.found("north", 1).await, expected);
+}
+
+/// A newer reference that holds a term in its revision alone takes the bound and is no result. Rejects a bound that counts
+/// the references by their keys and fields alone.
+#[tokio::test]
+async fn a_revision_spends_the_reference_scan_bound() {
+    let daemon = Daemon::start().await;
+    let gateway = daemon.unhurried().with_clock(start).with_scan_bound(1);
+    let host = Host::of(gateway, "s-1").await;
+    host.hand_in(&["doc-1"], "delta").await;
+    let revised = refer("doc-2", 4123, 1, &["harbor"]);
+    assert_eq!(host.write("a-lamp", revised).await["outcome"], "written");
+    let doc = vec!["doc-1".to_owned()];
+    assert_eq!(host.found("delta", 8).await, (doc, complete()));
+    let past = host.found("delta 4123", 8).await;
+    assert_eq!(past, (vec![], partial("scan_bound")));
+}
+
+/// At the start of a line `Σ2` lowers to `σ2`: the newline is not a preceding cased letter.
+#[tokio::test]
+async fn a_multiline_reference_matches_the_same_field_as_a_candidate() {
+    let daemon = Daemon::start().await;
+    let host = Host::bound(&daemon, "s-1").await;
+    let field = "sector\nΣ2";
+    host.hand_in(&["atlas"], field).await;
+    let answer = host.find(json!({"query": "σ2", "sources": ["host_records"],
+        "candidates": [{"source": "host_records", "key": "atlas", "revision": 1, "fields": [field]}]})).await;
+    assert_eq!(keys_of(&answer), ["atlas"]);
+    let expected = (vec!["atlas".to_owned()], complete());
+    // The key admits the page row, but only the field can make it a result.
+    assert_eq!(host.found("atlas σ2", 1).await, expected);
+    assert_eq!(host.found("σ2", 1).await, expected);
 }
 
 /// The references of the binding's principal that hold a term count toward the scan bound, the newest first, also where

@@ -797,17 +797,34 @@ impl Referred {
     }
 }
 
-/// Reads the references behind `source` whose stored text holds a term of `query`, newest first, and ranks them. The first
-/// page is read at the tip, and the ones behind it at its state.
+/// The query that a page of references is asked with for `terms`: the terms, [`WITHHELD_TERM`], and each other spelling
+/// under which a page finds one. A page tests the JSON text of the fields, where the escape of a control character can end in
+/// a letter, as that of a line feed does. Behind that letter a capital sigma with no letter after it lowers as a final one,
+/// and behind the control character itself it does not. Lowering reads the characters beside no other one.
+fn references_query(terms: &str) -> String {
+    let mut asked = format!("{terms} {WITHHELD_TERM}");
+    for term in query_terms(terms) {
+        let escaped = format!("n{}", term.replacen('σ', "Σ", 1)).to_lowercase();
+        if escaped[1..] != term {
+            asked.push(' ');
+            asked.push_str(&escaped[1..]);
+        }
+    }
+    asked
+}
+
+/// Reads the references behind `source` whose key, revision or fields hold a term of `query`, newest first, and ranks them.
+/// The first page is read at the tip, and the ones behind it at its state.
 ///
 /// A page is asked whole, without `top`: the daemon would rank its rows by their age, and references of equal count stand
-/// in the order of their keys. It finds a word of a key or a revision too, so [`candidates`] counts the terms in the fields
-/// alone. Each reference read counts toward `scan_bound`, and the read stops ahead of the next one.
+/// in the order of their keys. It finds each such reference ([`references_query`]), and others by the JSON text that it
+/// tests, so the terms are looked for once more in what the host handed in. Each reference that holds one counts toward
+/// `scan_bound`, and the read stops ahead of the next one. [`candidates`] counts the terms in the fields alone.
 ///
 /// One that was retired or handed in again since the snapshot, also while the daemon made the page, has its text
 /// overwritten, and a page can mask the fields of one that stands. Nothing tells whether either held a term. So each page
 /// is asked for these rows too, and where it serves one, a reference can be missing and the report is `read_interrupted`. So
-/// it is for a query whose terms leave that word no room, more than 4,087 bytes of them, which is asked alone.
+/// it is for a query whose terms leave [`references_query`] no room, as more than 4,087 bytes of them do, which is asked alone.
 ///
 /// A first page that fails is `unavailable`. A later one that does ends the read with `read_interrupted` and the references
 /// of the pages ahead of it, and a budget that ends leaves none. The first page's state stands in `snapshot` also where the
@@ -825,7 +842,7 @@ async fn read_references<D: Daemon>(
         return Ok(Referred::none(in_time.unwrap_or(Coverage::Unavailable)));
     }
     let (terms, matcher) = query.terms();
-    let marked = format!("{terms} {WITHHELD_TERM}");
+    let marked = references_query(terms);
     let fits = marked.len() <= MAX_QUERY_BYTES;
     let (mut ids, mut read) = (Vec::new(), Vec::new());
     let mut withheld = 0;
@@ -853,12 +870,13 @@ async fn read_references<D: Daemon>(
         }
         let next = page.read_on_from(cursor.as_ref());
         let is_misplaced = page.is_misplaced(next.as_ref());
-        let is_asked = |row: &Row| {
-            withheld += usize::from(row.is_withheld());
-            let payload = row.decision.as_ref().map(|decision| &decision.payload);
-            payload.is_some_and(|it| matcher.matches(&it.summary) || matcher.matches(&it.rationale))
+        let rows = page.rows.into_iter();
+        let rows = rows.inspect(|row| withheld += usize::from(row.is_withheld()));
+        let holds_term = |(_, it): &(String, Candidate)| {
+            let fields = it.matched_text();
+            matcher.matches(&format!("{}\n{}\n{fields}", it.key, it.revision))
         };
-        let mut rows = (page.rows.into_iter().filter(is_asked)).filter_map(Row::reference);
+        let mut rows = rows.filter_map(Row::reference).filter(holds_term);
         for (id, reference) in rows.by_ref().take(scan_bound - read.len()) {
             ids.push(id);
             read.push(reference);
@@ -1970,6 +1988,8 @@ async fn served<D: Daemon>(
 mod tests {
     use std::collections::BTreeSet;
 
+    use serde_json::json;
+
     use super::*;
 
     /// The words the document's sentence lists in backticks are the constant's, and the bytes it names are the bound
@@ -1990,5 +2010,35 @@ mod tests {
             .expect("the sentence ends its list and names the bound");
         let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
         assert_eq!(listed, BTreeSet::from(STOP_WORDS));
+    }
+
+    /// Whatever stands ahead of a letter in a field, a page asked for the terms that the field holds finds the JSON text of
+    /// it. Among the characters are each form of an escape that `serde_json` writes, two marks that lowering passes over and
+    /// each sigma. Rejects a page that is asked with the query's terms alone, one whose other spelling is taken of a term
+    /// that begins with a sigma alone, and one that is asked for the final sigma in the place of the other.
+    #[test]
+    fn a_page_of_references_is_asked_for_each_spelling_of_a_term() {
+        let letters = [
+            '\n', '\u{1f}', '"', '\\', '\'', 'ʰ', 'Σ', 'σ', 'ς', 'n', '2',
+        ];
+        let longer = |words: Vec<String>| -> Vec<String> {
+            let longer = |word: &String| letters.map(|letter| format!("{word}{letter}"));
+            words.iter().flat_map(longer).collect()
+        };
+        let pairs = longer(longer(vec![String::new()]));
+        let asked = pairs.iter().map(|query| {
+            let asked = references_query(&scan_query(query));
+            (TermMatcher::new(query), TermMatcher::new(&asked))
+        });
+        let asked: Vec<_> = asked.collect();
+        let mut by_another_spelling = 0;
+        for field in longer(pairs) {
+            let stored = json!([1, [field]]).to_string();
+            for (terms, asked) in asked.iter().filter(|(terms, _)| terms.matches(&field)) {
+                assert!(asked.matches(&stored), "{field:?} {terms:?}");
+                by_another_spelling += usize::from(!terms.matches(&stored));
+            }
+        }
+        assert!(by_another_spelling > 0);
     }
 }
