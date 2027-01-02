@@ -17,12 +17,10 @@ export function linkedSentence(at: string, isShown = true): string {
             ? `\`XDG_DATA_HOME='${root}' eidnara daemon stop\``
             : "`eidnara daemon stop` with its HOME and XDG_DATA_HOME") +
         (REFUSED_TO_A_STOP.test(at)
-            ? " (where a link stops that too, wait a minute and go on)"
+            ? " (where that is refused too, `pkill -f '^eidnara-host'` ends all your daemons)"
             : "") +
-        ", then remove the link and move the directory back. " +
-        (isShown
-            ? `\`namei -l '${at}'\` shows the link.`
-            : "A path in question holds characters that cannot be shown, so no command stands here.")
+        ", then move the directory back, or take the link away." +
+        (isShown ? ` \`namei -l '${at}'\` shows the link.` : "")
     );
 }
 

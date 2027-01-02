@@ -511,8 +511,6 @@ export function configLocationEnv(
 /** For a status or a doctor behind an upgrade: neither puts the launcher in place that could look, and a stop does. */
 const NOT_RUN_HERE = `This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. ${STOP_THE_DAEMON}`;
 
-const NO_COMMAND =
-    "A path in question holds characters that cannot be shown, so no command stands here.";
 const LINKED = "it is a symbolic link, and Eidnara needs the directory itself here.";
 
 const OWN = hostRelease.layout.managed_subtree;
@@ -533,6 +531,7 @@ const OPENED_AS_OWN = [
     `${OWN}/harness-closures`,
     `${OWN}/model_execution`,
     `${OWN}/model_execution/runs`,
+    `${OWN}/model_execution/cwd`,
     `${OWN}/sqlite-tmp`,
     STORES,
     `${STORES}/kernel`,
@@ -555,6 +554,15 @@ export const stopOf = (root: string): string =>
         ? "`eidnara daemon stop` with its HOME and XDG_DATA_HOME"
         : `\`XDG_DATA_HOME=${shellQuote(root)} eidnara daemon stop\``;
 
+/** The reasons that no link below the data root brings about. What the result says of them stands, and a later one names the link. */
+const HAS_ITS_OWN_CAUSE: ReadonlySet<string> = new Set([
+    "data_dir_too_long",
+    "unsupported_filesystem",
+    "unsupported_platform",
+    "unsupported_install_layout",
+    "incompatible_daemon",
+]);
+
 /**
  * Names the first of Eidnara's own directories below `dataRoot` that is a link, for a result that is not ok: what refuses
  * the link says that it is no directory, or nothing of it. No link is followed and nothing is written.
@@ -564,12 +572,12 @@ export function linkObstacle(dataRoot: string, names = OPENED_AS_OWN): string | 
     if (name === undefined) return undefined;
     const link = join(dataRoot, name);
     const aside = REFUSED_TO_A_STOP.includes(name)
-        ? " (where a link stops that too, wait a minute and go on)"
+        ? " (where that is refused too, `pkill -f '^eidnara-host'` ends all your daemons)"
         : "";
     const look = DISPLAY_UNSAFE.test(link)
-        ? NO_COMMAND
-        : `\`namei -l ${shellQuote(link)}\` shows the link.`;
-    return `Eidnara cannot use ${shellQuote(link)}: ${LINKED} Close every harness, run ${stopOf(dataRoot)}${aside}, then remove the link and move the directory back. ${look}`;
+        ? ""
+        : ` \`namei -l ${shellQuote(link)}\` shows the link.`;
+    return `Eidnara cannot use ${shellQuote(link)}: ${LINKED} Close every harness, run ${stopOf(dataRoot)}${aside}, then move the directory back, or take the link away.${look}`;
 }
 
 /** {@link linkObstacle} of a plugin's own directories, those of its projects' port files among them, also beside a daemon that is well. */
@@ -603,7 +611,7 @@ export function startObstacle(
 ): string | undefined {
     const look = (...paths: string[]): string =>
         paths.some((at) => DISPLAY_UNSAFE.test(at))
-            ? NO_COMMAND
+            ? "A path in question holds characters that cannot be shown, so no command stands here."
             : `\`namei -l ${paths.map(shellQuote).join(" ")}\` shows owners, modes and links.`;
     // What the walk of a start asks of `directory` and of each one above it.
     const owned = (directory: string): string =>
@@ -799,7 +807,7 @@ export class HostLifecyclePolicy {
         const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         if (result.ok) return undefined;
         if (!data.ok) return refusedRootObstacle(data);
-        const link = linkObstacle(data.root);
+        const link = HAS_ITS_OWN_CAUSE.has(result.reason) ? undefined : linkObstacle(data.root);
         if (link !== undefined) return link;
         if (
             result.reason === "native_probe_unavailable" &&

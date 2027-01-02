@@ -5175,7 +5175,18 @@ impl HandlerCore {
         descriptor: &StorageDescriptor,
     ) -> Result<MemoryStore, MemoryStoreError> {
         let descriptor = descriptor.clone();
-        match tokio::task::spawn_blocking(move || MemoryStore::open(&descriptor)).await {
+        let open = move || {
+            // The open takes its lease and makes its file ahead of the engine, which follows no link to the store.
+            if let StorageBackend::Sqlite { path } = &descriptor.backend
+                && let Some(linked) = Path::new(path)
+                    .parent()
+                    .and_then(kernel_routes::linked_directory)
+            {
+                return Err(StoreError::Io(std::io::Error::other(linked)).into());
+            }
+            MemoryStore::open(&descriptor)
+        };
+        match tokio::task::spawn_blocking(open).await {
             Ok(result) => result,
             Err(error) => panic!("store open worker failed: {error}"),
         }

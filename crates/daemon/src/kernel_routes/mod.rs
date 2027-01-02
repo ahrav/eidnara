@@ -523,6 +523,17 @@ async fn last_failure_line(
     open_failure_line(root, elapsed, error, by) + &unwritable_files(root, error).await
 }
 
+/// What the log says of a store's `directory` in whose place a link stands, which no store follows, or `None`.
+pub(crate) fn linked_directory(directory: &Path) -> Option<String> {
+    let found = std::fs::symlink_metadata(directory).ok()?;
+    found.is_symlink().then(|| {
+        format!(
+            "{directory:?} is a symbolic link, and the store needs the directory itself here: close every harness and \
+             stop the daemon, then move the directory back, or take the link away"
+        )
+    })
+}
+
 /// What a line adds at its end behind an open that answered [`KernelError::Io`]: each regular file among
 /// `kernel.sqlite`, `kernel.sqlite-wal` and `kernel.sqlite-shm` for which the process lacks write access, with its
 /// mode, or the link that stands in the place of `leases`. Empty where there is none, and for every other error. The metadata calls run on the blocking pool: on a
@@ -539,12 +550,8 @@ async fn unwritable_files(root: &Path, error: KernelError) -> String {
         if !std::fs::symlink_metadata(&root).is_ok_and(|found| found.is_dir()) {
             return String::new();
         }
-        let leases = root.join("leases");
-        if std::fs::symlink_metadata(&leases).is_ok_and(|found| found.is_symlink()) {
-            return format!(
-                "; {leases:?} is a symbolic link, and the store needs the directory itself here: close every harness, \
-                 stop the daemon, then remove the link and move the directory back"
-            );
+        if let Some(linked) = linked_directory(&root.join("leases")) {
+            return format!("; {linked}");
         }
         let files = ["kernel.sqlite", "kernel.sqlite-wal", "kernel.sqlite-shm"]
             .iter()
@@ -1129,8 +1136,8 @@ mod tests {
         std::os::unix::fs::symlink("elsewhere", &leases).unwrap();
         let line = failure_line(&root, KernelError::Io).await;
         let end = format!(
-            "; {leases:?} is a symbolic link, and the store needs the directory itself here: close every harness, \
-             stop the daemon, then remove the link and move the directory back"
+            "; {leases:?} is a symbolic link, and the store needs the directory itself here: close every harness and \
+             stop the daemon, then move the directory back, or take the link away"
         );
         assert!(line.ends_with(&end), "{line}");
         assert_eq!(failure_line(&root, KernelError::Inconclusive).await, plain);

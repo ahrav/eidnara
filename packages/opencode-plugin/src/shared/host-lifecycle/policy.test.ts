@@ -604,6 +604,29 @@ describe("native invocation mapping", () => {
         }
     });
 
+    test("a link is not named in the place of a cause that no link brings about", () => {
+        const root = tempDir("eidnara-policy-own-cause-");
+        try {
+            leaveLink(path.join(root, "eidnara", "context"), path.join(root, "disk"));
+            const policy = policyFor({ env: { XDG_DATA_HOME: root } });
+            const told = (reason: string) =>
+                policy.obstacle({ ...JSON.parse(startResultJson("start")), ok: false, reason });
+            expect(told("wedged")).toBe(linkedSentence(path.join(root, "eidnara", "context")));
+            expect(told("data_dir_too_long")).toContain("Set XDG_DATA_HOME to a shorter");
+            expect(told("unsupported_filesystem")).toContain("runs no program or is unsupported");
+            for (const reason of [
+                "data_dir_too_long",
+                "unsupported_filesystem",
+                "unsupported_platform",
+                "unsupported_install_layout",
+                "incompatible_daemon",
+            ])
+                expect(told(reason) ?? "").not.toContain("symbolic link");
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     // The daemon serves its report while it tries a store behind a link again and again, until its time for that is up.
     test.each([
         ["eidnara/context", "storage", "starting", "storage_starting", "wait_and_retry"],

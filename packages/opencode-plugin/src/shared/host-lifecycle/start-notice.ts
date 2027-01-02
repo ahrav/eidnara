@@ -293,11 +293,8 @@ export function managedStartNotice(
               ? "The daemon payload has to lie in the node_modules directory that Eidnara is installed in; install the tarballs of the release into one directory, as the README describes."
               : suggested;
     // An obstacle holds paths, which can be long. A toast shows the beginning alone, so the step stands ahead of it.
-    // Settings of AWS that are at fault are a cause of their own. With a link beside them the notice is too long, and the
-    // next start names that.
-    const isOfAws = reason === "harness_unavailable" && hint !== "";
-    const told = namesLink(obstacle) ? [isOfAws ? hint : obstacle] : [hint, obstacle];
-    return [lead, ...told, startNoticeRemedy(harness)].filter(Boolean).join(" ");
+    const step = namesLink(obstacle) ? "" : hint;
+    return [lead, step, obstacle, startNoticeRemedy(harness)].filter(Boolean).join(" ");
 }
 
 /**
@@ -362,7 +359,11 @@ export function createStartRefusalAnnouncer(
             const asked = unconfirmed && state;
             const notice = (known?: string): string =>
                 managedStartNotice(reason, advice, env(), harness, attempts, asked, known);
-            const shown = obstacle && shownPlainText(obstacle, Number.POSITIVE_INFINITY);
+            // Settings of AWS that refused the start are a cause of their own. With a link beside them the notice is too
+            // long, and the next start names that.
+            const isOfAws = state === "unavailable" && reason === "harness_unavailable";
+            const known = isOfAws && harnessHint(env()) !== "" ? undefined : obstacle;
+            const shown = known && shownPlainText(known, Number.POSITIVE_INFINITY);
             const logged = notice();
             const told =
                 unconfirmed && unconfirmed !== SESSION_OUTDATED

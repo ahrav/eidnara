@@ -14,6 +14,7 @@ import {
     newStoreNotice,
     OTHER_INSTALL_REMEDY,
 } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
+import { certificatesNotice } from "@eidnara/opencode/shared/network-report";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { leaveLink, linkedSentence } from "@eidnara/opencode/testing/linked-directory";
 import { mountTable, noProgramRuns } from "@eidnara/opencode/testing/mount-table";
@@ -730,14 +731,24 @@ describe("daemon command contract", () => {
             ["start", "unavailable", "harness_unavailable", null],
             ["status", "running", "storage_starting", "wait_and_retry"],
             ["status", "stopped", "not_running", "run_daemon_start"],
-            ["doctor", "running", "incompatible_daemon", "align_versions"],
+            ["status", "wedged", "native_probe_unavailable", "run_daemon_restart"],
+            ["doctor", "running", "kernel_unavailable", "inspect_storage"],
         ] as const) {
             const id = "readiness.storage";
             const isOfAws = reason === "harness_unavailable";
             const starting = { status: "warn", reason: "storage_starting" } as const;
+            // The one on embeddings has a cause of its own, and keeps its advice.
+            const degraded = { status: "warn", reason: "local_embeddings_degraded" } as const;
+            const [other, mended] = [
+                "readiness.local_embeddings",
+                "inspect_local_embeddings",
+            ] as const;
             const checks = isOfAws
                 ? []
-                : [{ id, ...starting, remediation: "wait_and_retry" } as const];
+                : ([
+                      { id, ...starting, remediation: "wait_and_retry" },
+                      { id: other, ...degraded, remediation: mended },
+                  ] as const);
             const open_files = { limit: 1, needed: 2 };
             const refusal = { ok: false, state, reason, remediation, checks: [...checks] };
             const left_out = { NODE_EXTRA_CA_CERTS: "file_missing" } as const;
@@ -752,12 +763,17 @@ describe("daemon command contract", () => {
 
             expect(await runDaemonCommand([command], h.dependencies)).toBe(1);
             const lines = (h.stdout.pop() ?? "").split("\n");
-            expect(lines[0]).toBe(`Daemon ${command}: ${state} (${reason})`);
+            // Nobody could look at that one, and its state is a guess.
+            const seen = reason === "native_probe_unavailable" ? "unknown" : state;
+            expect(lines[0]).toBe(`Daemon ${command}: ${seen} (${reason})`);
             const cause = isOfAws ? [AWS_CAUSE] : [];
             expect(lines[command === "status" ? 2 : 1]).toBe([...cause, said].join(" "));
             expect(lines.filter((line) => line.startsWith("Remediation"))).toEqual([]);
             expect(lines.filter((line) => line.startsWith("Check"))).toEqual(
-                checks.map(() => `Check ${id}: warn (storage_starting)`),
+                [
+                    `Check ${id}: warn (storage_starting)`,
+                    `Check ${other}: warn (local_embeddings_degraded) remediation=${mended}`,
+                ].slice(isOfAws ? 2 : 0),
             );
 
             expect(await runDaemonCommand([command, "--json"], h.dependencies)).toBe(1);
@@ -767,7 +783,7 @@ describe("daemon command contract", () => {
             expect(await daemonStorageCheck(doctor, env)).toEqual({
                 status: "fail",
                 reason,
-                message: expect.stringMatching(/shows the link\. .*NODE_EXTRA_CA_CERTS/),
+                message: `Daemon ${seen} (${reason}). ${said} ${certificatesNotice("file_missing")}`,
                 openFiles: open_files,
             });
         }
