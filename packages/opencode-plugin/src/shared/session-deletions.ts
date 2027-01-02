@@ -232,11 +232,13 @@ const isOpenOf = (client: DeletingClient, sessionId: string) => (note: Deletion)
 export function openDeletionsOf(client: DeletingClient, sessionId: string, last?: Deletion) {
     // By its own names, where the directory cannot be listed.
     const files = last ? noteNames(last).map((name) => join(notesDirectory(), name)) : [];
-    const again = files.flatMap((file) => readNote(file) ?? [])[0];
-    const isUnread = !again && files.some((file) => touchedAt(file) !== undefined);
+    const named = files.map((file) => ({ file, note: readNote(file) }));
     const known = [...readNotes(), ...[...underWay].map((out) => out.deletion)];
-    if (again) known.push(again);
-    if (isUnread && last) known.unshift(last);
+    for (const { note } of named) if (note) known.push(note);
+    // The name that an earlier build gave can hold another root of the session.
+    const isRead = named.some(({ note }) => note?.projectRoot === last?.projectRoot);
+    const isUnread = named.some(({ file, note }) => !note && touchedAt(file) !== undefined);
+    if (last && isUnread && !isRead) known.unshift(last);
     return known.filter(isOpenOf(client, sessionId));
 }
 

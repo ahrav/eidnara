@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
 import fs, {
     chmodSync,
     existsSync,
@@ -790,10 +791,21 @@ describe("deletions the daemon has not confirmed", () => {
         async () => {
             await deleteWhileOffIn("/first", "back");
             const last = openDeletionOf(off(), "back");
-            for (const file of noteFiles()) chmodSync(file, 0);
+            const first = noteFiles();
+            for (const file of first) chmodSync(file, 0);
             await deleteWhileOffIn("/second", "back");
             const roots = openDeletionsOf(off(), "back", last).map((note) => note.projectRoot);
             expect(roots).toEqual(["/first", "/second"]);
+            // An earlier build's name for the one note of a session holds another root of it here.
+            const name = `${createHash("sha256").update("back").digest("hex")}.json`;
+            const earlier = { sessionId: "back", projectRoot: "/third", notedAt: Date.now() };
+            writeFileSync(join(getEidnaraStorageDir(), "deletions", name), JSON.stringify(earlier));
+            const open = () =>
+                openDeletionsOf(off(), "back", last).map(({ projectRoot }) => projectRoot);
+            expect(open()[0]).toBe("/first");
+            expect(new Set(open())).toEqual(new Set(["/first", "/second", "/third"]));
+            for (const file of first) rmSync(file);
+            expect(new Set(open())).toEqual(new Set(["/second", "/third"]));
             // One for a store that is told apart from the client's is none of its, read or not.
             const own = off(standing("own.json"));
             const gone = off(join(project, "gone.json"));
