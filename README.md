@@ -1386,8 +1386,9 @@ reaches it. The example `live_question` asks one question over the memory and ov
 host's own gives for one person, and reads each result again before it prints it. A result can still be gone by the
 time the line is printed, and the line says `complete` also where a result was left out as gone, so a host reads each
 key again right ahead of its use. Where a record is gone from a full list of 32, another match can have lost its place
-to it: the example sends the Find again without it, at most twice, and says `partial` for the records where one is gone
-from the last Find's full list. The example needs a gateway that takes a host's records: the one in the package of
+to it: the example asks for the records anew and sends the Find again with these and without it, at most twice, and says
+`partial` for the records where one is gone from the last Find's full list. The example needs a gateway that takes a
+host's records: the one in the package of
 the release `eidnara-2026.12.29` or of a newer one, or one built from this checkout's source. The example
 `reference_writer` puts, corrects, retires or reads one memory of a workspace, and needs a gateway built from this
 checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where a unit file or a
