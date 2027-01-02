@@ -3023,10 +3023,11 @@ serve versions 1 and 2 already.
   route of the session stands, and the next pass begins it again. 120 seconds lie above the 90 seconds that a request of
   a harness waits for the daemon at most, and a call with nobody there then holds a provider for two minutes and no
   longer for the eleven of the run's own limit. How soon a harness that was started again, or whose connection was
-  lost, asks the daemon again was not measured. Its choice on a newer plan ended with #1324: a newer plan ends each plan
-  that it names, as a remark that the work is finished does, whether or not the Kernel accepts its approval. The older
-  plan stays in explicit search as ended, with the id of what ended it, since its words were on no surface otherwise. A
-  search says so on its row and ranks it behind what is live.
+  lost, asks the daemon again was not measured. Its choice on a newer plan goes further since #1324: the newer plan still
+  supersedes the plan that it names, and retires a further one, and the words of each such live plan whose link it keeps
+  stay in explicit search in a row of their own, as ended by the newer plan, since no surface had them otherwise. A
+  search that returns such a row names what ended it; the plugins' own scan ranks it last among results of one score,
+  and the daemon's ranked route keeps its order. No later extraction is offered it.
 - Choice, beyond D24 and D135:
   - **The tree keeps no test whose only result is a time that it prints,** unless a check runs it or a record names it.
     By D24 ten timing probes left and seven stay, each named by a record under `docs/properties/`; four more
@@ -3088,7 +3089,7 @@ serve versions 1 and 2 already.
   `crates/daemon/src/memory_reviewer_switch_tests.rs#a_session_review_that_is_under_way_goes_on_behind_a_projects_no`,
   `crates/daemon/src/memory_reviewer_switch_tests.rs#the_switched_pass_leaves_a_fact_set_job_for_the_owners_record` and
   `crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`. The plan
-  (#2325): `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_ends_a_further_plan_it_names`,
+  (#2325): `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_retires_a_further_plan_it_names`,
   `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_whose_approval_is_denied_ends_the_plans_it_names` and, for
   the half, `crates/daemon/src/memory_capture.rs#a_further_target_without_spaces_is_retired_at_half_of_the_rules_pairs`. The
   approval (#2606): `crates/kernel/tests/kernel_admission.rs#an_approval_over_evidence_tightened_since_grants_nothing`.

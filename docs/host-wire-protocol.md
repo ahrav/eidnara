@@ -2834,7 +2834,7 @@ holds it, whoever had the right to set it. A user's statement whose `lifetime` i
 no statement record, and `decisions_approval_refused` leaves it uncounted: the turn a request was made in answers it,
 and the user's next message says so when it did not. An approved statement whose `lifetime` is `current_work` is live
 work in progress: a later session needs the work an earlier session left open, so the statement stays eligible for
-delivery while the Kernel serves it on `auto_inject`, until a later statement of the user ends it
+delivery while the Kernel serves it on `auto_inject`, until a later statement of the user ends, supersedes, or retires it
 (below), within the bounds of the block's share for work in progress and of the delivery read (both below). A `current_work` fact of a user
 source whose plan is frozen contesting a fact served on `auto_inject` (on a route that names a principal, one that may be
 replaced there), after the links of its source and its batch are settled (below), is an instruction for one occasion: it is stored with `lifetime` `request`, and the contest rule
@@ -2870,7 +2870,8 @@ under the project alone. A labeled correction replaces no approved fact that out
 frozen plan names as a replacement stays live and served on `auto_inject` beside the labeled correction, contested by
 it (below), and as a replacement the labeled commit supersedes or retires only a named fact that is itself labeled.
 In either attempt, a whole statement of the user ends the live work in progress it names as a replacement in the frozen
-plan (below), since ending it needs no approval. Every other captured fact remains labeled model inference for explicit search, not human approval
+plan (below), since ending it needs no approval, and a newer plan classed `current_work` whose approval the Kernel
+accepts supersedes or retires it as well (below). Every other captured fact remains labeled model inference for explicit search, not human approval
 or automatic-context eligibility; the one text of such a fact that reaches automatic context is the bounded, quoted
 excerpt on a contested statement's line (below). Each reference memory offered to the extractor carries
 `user_statement`, true when the Kernel serves it on automatic surfaces, which a user's recorded statement is, and
@@ -3326,7 +3327,8 @@ content word), retires each further fact it names in `also_replaces` (each must 
 at least half of its distinct content words, of which it must have at least one;
 a content word is a run of letters and digits of three or more characters, or of two that hold a digit, other than common English function words; a stretch of Japanese or Chinese letters (kana, bopomofo, an ideograph, or a mark that repeats one), which are written with no space between two words, is no part of such a run and ends the run beside it, and in its place each pair of its neighbouring letters is a content word, less the pairs of hiragana alone, so one such letter by itself gives none; Thai, Lao, Khmer and Burmese text, which is written so too, gives its runs as other text does) and a
 replaced memory the host memory tool wrote, and retires the statement record of each fact it removes; no surface serves
-a superseded or retired fact. When a capture-owned fact that a correction supersedes or retires, as its `replaces`
+a superseded or retired fact. When a capture-owned fact that a correction supersedes or retires, or that a statement ends
+(below), as its `replaces`
 target or one of its `also_replaces` targets, names a memory under `restates`, that memory is retired with it if it is
 live, belongs to the project, was written by capture or the host memory tool, is not served as approved on
 `explicit_search`, has no current `rejected` or `quarantined` mark of its own, and states the replaced fact: each of the
@@ -3478,7 +3480,10 @@ exception or correction is stored labeled when its class is `request` or `status
 A whole statement of the user of any class that names live work in progress as
 its `replaces` target, or as an `also_replaces` target beside a `replaces`
 target it keeps, ends it: a remark that the work is finished, a
-cancellation, and a newer plan each do. Lines capture
+cancellation, and a newer plan each do. Where that plan classes the
+statement `current_work` and the Kernel accepts its approval, the
+newer plan also supersedes the live work in progress it names under `replaces`, at
+the next revision, and retires each such `also_replaces` target. Lines capture
 appends to the stored text do not change whether the quotation is a whole
 statement, but a fact whose stored text keeps such a line is not eligible for
 approval. The other checks of a replacement apply as they do to any
@@ -3499,7 +3504,9 @@ fact is superseded by a fact of the same text and category, admitted
 labeled, whose rationale holds `ended_by`, an object with `memory` (the
 ending fact's id, as it was when the statement ended) and `session` (the session whose message ended it), and
 no `contested_by`; its statement record is retired, and it cites again the
-evidence a contested fact's successor cites (below). Explicit search serves
+evidence a contested fact's successor cites (below). Where an approved newer plan
+supersedes or retires the ended fact (above), this fact is a row of its own beside
+the newer plan, at revision 1, and is no reference memory of a later extraction. Explicit search serves
 the ended fact and no automatic surface does. Work in progress the Kernel still serves on `auto_inject` is therefore
 live in a later session when its own session, and every session since,
 ended with no statement of the user ending it under this rule: a request the user reports
@@ -3606,7 +3613,7 @@ the message contradicts. A quotation under `Assistant reported:` or `Relayed tex
 records no contest, even through `duplicate_of`, if the lookup above fails, finds
 a rejected or quarantined match but no approved match, or reaches a bound without
 finding either. A contest recorded through live work in progress
-names that fact's id, so the rule below no longer shows it once a commit ends the work in progress. A commit that contests the work in progress, settles it or records a repeat on it supersedes it too, and the contest is then still shown only where the contested fact follows the work in progress to its new row (below). The contests of a commit are recorded after its other writes, and a target the commit replaced, retired, or settled is passed over. A target that the commit recorded a repeat on, with no contest of it to settle, takes the contest on the row that the repeat writes, which then holds `stated_again` and `contested_by` both. A contest recorded through a duplicated fact that the commit retires as
+names that fact's id, so the rule below no longer shows it once a commit ends the work in progress or replaces it with a newer plan. A commit that contests the work in progress, settles it or records a repeat on it supersedes it too, and the contest is then still shown only where the contested fact follows the work in progress to its new row (below). The contests of a commit are recorded after its other writes, and a target the commit replaced, retired, or settled is passed over. A target that the commit recorded a repeat on, with no contest of it to settle, takes the contest on the row that the repeat writes, which then holds `stated_again` and `contested_by` both. A contest recorded through a duplicated fact that the commit retires as
 a restated memory is dropped, and its target keeps its row. A governing stale
 or disputed mark on the observation's final row in the write transaction also
 prevents the contest. The target keeps its row and any existing contest; an
@@ -3792,7 +3799,7 @@ The frozen plan lists under `beside` each uncontested fact that a new statement 
 statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat left with no target at the failure stage of two takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
 class that ends contested work in progress (above) ends that statement, and
 the ended fact holds no contest. A newer plan carries no `contested_by` from the
-work in progress it ends. The extractor is
+work in progress it supersedes or retires. The extractor is
 told which reference memories are `contested`; the flag reads the stored
 `contested_by` record, whether or not a reader still shows that contest. A host `kernel.commit` that supersedes or
 retires a decision admitted as explicit user text, or one admitted on an approval, answers `invalid:admission_policy`,

@@ -6302,6 +6302,7 @@ fn select_existing_memories(
             let id = &row.object.object_id;
             row.object.sensitivity == kernel::Sensitivity::Normal
                 && MEMORY_CATEGORY_ORDER.contains(&decision.decision_kind.as_str())
+                && !is_kept_plan(&row.object, decision)
                 && served_or_none(id).is_some_and(|served| served == id.as_str())
         })
         .map(|(row, decision)| (row, decision, served(&decision.payload.summary)))
@@ -6824,6 +6825,14 @@ pub(crate) fn cited_block(decision: &kernel::DecisionRow, evidence: &str) -> Opt
     Some((message, blocks.get(at)?.as_u64()?))
 }
 
+/// Whether the row is the copy that is kept of a plan which a newer one replaced ([`Rewrite::Replaced`]). No row stands
+/// before it, as one does before each other copy of work that ended.
+fn is_kept_plan(object: &kernel::ObjectRow, decision: &kernel::DecisionRow) -> bool {
+    object.source_revision == 1
+        && decision.payload.rationale.contains("\"ended_by\"")
+        && states_current_work(decision)
+}
+
 /// Whether `decision` records work the user left in progress.
 pub(crate) fn states_current_work(decision: &kernel::DecisionRow) -> bool {
     decision.payload.rationale.contains("current_work")
@@ -6898,6 +6907,8 @@ enum Rewrite {
     /// The superseding row records `End` in its `ended_by` rationale field,
     /// is admitted without approval, and the statement record is retired.
     Ended(End),
+    /// The same copy as a row of its own, for work whose row the newer plan that ended it supersedes or retires.
+    Replaced(End),
     /// The superseding row records `Change` in its `changed_by` rationale
     /// field, is admitted without approval, and the statement record is
     /// retired, as for `Ended`.
@@ -6953,7 +6964,9 @@ fn rewrite_statement(
             format!("{}:contested:{}", statement.object_id, contest.memory)
         }
         Rewrite::Settled(_) => format!("{}:settled:{job_id}", statement.object_id),
-        Rewrite::Ended(end) => format!("{}:ended:{}", statement.object_id, end.memory),
+        Rewrite::Ended(end) | Rewrite::Replaced(end) => {
+            format!("{}:ended:{}", statement.object_id, end.memory)
+        }
         Rewrite::Changed(change) => format!(
             "{}:changed:{}:{}",
             statement.object_id, change.effect, change.message
@@ -6967,6 +6980,8 @@ fn rewrite_statement(
             rationale.insert("stated_seq".to_owned(), json!(stated_seq));
         }
     };
+    let is_beside = matches!(rewrite, Rewrite::Replaced(_));
+    let revision = if is_beside { 0 } else { revision };
     let approval = match rewrite {
         Rewrite::Contested(contest, again) => {
             rationale.remove("stated_seq");
@@ -6982,7 +6997,7 @@ fn rewrite_statement(
             }
             Some(approval)
         }
-        Rewrite::Ended(end) => {
+        Rewrite::Ended(end) | Rewrite::Replaced(end) => {
             uncontest(&mut rationale);
             rationale.insert("ended_by".to_owned(), json!(end));
             None
@@ -7048,7 +7063,7 @@ fn rewrite_statement(
     write_row(
         envelope,
         project,
-        Some(&statement.object_id),
+        (!is_beside).then_some(&statement.object_id),
         kernel::DecisionSpec {
             decision_id: format!("dec_{}", &id[4..]),
             object_id: id.into(),
@@ -8748,6 +8763,7 @@ fn write_captured_memories(
         // are not approved.
         let cleared = rejected.is_none() && !unread;
         let approves = attributed && cleared;
+        let records_approval = approves && approval == Approval::Record;
         // Each target with the live work in progress it names, which only a
         // whole statement may supersede, retire, or end. Every target is
         // judged before any is written.
@@ -8771,6 +8787,11 @@ fn write_captured_memories(
         }
         // A correction whose approval the Kernel refused is stored labeled.
         let labeled = attributed && approval == Approval::Refused;
+        // An approved statement classed `current_work` is a newer plan of the
+        // work it names and replaces it as a correction replaces a rule. The
+        // earlier plan's words stay beside it, as ended by it.
+        let newer_plan = states_plan && records_approval;
+        let mut replaced_plans = Vec::new();
         // The approved targets a labeled correction leaves live. Each is
         // contested by the correction, so its line shows the user's newer
         // words.
@@ -8784,8 +8805,11 @@ fn write_captured_memories(
         let mut source_revision = 1;
         for (target, primary, work, live) in named {
             let revision = checked_capture_target(envelope, project, output, target, true)?;
+            if newer_plan {
+                replaced_plans.extend(work.zip(revision));
+            }
             match (work, revision) {
-                (Some(statement), Some(revision)) => {
+                (Some(statement), Some(revision)) if !newer_plan => {
                     ended.push((target, statement, revision));
                     captured.push(target);
                 }
@@ -8896,6 +8920,14 @@ fn write_captured_memories(
         if superseded.is_some() {
             refuse_occupied_successor(envelope, id)?;
         }
+        let end = || End {
+            memory: id.to_owned(),
+            session: job.session_id.clone(),
+        };
+        for work in replaced_plans {
+            let (writer, copy) = ((plan.project, &*plan.job.job_id), Rewrite::Replaced(end()));
+            rewrite_statement(envelope, writer, work, copy, recorded_at)?;
+        }
         write_row(envelope, project, superseded.map(String::as_str), spec)?;
         for target in &retired {
             envelope.retire_decision(target)?;
@@ -8909,15 +8941,11 @@ fn write_captured_memories(
             }
         }
         for (target, statement, revision) in ended {
-            let end = Rewrite::Ended(End {
-                memory: id.to_owned(),
-                session: job.session_id.clone(),
-            });
             if rewrite_statement(
                 envelope,
                 (plan.project, &plan.job.job_id),
                 (statement, revision),
-                end,
+                Rewrite::Ended(end()),
                 recorded_at,
             )?
             .is_none()
@@ -8963,7 +8991,7 @@ fn write_captured_memories(
             approval_refused.set(error == kernel::KernelError::AdmissionPolicy);
             error
         };
-        let statement = if approves && approval == Approval::Record {
+        let statement = if records_approval {
             Some(
                 record_statement(envelope, project, job, memory, id, &mut domains)
                     .map_err(on_approval)?,

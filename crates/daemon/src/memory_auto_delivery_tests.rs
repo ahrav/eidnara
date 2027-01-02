@@ -4741,10 +4741,10 @@ async fn ended_work_in_progress_is_told_in_neither_member() {
     }
 }
 
-/// An approved newer plan names two live plans, one under `replaces` and one under `also_replaces`. It ends both, and its
-/// session is told of neither: a plan is no rule.
+/// An approved newer plan names two live plans. It supersedes the one under `replaces` and retires the one under
+/// `also_replaces`, keeps the words of both as ended, and its session is told of neither: a plan is no rule.
 #[tokio::test]
-async fn a_newer_plan_that_ends_two_live_plans_is_told_of_neither() {
+async fn a_newer_plan_that_replaces_two_live_plans_is_told_of_neither() {
     let newer = "Put the retry budget in the server config instead.";
     let (handler, _store, _dir, _project) = two_sessions().await;
     state_two_plans(&handler).await;
@@ -4761,10 +4761,10 @@ async fn a_newer_plan_that_ends_two_live_plans_is_told_of_neither() {
     rows.sort();
     let mut expected = [
         (stated(RETRY_PLAN), 1, "superseded"),
-        (stated(RETRY_PLAN), 2, "live, ended"),
-        (stated(IMPORTER_PLAN), 1, "superseded"),
-        (stated(IMPORTER_PLAN), 2, "live, ended"),
-        (stated(newer), 1, "live"),
+        (stated(RETRY_PLAN), 1, "live, ended"),
+        (stated(IMPORTER_PLAN), 1, "retired"),
+        (stated(IMPORTER_PLAN), 1, "live, ended"),
+        (stated(newer), 2, "live"),
     ];
     expected.sort();
     assert_eq!(rows, expected);
@@ -10837,11 +10837,14 @@ async fn ended_by_a_later_statement(done: &str, lifetime: &'static str) {
     .await;
 }
 
-/// The user replaces a plan with a newer one. The newer plan is delivered
-/// as the work in progress, and a newer statement of another class or of
-/// none as a rule. Whatever the class, the older plan stays on explicit
-/// search as ended by it. A daemon that supersedes the older plan with an
-/// approved newer one leaves its words on no surface.
+/// The user replaces a plan with a newer one. A newer plan classed
+/// `current_work` that the Kernel approves is delivered as the work in
+/// progress and supersedes the older plan, as a correction supersedes a
+/// rule, so whoever holds the older plan's id comes to the one that holds. A
+/// newer statement of another class, or of none, is a rule of its own.
+/// Whatever the class, the older plan's words stay on explicit search as
+/// ended by the newer statement. A daemon that supersedes the older plan and
+/// keeps no copy leaves its words on no surface.
 #[tokio::test]
 async fn a_newer_plan_replaces_an_older_one() {
     let newer = "Put the retry budget in the server config instead.";
@@ -10861,8 +10864,10 @@ async fn a_newer_plan_replaces_an_older_one() {
             |_, _| vec![classed(RETRY_PLAN, "current_work")],
         )
         .await;
+        let named = memory_id(&handler, &project, &stated(RETRY_PLAN));
         let messages = [("m2", "user", newer)];
-        capture(&handler, SECOND, "s2", &messages, |_, existing| {
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        drain(&handler, SECOND, "s2", &messages, |_, existing| {
             vec![Extracted {
                 replaces: ids_containing(existing, "retry budget"),
                 lifetime: class,
@@ -10894,15 +10899,33 @@ async fn a_newer_plan_replaces_an_older_one() {
             [stated(newer)],
             "{lifetime}"
         );
-        assert!(stored_memories(&handler).contains(&(stated(RETRY_PLAN), 2, "live, ended")));
-        let stored = memory_rows(&handler, &project);
-        let older = stored
-            .iter()
-            .find(|row| row.1 == stated(RETRY_PLAN))
-            .unwrap();
+        // The newer statement's id is its own job's, so a batch that is
+        // delivered again writes it once.
+        let seed = format!("{}:0", jobs[0]);
+        let digest = crate::kernel_route_fixtures::sha256_hex(seed.as_bytes());
+        let ending = format!("mem_{}", &digest[..32]);
+        assert!(delivered.contains(&ending), "{lifetime}: {block}");
+        let (_, _, older) = stored_row(&handler, &project, &stated(RETRY_PLAN));
         assert_eq!(
-            older.3["ended_by"]["memory"],
-            memory_id(&handler, &project, &stated(newer)).as_str(),
+            older["ended_by"],
+            json!({"memory": ending, "session": "s2"}),
+            "{lifetime}"
+        );
+        let supersedes = lifetime == "current_work";
+        let mut rows = stored_memories(&handler);
+        rows.sort();
+        let (ended, last) = if supersedes { (1, 2) } else { (2, 1) };
+        let mut expected = vec![
+            (stated(RETRY_PLAN), 1, "superseded"),
+            (stated(RETRY_PLAN), ended, "live, ended"),
+            (stated(newer), last, "live"),
+        ];
+        expected.sort();
+        assert_eq!(rows, expected, "{lifetime}");
+        let next = if supersedes { newer } else { RETRY_PLAN };
+        assert_eq!(
+            successor_summaries(&handler, &project, &[named]),
+            [stated(next)],
             "{lifetime}"
         );
     }
@@ -12014,13 +12037,15 @@ async fn a_completion_remark_ends_a_further_plan_it_names() {
     assert_eq!(project_memory_block(&served), None, "{served}");
 }
 
-/// One newer plan names two live plans that state the same work. It ends
-/// both, the second as a further target of the proposal. A plan of other
-/// work, stated between them and the newer plan, keeps its row and its line,
-/// behind the newer plan: a newer plan that took the place of a plan it ended
+/// One newer plan names two live plans that state the same work. It
+/// supersedes the first and retires the second, a further target of the
+/// proposal, and the words of both stay, each in a row of its own, as ended by
+/// the newer plan in the session that stated it. A plan of other work,
+/// stated between them and the newer plan, keeps its row and its line, behind
+/// the newer plan: a newer plan that took the place of the plan it supersedes
 /// would stand behind it.
 #[tokio::test]
-async fn a_newer_plan_ends_a_further_plan_it_names() {
+async fn a_newer_plan_retires_a_further_plan_it_names() {
     let newer = "Put the retry budget in the server config instead.";
     let other = "After that, add a dry-run flag to the importer.";
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
@@ -12029,29 +12054,41 @@ async fn a_newer_plan_ends_a_further_plan_it_names() {
         vec![classed(other, "current_work")]
     })
     .await;
+    let plans = [RETRY_PLAN, IMPORTER_PLAN];
+    let named = plans.map(|plan| memory_id(&handler, &project, &stated(plan)));
     let messages = [("m3", "user", newer)];
     capture(&handler, SECOND, "s2", &messages, |_, existing| {
         vec![Extracted {
-            replaces: ids_of(existing, &[RETRY_PLAN, IMPORTER_PLAN]),
+            replaces: ids_of(existing, &plans),
             ..classed(newer, "current_work")
         }]
     })
     .await;
+    assert_eq!(
+        successor_summaries(&handler, &project, &named[..1]),
+        [stated(newer)]
+    );
     let ending = memory_id(&handler, &project, &stated(newer));
-    let rows = memory_rows(&handler, &project);
-    for plan in [RETRY_PLAN, IMPORTER_PLAN] {
-        let ended = rows.iter().find(|row| row.1 == stated(plan)).unwrap();
-        assert_eq!(ended.3["ended_by"]["memory"], ending.as_str(), "{plan}");
+    for plan in plans {
+        let (_, _, ended) = stored_row(&handler, &project, &stated(plan));
+        assert_eq!(
+            (&ended["ended_by"], &ended["lifetime"]),
+            (
+                &json!({"memory": ending, "session": "s2"}),
+                &json!("current_work")
+            ),
+            "{plan}"
+        );
     }
     let mut rows = stored_memories(&handler);
     rows.sort();
     let mut expected = [
         (stated(RETRY_PLAN), 1, "superseded"),
-        (stated(RETRY_PLAN), 2, "live, ended"),
-        (stated(IMPORTER_PLAN), 1, "superseded"),
-        (stated(IMPORTER_PLAN), 2, "live, ended"),
+        (stated(RETRY_PLAN), 1, "live, ended"),
+        (stated(IMPORTER_PLAN), 1, "retired"),
+        (stated(IMPORTER_PLAN), 1, "live, ended"),
         (stated(other), 1, "live"),
-        (stated(newer), 1, "live"),
+        (stated(newer), 2, "live"),
     ];
     expected.sort();
     assert_eq!(rows, expected);
@@ -12068,10 +12105,11 @@ async fn a_newer_plan_ends_a_further_plan_it_names() {
 
 /// A newer plan replaces an assistant's report of a plan, which is stored
 /// labeled, and names the user's live plan as a further target. The report
-/// is superseded, and the live plan is ended: what a further target becomes
-/// does not follow from what the first one is.
+/// is superseded and the live plan retired, and a copy of the plan alone says
+/// that it ended: what a further target becomes does not follow from what the
+/// first one is.
 #[tokio::test]
-async fn a_newer_plan_ends_a_live_plan_beside_a_report_it_replaces() {
+async fn a_newer_plan_retires_a_live_plan_beside_a_report_it_replaces() {
     let report = "The plan is to move the retry budget into the client config.";
     let newer = "Put the retry budget in the server config instead.";
     let reported = format!("Assistant reported: {report}");
@@ -12104,8 +12142,8 @@ async fn a_newer_plan_ends_a_live_plan_beside_a_report_it_replaces() {
     rows.sort();
     let mut expected = [
         (reported, 1, "superseded"),
-        (stated(RETRY_PLAN), 1, "superseded"),
-        (stated(RETRY_PLAN), 2, "live, ended"),
+        (stated(RETRY_PLAN), 1, "retired"),
+        (stated(RETRY_PLAN), 1, "live, ended"),
         (stated(newer), 2, "live"),
     ];
     expected.sort();
@@ -12113,12 +12151,12 @@ async fn a_newer_plan_ends_a_live_plan_beside_a_report_it_replaces() {
 }
 
 /// The agent wrote notes of two plans before the user stated them, and each
-/// plan was recorded beside its note. A newer plan ends both plans, and
+/// plan was recorded beside its note. A newer plan replaces both plans, and
 /// the notes leave with them, as a rule's note leaves with a corrected rule.
-/// A commit that forgets the note of an ended plan leaves its value on
-/// explicit search with no word on its end.
+/// A commit that forgets the note of a replaced plan leaves its value on
+/// explicit search with no word that the plan ended.
 #[tokio::test]
-async fn a_newer_plan_retires_the_notes_of_the_plans_it_ends() {
+async fn a_newer_plan_retires_the_notes_of_the_plans_it_replaces() {
     let newer = "Put the retry budget in the server config instead.";
     let notes = [
         (
@@ -12313,12 +12351,56 @@ async fn a_newer_plan_that_contests_a_rule_ends_the_older_plan() {
     );
 }
 
-/// A rule is contested through a live plan that an assistant's message
-/// repeats. A newer plan then ends that plan, in the second arm as a further
-/// target. The rule's record still names the plan's old id, which is served
-/// no more, so the rule's line shows no contest.
+/// A newer plan ends the older one, and an assistant's message then goes by
+/// the older plan still. The copy of the older plan is offered to no later
+/// extraction, so that no answer takes it for what the message repeats, nor
+/// for what speaks against the newer plan: the report is a memory of its own,
+/// and the block quotes it, as the assistant's, beside the newer plan. A
+/// daemon that offers the copy has the block quote the user's own older plan
+/// with no word that it ended.
 #[tokio::test]
-async fn a_contest_through_a_plan_is_not_shown_once_a_newer_plan_ended_it() {
+async fn a_plan_that_a_newer_plan_ended_is_offered_to_no_later_extraction() {
+    let echo = "As planned, the retry budget moves into the client config.";
+    let newer = "Put the retry budget in the server config instead.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let messages = [("m1", "user", RETRY_PLAN)];
+    capture(&handler, FIRST, "s1", &messages, |_, _| {
+        vec![classed(RETRY_PLAN, "current_work")]
+    })
+    .await;
+    let messages = [("m2", "user", newer)];
+    capture(&handler, SECOND, "s2", &messages, |_, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, &[RETRY_PLAN]),
+            ..classed(newer, "current_work")
+        }]
+    })
+    .await;
+    let (_, _, record) = stored_row(&handler, &project, &stated(RETRY_PLAN));
+    assert!(record["ended_by"].is_object(), "{record}");
+    let messages = [("m3", "assistant", echo)];
+    capture(&handler, SECOND, "s2", &messages, |_, existing| {
+        let offered: Vec<_> = existing.iter().map(|row| &row["content"]).collect();
+        assert_eq!(offered, [&json!(stated(newer))]);
+        vec![Extracted {
+            contests: ids_of(existing, &[&stated(newer)]),
+            ..fact(echo)
+        }]
+    })
+    .await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let report = memory_id(&handler, &project, &format!("Assistant reported: {echo}"));
+    let line = line_of(&block, newer);
+    assert!(line.contains(&format!("by {report}: ")), "{block}");
+    assert!(!block.contains(RETRY_PLAN), "{block}");
+}
+
+/// A rule is contested through a live plan that an assistant's message
+/// repeats. A newer plan then supersedes that plan, and in the second arm
+/// retires it as a further target. The rule's record still names the plan's
+/// old id, which is served no more, so the rule's line shows no contest.
+#[tokio::test]
+async fn a_contest_through_a_plan_is_not_shown_once_a_newer_plan_replaced_it() {
     let echo =
         "As planned, the retry budget moves into the client config without the integration suite.";
     let newer = "Put the retry budget in the server config instead.";
@@ -12468,10 +12550,11 @@ async fn a_contest_through_a_plan_follows_a_recorded_repeat_that_was_offered_the
 }
 
 /// An assistant's observation contests each of two live plans. An approved
-/// newer plan ends both and carries the contest of neither, and the ended
-/// plans hold none. The observations stay on explicit search.
+/// newer plan supersedes the first and retires the second, and carries the
+/// contest of neither, and the copies that are kept of them hold none. The
+/// observations stay on explicit search.
 #[tokio::test]
-async fn a_newer_plan_carries_no_contest_of_the_plans_it_ends() {
+async fn a_newer_plan_carries_no_contest_of_the_plans_it_replaces() {
     let observed = [
         (
             "m3",
