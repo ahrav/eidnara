@@ -50,6 +50,6 @@ No other request, and no `web-name` and no `helper-ended` request: no site outsi
 - `eidnara doctor` under `host.connection_file` reads no queue ("Daemon storage is not checked for an explicit connection").
 - The ranked search's own words in the waiting minutes on an installed build: the fixture daemon has no search files, so that cell is the store's row alone.
 - A real model's rate of misquotation and of refused answers on typed corrections: no run of mine can show it.
-- Outside this seat's lens: the daemon's lib tests in a whole run on this host fail eleven watchdog tests at the tip (`cargo test --locked -p daemon --lib`: 5,477 passed, 11 failed, one run), and each of the ten that I ran again passes by itself.
+- Outside this seat's lens: the daemon's lib tests in a whole run on this host fail eleven watchdog tests at the tip (`cargo test --locked -p daemon --lib`: 5,477 passed, 11 failed, one run), and each of the eleven passes when run by itself at the branch's head.
 
 **What a pass of these runs leaves unestablished.** One run a cell, a debug build, a scripted reader that answers in milliseconds; one project, no `principal`; a correction typed as a plain sentence of its own. The six hours' rest came in 11 of 11 cells that reached three refused answers.
