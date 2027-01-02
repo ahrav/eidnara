@@ -1377,7 +1377,9 @@ fn encode_with_meta(
         decoded,
         None,
     );
-    matched_metas.pair_in_place_edits(msg.content(), block_metas, block_matches_meta);
+    matched_metas.pair_in_place_edits(msg.content(), block_metas, block_matches_meta, |id| {
+        split_tool_id(id).0
+    });
     if msg.content().is_empty() {
         return None;
     }
@@ -3052,6 +3054,30 @@ mod tests {
 
         let encoded = encode(&[message], &decoded);
         assert_eq!(encoded[0]["content"], json!([raw[0]["content"][1].clone()]));
+    }
+
+    /// Two edited calls behind one that was taken out keep their own parts, though Pi's id of a call holds an item's id too.
+    #[test]
+    fn edited_calls_beside_a_removed_one_keep_their_parts() {
+        let call = |id: &str, path: &str| json!({ "type": "toolCall", "id": id, "name": "read", "arguments": { "path": path }, "vendorPart": id });
+        let parts = ["a|1", "b|2", "c|3"].map(|id| call(id, "old"));
+        let decoded = decode(&[json!({ "role": "assistant", "timestamp": 9, "content": parts })]);
+        let mut message = decoded.messages[0].ck.clone();
+        message.content_mut().remove(0);
+        for block in message.content_mut() {
+            if let BlockKind::ToolCall { input, .. } = block.kind_mut() {
+                *input = json!({ "path": "new" });
+            }
+        }
+        let edited = ["b|2", "c|3"].map(|id| call(id, "new"));
+        assert_eq!(encode(&[message], &decoded)[0]["content"], json!(edited));
+    }
+
+    #[test]
+    fn edits_pair_by_the_plain_rule() {
+        super::super::sidecar::tests::edits_pair_by_the_plain_rule(block_matches_meta, |id| {
+            split_tool_id(id).0
+        });
     }
 
     /// The Pi row of `a_text_beside_stripped_thinking_and_a_removed_call_keeps_its_place` in the codec of OpenCode.

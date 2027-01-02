@@ -980,7 +980,7 @@ fn align_with_meta<'a>(
         &meta.decoded,
         Some(&meta.raw),
     );
-    matched_metas.pair_in_place_edits(msg.content(), &meta.blocks, block_matches_meta);
+    matched_metas.pair_in_place_edits(msg.content(), &meta.blocks, block_matches_meta, |id| id);
     matched_metas.fold_native_parts(&meta.folded_native_indices);
     matched_metas
 }
@@ -1991,7 +1991,12 @@ pub(crate) mod tests {
                     );
                     let elided = align_with_meta(msg, by_native);
                     let mut oracle = oracle;
-                    oracle.pair_in_place_edits(content, &by_decoded.blocks, block_matches_meta);
+                    oracle.pair_in_place_edits(
+                        content,
+                        &by_decoded.blocks,
+                        block_matches_meta,
+                        |id| id,
+                    );
                     for block_index in 0..content.len() {
                         let pairs = (oracle.by_block[block_index], elided.by_block[block_index]);
                         assert_eq!(
@@ -2929,6 +2934,11 @@ pub(crate) mod tests {
             json!({ "id": "p2", "type": "text", "text": "§3§ I read on.", "thinking": 1, "redacted": false, "data": 2, "metadata": { "redacted": 3 } }),
         ];
         assert_eq!(served[0]["parts"], json!([texts[0], texts[1], tool("c2")]));
+    }
+
+    #[test]
+    fn edits_pair_by_the_plain_rule() {
+        super::super::sidecar::tests::edits_pair_by_the_plain_rule(block_matches_meta, |id| id);
     }
 
     #[test]

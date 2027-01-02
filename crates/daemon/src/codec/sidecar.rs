@@ -6,7 +6,7 @@
 //! `MAX_ALIGNMENT_CELLS`.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -180,12 +180,14 @@ impl<'a> MatchedBlockMetas<'a> {
     /// Positional pairing treats equal-length unmatched runs as in-place edits and restores
     /// their native slots. A run that lost blocks beside its edited ones counts without the metas
     /// that none of its blocks can be by kind and id, so an edited text keeps its slot behind a
-    /// removed tool exchange.
+    /// removed tool exchange. `tool_id` is the id that the codec gives a block for a meta's native
+    /// one.
     pub(crate) fn pair_in_place_edits(
         &mut self,
         blocks: &[WireBlock],
         metas: &'a [BlockMeta],
         mut matches: impl FnMut(&WireBlock, &BlockMeta) -> bool,
+        tool_id: impl Fn(&str) -> &str,
     ) {
         let (mut run_block, mut run_meta) = (0, 0);
         for block_index in 0..=blocks.len() {
@@ -205,9 +207,15 @@ impl<'a> MatchedBlockMetas<'a> {
             let run_blocks = run_block..block_index;
             let mut run_metas: Vec<usize> = (run_meta..anchor_meta).collect();
             if run_blocks.len() < run_metas.len() {
+                let named = blocks_by_name(&blocks[run_blocks.clone()]);
                 run_metas.retain(|meta| {
-                    let mut run = run_blocks.clone();
-                    run.any(|block| matches(&blocks[block], &metas[*meta]))
+                    let meta = &metas[*meta];
+                    let id = meta.native_id.as_deref().map_or("", &tool_id);
+                    let mut candidates = [id, &meta.kind, ""].into_iter();
+                    candidates.any(|name| {
+                        let mut blocks = named.get(name).into_iter().flatten();
+                        blocks.any(|block| matches(block, meta))
+                    })
                 });
             }
             let in_place = !run_blocks.is_empty()
@@ -231,6 +239,28 @@ impl<'a> MatchedBlockMetas<'a> {
             run_meta = anchor_meta + 1;
         }
     }
+}
+
+/// Of `blocks`, one of each form that a codec tells apart as it matches a block with a meta, under the id of its tool or its
+/// opaque kind, and under the empty name as well. So a meta looks at a few blocks and not at each of a long run.
+fn blocks_by_name(blocks: &[WireBlock]) -> HashMap<&str, Vec<&WireBlock>> {
+    let mut named = HashMap::<&str, Vec<&WireBlock>>::new();
+    let mut seen = HashSet::new();
+    for block in blocks {
+        let is_empty = matches!(block.kind(), BlockKind::Text { text } if text.is_empty());
+        let form = (std::mem::discriminant(block.kind()), is_empty);
+        let name = match block.kind() {
+            BlockKind::ToolCall { id, .. } | BlockKind::ToolResult { id, .. } => id,
+            BlockKind::Opaque(opaque) => &*opaque.kind,
+            _ => "",
+        };
+        for name in [name, ""] {
+            if seen.insert((name, form)) {
+                named.entry(name).or_default().push(block);
+            }
+        }
+    }
+    named
 }
 
 /// A provider-extras namespace no decoded block carries, excluded from content comparison so
@@ -806,9 +836,10 @@ pub(crate) fn is_synthetic_part(part: &Value) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::wire::BlockKind;
+    use serde_json::json;
 
     fn text_block(text: &str) -> WireBlock {
         WireBlock::bare(BlockKind::Text {
@@ -1273,7 +1304,7 @@ mod tests {
         let text = |_: &WireBlock, meta: &BlockMeta| meta.kind == "text";
         let paired = |blocks: &[WireBlock]| {
             let mut matched = match_block_metas(blocks, &metas, text, &decoded, None);
-            matched.pair_in_place_edits(blocks, &metas, text);
+            matched.pair_in_place_edits(blocks, &metas, text, |id| id);
             let by_block = matched
                 .by_block
                 .iter()
@@ -1311,9 +1342,102 @@ mod tests {
             .collect();
         let edited = [text_block("§1§ c")];
         let mut matched = match_block_metas(&edited, &of_other_kinds, text, &decoded, None);
-        matched.pair_in_place_edits(&edited, &of_other_kinds, text);
+        matched.pair_in_place_edits(&edited, &of_other_kinds, text, |id| id);
         assert_eq!(matched.by_block, [Some(&of_other_kinds[2])]);
         assert_eq!(matched.remove_unretained_native_parts(vec![0, 1, 2]), [2]);
+    }
+
+    /// A long message whose texts all took a tag and whose tools were all taken out: the edits pair with their parts, and the
+    /// work grows with the message and not with its square. Rejects a look through the whole run for each part that is gone.
+    #[test]
+    fn edits_beside_many_removed_tools_pair_with_work_linear_in_the_message() {
+        let edited: Vec<WireBlock> = (0..1_500)
+            .map(|at| text_block(&format!("§{at}§")))
+            .collect();
+        let metas: Vec<BlockMeta> = (0..3_000)
+            .map(|at| match at % 2 {
+                0 => text_meta(at),
+                _ => BlockMeta {
+                    kind: "tool_call".into(),
+                    native_id: Some(format!("call-{at}")),
+                    ..text_meta(at)
+                },
+            })
+            .collect();
+        let decoded = vec![text_block("before"); metas.len()];
+        let text = |_: &WireBlock, meta: &BlockMeta| meta.kind == "text";
+        let mut matched = match_block_metas(&edited, &metas, text, &decoded, None);
+        let mut looks = 0;
+        let counted = |block: &WireBlock, meta: &BlockMeta| {
+            looks += 1;
+            text(block, meta)
+        };
+        matched.pair_in_place_edits(&edited, &metas, counted, |id| id);
+        assert!(looks <= 10 * metas.len(), "{looks}");
+        let paired = matched
+            .by_block
+            .iter()
+            .map(|meta| meta.unwrap().block_index);
+        assert!(paired.eq((0..3_000).step_by(2)));
+    }
+
+    /// Each run of up to two edited blocks beside up to three metas pairs by the plain rule, in the words of the codec's own
+    /// `matches`: where as many metas as blocks are left behind those that no block can be, and each can be the block at its
+    /// place. Rejects an index that misses a tool without a native id, a native id that holds more than the block's, an
+    /// opaque part, or an empty text in the place of reasoning.
+    pub(in crate::codec) fn edits_pair_by_the_plain_rule(
+        matches: fn(&WireBlock, &BlockMeta) -> bool,
+        tool_id: fn(&str) -> &str,
+    ) {
+        let call = |id: &str| json!({ "type": "tool_call", "id": id, "name": "read", "input": {} });
+        let blocks = [
+            json!({ "type": "text", "text": "" }),
+            json!({ "type": "text", "text": "a" }),
+            json!({ "type": "reasoning", "text": "a" }),
+            json!({ "type": "redacted_reasoning", "data": "a" }),
+            call("a"),
+            call("b"),
+            json!({ "type": "opaque", "source": {}, "kind": "step-start", "raw": {} }),
+        ]
+        .map(|kind| WireBlock::bare(serde_json::from_value(kind).unwrap()));
+        let metas = [
+            ("text", None),
+            ("reasoning", None),
+            ("redacted_reasoning", None),
+            ("tool_call", None),
+            ("tool_call", Some("a")),
+            ("tool_call", Some("b|item")),
+            ("step-start", Some("a")),
+        ];
+        // A digit for each place, of which a zero leaves the place out.
+        let digits = |number: usize| {
+            let places = (0..3).map(move |place| number / 8usize.pow(place) % 8);
+            places.filter_map(|digit| digit.checked_sub(1))
+        };
+        for number in 0..8usize.pow(5) {
+            let run: Vec<_> = digits(number % 64).map(|at| blocks[at].clone()).collect();
+            let metas: Vec<_> = (digits(number / 64).enumerate())
+                .map(|(at, meta)| BlockMeta {
+                    block_index: usize::MAX,
+                    kind: metas[meta].0.into(),
+                    native_id: metas[meta].1.map(str::to_owned),
+                    ..text_meta(at)
+                })
+                .collect();
+            let mut matched = match_block_metas(&run, &metas, matches, &[], None);
+            matched.pair_in_place_edits(&run, &metas, matches, tool_id);
+            let can_be = |meta: &&BlockMeta| {
+                run.len() >= metas.len() || run.iter().any(|block| matches(block, meta))
+            };
+            let left: Vec<_> = metas.iter().filter(can_be).collect();
+            let mut pairs = run.iter().zip(&left);
+            let expected: Vec<_> =
+                match left.len() == run.len() && pairs.all(|(block, meta)| matches(block, meta)) {
+                    true => left.into_iter().map(Some).collect(),
+                    false => vec![None; run.len()],
+                };
+            assert_eq!(matched.by_block, expected, "{run:?} {metas:?}");
+        }
     }
 
     #[test]
@@ -1340,7 +1464,7 @@ mod tests {
         let text = |_: &WireBlock, meta: &BlockMeta| meta.kind == "text";
         let kept = |blocks: &[WireBlock]| {
             let mut matched = match_block_metas(blocks, &metas, text, &decoded, None);
-            matched.pair_in_place_edits(blocks, &metas, text);
+            matched.pair_in_place_edits(blocks, &metas, text, |id| id);
             matched.remove_unretained_native_parts(vec![0, 1, 2, 3, 4])
         };
         assert_eq!(kept(&decoded), [0, 1, 2, 3, 4]);
