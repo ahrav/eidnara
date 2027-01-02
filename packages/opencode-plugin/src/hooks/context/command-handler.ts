@@ -63,7 +63,7 @@ import { statusProjectLines } from "../../shared/memory-project";
 import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
 import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
-import type { UnservedAddresses } from "../../shared/moved-address";
+import { GO_BACK, type UnservedAddresses } from "../../shared/moved-address";
 import { sessionNameLines } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
@@ -76,7 +76,6 @@ import {
     type WireTailHygieneBaseline,
 } from "../../shared/tail-hygiene-status";
 import { formatWindowDerivationLine, noWindowLine } from "../../shared/window-geometry";
-import { GO_BACK } from "./event-handler";
 import { resolveContextWindowGeometry } from "./event-resolvers";
 import { answersLater, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { isStatusNotUp, NOT_UP_STATUS, STAYS_OFF_STATUS, statusTimeoutMs } from "./not-up";

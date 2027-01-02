@@ -4,6 +4,7 @@ import { clearSidebarSnapshotCache } from "../../plugin/sidebar-snapshot-cache";
 import type { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { log, logFact, sessionLog } from "../../shared/logger";
 import { type ModelLimits, refreshModelLimitsAfterAuthOnce } from "../../shared/models-dev-cache";
+import { GO_BACK } from "../../shared/moved-address";
 import { isRecord } from "../../shared/record-type-guard";
 import { removeCompactionMarkerForSession } from "./compaction-marker-manager";
 import {
@@ -113,11 +114,6 @@ export const REFUSED_ELSEWHERE_NOTICE =
 /** Once in a session that nothing compacts, while its conversation is still under the model's window. */
 export const uncompactedNotice = (session: "this" | "one", place: string): string =>
     `Nothing compacts ${session} session: Eidnara can make no summary in it (/eidnara-status says why), and OpenCode's compaction.auto is false in ${place}. Type /compact ${session === "this" ? "now" : "there now"}, while the conversation still fits the model. To have OpenCode compact by itself, take that line out and restart OpenCode.`;
-
-/** Where no summary of Eidnara's comes. OpenCode sends the whole conversation to be summarized, without the tools, so the model refuses that as well. */
-export const GO_BACK =
-    "/compact sends nearly as much, so it is refused as well. With /fork choose an earlier prompt and type /compact in that new " +
-    "session, or start a new one.";
 
 /** Both again where the daemon can make no summary for the session, or where the provider refused the key at the last run. */
 export const REFUSED_UNFOLDED_NOTICE = `The model refused this request as too long, and Eidnara can make no summary in this session. ${GO_BACK} Your messages stay in this session.`;
