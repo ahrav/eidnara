@@ -2803,7 +2803,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             };
             if (!file) return add([]);
             for (let tries = 1; lacking(manager.getEntries()).length > 0; tries += 1) {
-                if (!existsSync(file)) return;
                 if (withFileLocked(file, (fd) => add(usageEntries(fd))) || tries === 4) return;
                 await new Promise((wake) => setTimeout(wake, 50 + Math.random() * 200));
                 if (isEnding) return;
