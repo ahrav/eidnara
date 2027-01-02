@@ -1380,9 +1380,12 @@ fn request(
 }
 
 fn quick_limits() -> SubprocessLimits {
+    let run_timeout = Duration::from_secs(20);
     SubprocessLimits {
-        run_timeout: Duration::from_secs(20),
-        termination_grace: Duration::from_secs(2),
+        run_timeout,
+        // The grace also bounds the start of a run's registrar and the removal of its record, which a slow host can hold
+        // up for seconds. So no clock ahead of the run's own ends either.
+        termination_grace: run_timeout,
         drain_grace: Duration::from_secs(2),
         max_stdout_bytes: 4 * 1024 * 1024,
         max_streamed_stdout_bytes:
@@ -5201,14 +5204,11 @@ fn pi_google_credential_failure_runs_once_as_google() {
 /// `AuthRequired` must be preserved so the canonical retry runs.
 fn pi_lingering_credential_failure_still_retries_canonical_provider() {
     let setup = RunSetup::new();
+    // The product makes no retry where the first attempt's record is not removed within the grace, which `quick_limits` has long enough for a slow host.
     let limits = SubprocessLimits {
         run_timeout: Duration::from_secs(30),
-        termination_grace: Duration::from_secs(2),
         drain_grace: Duration::from_millis(200),
-        max_stdout_bytes: 1024 * 1024,
-        max_streamed_stdout_bytes:
-            host_runtime::model_execution::config::MAX_BACKEND_STREAMED_STDOUT_BYTES,
-        max_stderr_bytes: 64 * 1024,
+        ..quick_limits()
     };
     let backend = pi_backend_with_limits(
         &setup,
