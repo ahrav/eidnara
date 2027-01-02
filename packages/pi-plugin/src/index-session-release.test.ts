@@ -68,7 +68,7 @@ import {
     piSessionTokenCacheForTest,
     resetPiKernelClientsForTest,
 } from "./kernel-client-pi";
-import { markFile, noteGoneTold, noteOpened, unreadSessions } from "./opened-sessions";
+import { markFile, noteFile, noteGoneTold, noteOpened, unreadSessions } from "./opened-sessions";
 import { MEMORY_STATUS_KEY } from "./status-line";
 import * as subagentModule from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -1550,8 +1550,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         });
     });
 
-    // Rejects a claim that passes over what the command shows alone: nobody is told of these two, and what they said would
-    // be read at once. One was used in two projects, and the other one's folder went with it.
+    // Rejects a claim that passes over what the command shows alone: nobody is told of these, and what they said would
+    // be read at once. One was used in two projects, the folder of another went with it, and one has a damaged note.
     it("reads nothing of a session without a file that the command does not show", async () => {
         await behindDeletion([], async ({ open, passedOver, projectRoot }) => {
             const elsewhere = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-two-")));
@@ -1565,12 +1565,18 @@ describe("Pi daemon transport across runtime teardown", () => {
             notes("in-two", projectRoot);
             notes("in-two", elsewhere);
             notes("with-folder", projectRoot);
+            notes("half-noted", projectRoot);
+            notes("half-noted", elsewhere);
+            const damaged = { sessionId: "half-noted", projectRoot: elsewhere, name: undefined };
+            const sessionFile = join(elsewhere, "sessions", "half-noted.jsonl");
+            writeFileSync(noteFile({ ...damaged, sessionFile, resolvedFile: sessionFile }), "{");
             expect(await open("while-they-stand")).toBeDefined();
             rmSync(join(elsewhere, "sessions"), { recursive: true });
             const opened = await open("behind-them");
             expect(opened.ui.notify).not.toHaveBeenCalled();
-            const gone = ["with-folder", "in-two"];
-            expect(passedOver()).toEqual([undefined, undefined, gone, gone]);
+            const gone = ["half-noted", "in-two", "with-folder"];
+            const passed = passedOver().map((ids) => ids?.sort());
+            expect(passed).toEqual([undefined, undefined, gone, gone]);
         });
     });
 
@@ -1813,12 +1819,13 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     // Each row rejects a hold that helps nobody: one that nobody is told of, one behind which the command deletes
-    // nothing, and one for a session whose file is there. The first two reject a road on which a deleted session is read.
+    // nothing, and one for a session whose file is there. The first two and the last reject a road on
+    // which a deleted session is read: a person can have taken another name since.
     const AS_BEFORE: [string, { hasUI?: boolean } & Behind, string[] | undefined][] = [
         ["without a screen", { hasUI: false }, ["noted"]],
         ["with a daemon that the configuration names", { named: true }, ["noted"]],
         ["with no session gone", { stay: true }, undefined],
-        ["with a gone session that another name noted", { notedBy: "otto" }, undefined],
+        ["with a gone session that another name noted", { notedBy: "otto" }, ["noted"]],
     ];
     it.each(AS_BEFORE)("reads the queue at both opening times %s", async (_name, row, passed) => {
         const written = spyOn(console, "error").mockImplementation(() => undefined);

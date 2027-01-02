@@ -94,18 +94,14 @@ const isAway = ({ sessionFile, resolvedFile }: Place): boolean =>
 
 const isHere = (projectRoot: string) => (place?: Place) => place?.projectRoot === projectRoot;
 
-/**
- * The sessions of the project, but `current`, whose every noted place `lacksFile`, each by its places, the newest
- * file name first, also one that was in another project too. One with a note that gives no place is left out. Where the
- * asking session goes by the name `person`, one that another name noted in this project is left out; but where `person`
- * noted it too, the other name's notes of it are passed over instead.
- */
-function allGone(
-    projectRoot: string,
-    current: string | undefined,
-    person: string | undefined,
-    lacksFile: (place: Place) => boolean,
-): Place[][] {
+const isOthers = (projectRoot: string, person: string | undefined) => (place?: Place) =>
+    isHere(projectRoot)(place) &&
+    person !== undefined &&
+    ![person, undefined].includes(place?.name);
+
+/** The sessions that were noted in the project, each by its places in every project: `undefined` is one whose note gives
+ * none. Where `person` noted a session here, another name's notes of its id here are of another session and left out. */
+function notedSessions(projectRoot: string, person: string | undefined): (Place | undefined)[][] {
     const bySession = new Map<string, (Place | undefined)[]>();
     for (const name of existsSync(directory()) ? readdirSync(directory()).sort() : []) {
         if (!name.endsWith(".json")) continue;
@@ -113,31 +109,36 @@ function allGone(
         bySession.set(owner, [...(bySession.get(owner) ?? []), read(join(directory(), name))]);
     }
     const isOwn = isHere(projectRoot);
-    const isAnothers = (place?: Place) =>
-        isOwn(place) && person !== undefined && ![person, undefined].includes(place?.name);
-    const seen = [...bySession.values()].map((places) =>
-        places.some((place) => isOwn(place) && place?.name === person)
-            ? places.filter((place) => !isAnothers(place))
-            : places,
-    );
-    const all = seen.filter(
-        (places): places is Place[] =>
-            places.some(isOwn) &&
-            !places.some(isAnothers) &&
-            places.every((place) => place && place.sessionId !== current && lacksFile(place)),
-    );
-    const fileNameOf = ([place]: Place[]) => basename(place?.sessionFile ?? "");
-    return all.sort((a, b) => fileNameOf(b).localeCompare(fileNameOf(a)));
+    const isAnothers = isOthers(projectRoot, person);
+    return [...bySession.values()]
+        .filter((places) => places.some(isOwn))
+        .map((places) =>
+            places.some((place) => isOwn(place) && place?.name === person)
+                ? places.filter((place) => !isAnothers(place))
+                : places,
+        );
 }
 
-/** The sessions that count as deleted in Pi and that were in this project alone. `elsewhere` counts the others. */
+/**
+ * The sessions of the project, but `current`, that Pi has no file of at any noted place, each by its places, the newest
+ * file name first. One with a note that gives no place is left out. `elsewhere` counts those that were in another
+ * project too. Where the asking session goes by the name `person`, one that another name alone noted in this project is
+ * left out and not counted.
+ */
 export function goneSessions(
     projectRoot: string,
     current: string,
     person: string | undefined,
 ): { gone: Place[][]; elsewhere: number } {
-    const all = allGone(projectRoot, current, person, isGone);
+    const isAnothers = isOthers(projectRoot, person);
+    const all = notedSessions(projectRoot, person).filter(
+        (places): places is Place[] =>
+            !places.some(isAnothers) &&
+            places.every((place) => place && place.sessionId !== current && isGone(place)),
+    );
+    const fileNameOf = ([place]: Place[]) => basename(place?.sessionFile ?? "");
     const gone = all.filter((places) => places.every(isHere(projectRoot)));
+    gone.sort((a, b) => fileNameOf(b).localeCompare(fileNameOf(a)));
     return { gone, elsewhere: all.length - gone.length };
 }
 
@@ -158,18 +159,18 @@ export function removeMarks(sessionId: string, person: string | undefined): void
     for (const mark of MARKS) rmSync(markFile(sessionId, person, mark), { force: true });
 }
 
-const idsOf = (sessions: Place[][]): string[] =>
-    sessions.flatMap(([place]) => (place ? [place.sessionId] : []));
-
 /**
  * The sessions whose waiting messages no model reads, since Pi has no file of them: until `/eidnara-forget` is answered
  * for one, its file is back or opened at its new place, or its messages end by their age. One that the command does not
- * show is among them, as where its folder is missing or Pi has it open: nothing of it is deleted by this.
+ * show is among them, as where its folder is missing, Pi has it open, another name noted it or one of its notes is damaged:
+ * nothing of it is deleted by this.
  */
 export const unreadSessions = (projectRoot: string, person: string | undefined): string[] =>
-    idsOf(allGone(projectRoot, undefined, person, isAway)).filter(
-        (sessionId) => !existsSync(markFile(sessionId, person, "kept")),
-    );
+    notedSessions(projectRoot, person)
+        .map((places) => places.filter((place) => place !== undefined))
+        .filter((places) => places.every(isAway))
+        .flatMap(([place]) => (place ? [place.sessionId] : []))
+        .filter((sessionId) => !existsSync(markFile(sessionId, person, "kept")));
 
 /** The ids of those of {@link goneSessions} that nobody was told of, or that `isWritten` tells: a screen tells once more of
  * one that a run with no screen has written of, since nobody may have read that. */
@@ -180,9 +181,11 @@ export const untoldGoneSessions = (
     isWritten = false,
 ): string[] => {
     const marks = MARKS.filter((mark) => isWritten || mark !== "written");
-    return idsOf(goneSessions(projectRoot, current, person).gone).filter(
-        (sessionId) => !marks.some((mark) => existsSync(markFile(sessionId, person, mark))),
-    );
+    return goneSessions(projectRoot, current, person)
+        .gone.flatMap(([place]) => (place ? [place.sessionId] : []))
+        .filter(
+            (sessionId) => !marks.some((mark) => existsSync(markFile(sessionId, person, mark))),
+        );
 };
 
 /** Marks those of `told` that are still gone: `/eidnara-forget` can have taken the notes of one since. */

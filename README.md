@@ -2155,8 +2155,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   one that another name noted in this project too, unless yours noted it as well; one whose folder is
   missing; one whose id begins with `ses` or `gw-`, as those of OpenCode and of the gateway do; one that you deleted
   before Eidnara noted where its file is, which it does as a session with a file is opened and at the end of each turn; and one that ran with `--no-session`. An empty list does not say that nothing is stored of such a session.
-  An opening tells of none of these. What waits of one that you used in two projects, or whose folder is missing, stays
-  unread all the same, until its file is back or it ends by its age; what waits of the others is read.
+  An opening tells of none of these. What waits of one that you used in two projects, that another name noted or
+  whose folder is missing stays unread all the same, until its file is back or it ends by its age; what waits of the others is read.
 - Where your configuration names a daemon with `host.connection_file`, the command deletes nothing: sessions of other
   data folders can be stored there too, and it cannot see their files. An opening tells of no deleted session there, and
   what waits of one stays unread until its file is back or it ends by its age. A Pi with another data folder on that
