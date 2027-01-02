@@ -3497,7 +3497,7 @@ serve versions 1 and 2 already.
 
 ### D145. What the portable memory interface campaign decided behind D143, on 2 January 2027
 
-- State: in force. Written on 2027-01-02 with `main` at 3bd90f28e, from the pull requests that landed since a5dcd7c42,
+- State: in force. Written on 2027-01-02 with `main` at d2301e208, from the pull requests that landed since a5dcd7c42,
   where D143 was read. The campaign runs on. #2810 brought D84 and D115 up to date itself, on a daemon that gives no
   answer, and is not repeated here. A sentence each of D140 (by #2815) and of two choices of D143 (by #2804 and #2812)
   is turned in its place. The number is 145 since open pull requests write a D141 and a D144, and a branch a D142.

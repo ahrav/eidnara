@@ -384,7 +384,7 @@ under a heading that says that no model has sorted them yet and that they can ho
 ## What is asked for, and what stands
 
 The request behind the portable memory interface asks for results in six groups. For each group this says what a user
-has on `main` at 3bd90f28e, read on 2027-01-02, and what is still missing. A pull request or an issue that is named
+has on `main` at d2301e208, read on 2027-01-02, and what is still missing. A pull request or an issue that is named
 behind a gap was open then. The README has the limits in full.
 
 - **Product and contract.**
@@ -447,7 +447,7 @@ behind a gap was open then. The README has the limits in full.
 A harness that can start a program and speak its lines, or that calls tools over the Model Context Protocol in the
 revision that the gateway serves (`2025-11-25`, on standard input and output), can reach Eidnara's memory through a
 versioned public contract, `docs/portable-contract.md`. This section was brought up to date on 2027-01-02 with
-`main` at 3bd90f28e (D24, D135, D136, D138, D140, D143, D145). The newest cycle of the campaign whose every ticket has
+`main` at d2301e208 (D24, D135, D136, D138, D140, D143, D145). The newest cycle of the campaign whose every ticket has
 landed was then 112.
 
 What stands:
@@ -650,6 +650,8 @@ What `main` serves beyond that since a5dcd7c42, where the list above ends, each 
 - Retention:
   - Words that an erase or a delete took, or that a session let go with its next turn, leave the files of the store of
     the sessions at a later maintenance pass too, but for some writes that the pull request lists (#2804).
+  - `docs/promises.md` holds one promise of the README on a page of its own: which secrets are taken out of a text before
+    it is stored, and what the scan can miss (#2827). One known gap is open: a session id of a secret's shape (#2826).
 - Tests and tools:
   - In `@eidnara/fs-observer`, a commit is told once its history has been fetched, and a poll of tags ends with an error
     where Git's list is not whole (#2802).
