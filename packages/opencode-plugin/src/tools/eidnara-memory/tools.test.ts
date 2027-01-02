@@ -1887,6 +1887,7 @@ describe("eidnara_memory candidates", () => {
     function candidatesHarness(
         replies: unknown[] | ((body: Record<string, unknown>) => unknown),
         allowedActions?: readonly EidnaraMemoryAction[],
+        projectNote?: string,
     ) {
         const calls: { method: string; body: Record<string, unknown> }[] = [];
         const transport = {
@@ -1902,6 +1903,10 @@ describe("eidnara_memory candidates", () => {
             kernelClient: ({ sessionId, projectRoot }) =>
                 new KernelClient({ transport, enabled: true, sessionId, projectRoot }),
             resolveProjectPath: () => PROJECT,
+            resolveSessionDirectory: (_session, _folder, _isRead, says) => {
+                if (projectNote) says?.(projectNote);
+                return ROOT;
+            },
             allowedActions: [...(allowedActions ?? WITH_CANDIDATES)],
         }).eidnara_memory;
         const execute = (args: Record<string, unknown>) =>
@@ -2237,6 +2242,28 @@ describe("eidnara_memory candidates", () => {
             expect(parsed.candidates.length).toBe(limits[1]);
             expect(parsed.next).toBe(cursorAfter(limits[1] as number));
         }
+    });
+
+    // Rejects a sentence on the project behind the JSON, one that the budget does not count, and one where nothing is answered.
+    test("says inside its page of which project it is, where that is told, and not where there is none", async () => {
+        const told = `This page is of another project. ${"z".repeat(900)}`;
+        const wide = Array.from({ length: 64 }, (_, index) => ({
+            ...ITEM,
+            evidence_id: `srcev:${index + 100}:${"x".repeat(300)}`,
+        }));
+        const page = (body: Record<string, unknown>) => {
+            const items = wide.slice(0, typeof body.limit === "number" ? body.limit : 64);
+            return { kind: "page", as_of: 41, items, next: null };
+        };
+        const ask = { action: "candidates", objectId: "mem_labeled" };
+        const text = await candidatesHarness(page, undefined, told).execute(ask);
+        const plain = JSON.parse(await candidatesHarness(page).execute(ask));
+        const parsed = JSON.parse(text);
+        expect(parsed.note).toBe(`${told} ${plain.note}`);
+        expect(parsed.candidates.length).toBeLessThan(plain.candidates.length);
+        expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(16 * 1024);
+        const gone = [{ kind: "terminal", terminal: "not_live" }];
+        expect(await candidatesHarness(gone, undefined, told).execute(ask)).not.toContain(told);
     });
 
     test("refuses a page naming another memory and paging fields the schema would refuse", async () => {

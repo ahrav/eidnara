@@ -214,18 +214,23 @@ export function isDeletionOpen(client: DeletingClient, projectRoot: string, unre
 const isOpenOf = (client: DeletingClient, sessionId: string) => (note: Deletion) =>
     note.sessionId === sessionId && isForStoreOf(client, note) !== false;
 
-/** The open deletion of the session. One whose request is under way counts also where its note is gone, since it can still
- * arrive. A note that cannot be read is no session's, but for the `last` one that was read of this session: that stays open
- * while its file stands and cannot be read. */
-export function openDeletionOf(client: DeletingClient, sessionId: string, last?: Deletion) {
+/** The open deletions of the session, each at a root of its own. One whose request is under way counts also where its note
+ * is gone, since it can still arrive. A note that cannot be read is no session's, but for the `last` one that was read of
+ * this session: that stays open while its file stands and cannot be read. */
+export function openDeletionsOf(client: DeletingClient, sessionId: string, last?: Deletion) {
     // By its own names, where the directory cannot be listed.
     const files = last ? noteNames(last).map((name) => join(notesDirectory(), name)) : [];
     const again = files.flatMap((file) => readNote(file) ?? [])[0];
     const isUnread = !again && files.some((file) => touchedAt(file) !== undefined);
     const known = [...readNotes(), ...[...underWay].map((out) => out.deletion)];
     if (again) known.push(again);
-    return known.find(isOpenOf(client, sessionId)) ?? (isUnread ? last : undefined);
+    const open = known.filter(isOpenOf(client, sessionId));
+    return open.length === 0 && isUnread && last ? [last] : open;
 }
+
+/** One of {@link openDeletionsOf}, where the session has any. */
+export const openDeletionOf = (...asked: Parameters<typeof openDeletionsOf>) =>
+    openDeletionsOf(...asked)[0];
 
 /** What the sessions of a project are told, once for the `project` named here, where a deletion of one is noted for another
  * store than the client's: the client's file stands, and none at that one's. */

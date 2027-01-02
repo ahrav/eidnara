@@ -169,14 +169,14 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 const action = rawAction as EidnaraMemoryAction;
                 args.action = action;
                 assertEidnaraMemoryWriteShape(args);
-                let said = "";
+                let projectNote: string | undefined;
                 const directory = deps.resolveSessionDirectory
                     ? await deps.resolveSessionDirectory(
                           toolContext.sessionID,
                           toolContext.directory,
                           !isEidnaraMemoryMutation(action),
                           (sentence) => {
-                              said = `\n${sentence}`;
+                              projectNote = sentence;
                           },
                       )
                     : toolContext.directory;
@@ -218,7 +218,7 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                     sessionId: toolContext.sessionID,
                     projectRoot,
                 });
-                const answer = await executeEidnaraMemory({
+                return await executeEidnaraMemory({
                     client,
                     args,
                     action,
@@ -229,9 +229,9 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                     actor: EIDNARA_MEMORY_ACTOR,
                     disputeAdmitted: primaryActions.includes("dispute"),
                     captureOff: () => deps.captureOff?.(toolContext.sessionID, directory),
+                    ...(projectNote ? { projectNote } : {}),
                     ...(toolContext.abort ? { signal: toolContext.abort } : {}),
                 });
-                return answer + said;
             } catch (error) {
                 if (error instanceof MemoryInputError) {
                     return `Error: ${error.message}`;

@@ -26,6 +26,8 @@ export interface ExecuteCandidatesArgs {
     args: EidnaraMemoryArgs;
     /** Whether this tool admits `dispute`, so the reply says who can file the confirm form. */
     disputeAdmitted: boolean;
+    /** What the answer says of the project that it is from. */
+    projectNote?: string;
     signal?: AbortSignal;
 }
 
@@ -111,7 +113,9 @@ export async function executeCandidates(input: ExecuteCandidatesArgs): Promise<s
         }
         return result;
     };
-    const note = OVERLAP_NOTE + (input.disputeAdmitted ? FILE_FORM_NOTE : REPORT_FORM_NOTE);
+    const project = input.projectNote ? `${input.projectNote} ` : "";
+    const form = input.disputeAdmitted ? FILE_FORM_NOTE : REPORT_FORM_NOTE;
+    const note = project + OVERLAP_NOTE + form;
     // The reply's fields beside the rows, measured with the rows. The first measurement reserves the longest cursor the store issues, because the fitted page's own cursor names another row than the first page's.
     const envelope = (page: CandidatesPage, next: string | null) => ({
         action: "candidates",

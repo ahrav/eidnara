@@ -589,6 +589,8 @@ export interface ExecuteEidnaraMemoryArgs {
     disputeAdmitted: boolean;
     /** Why capture is off by what the plugin knows, or `undefined` while it is on; the refusal of a revise or a merge alone asks. */
     captureOff?: () => string | undefined;
+    /** What an answer of `get` or `candidates` says of the project that it is from. */
+    projectNote?: string;
 }
 
 /** `objectIds` scopes the read to the named objects, so a preflight or replay probe reaches a target beyond the daemon's row cap. */
@@ -1068,6 +1070,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             objectId: requireTarget(args),
             args,
             disputeAdmitted: input.disputeAdmitted,
+            ...(input.projectNote ? { projectNote: input.projectNote } : {}),
             ...(signal ? { signal } : {}),
         });
     }
@@ -1103,7 +1106,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const foundIds = new Set(found.map((row) => row.object.object_id));
         const heads = newest.heads.filter(([, head]) => foundIds.has(head));
         const answered = new Set([...foundIds, ...heads.map(([id]) => id)]);
-        const notes = heads.map(([id, head]) => earlierVersionText(id, head));
+        const notes = [
+            ...(input.projectNote ? [input.projectNote] : []),
+            ...heads.map(([id, head]) => earlierVersionText(id, head)),
+        ];
         const budgetBytes =
             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
             (notes.length > 0 ? serializedBytes({ notes }) : 0);

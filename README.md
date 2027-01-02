@@ -213,8 +213,8 @@ sessions, and a long session keeps working inside its context window where the h
   root's `memory.enabled` opt-out applies to both. In
   OpenCode, while the deletion of a session is not confirmed, its search and its read answer from the project that the
   deletion's note names. A session that came back in another project gets no memory from either until then. OpenCode's record
-  of the session says where it is. Where that cannot be read, the answer says so, and the session counts as moved only where
-  OpenCode runs the tool in another project. In the
+  of the session says where it is. Where that cannot be read, the project that the note names answers and the answer says so,
+  unless OpenCode runs the tool in another project. In the
   memories a question of more than 16 words is
   searched by its first 16 different words of two letters or more, and the answer says when it left some out. In the
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes

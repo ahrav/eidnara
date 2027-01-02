@@ -185,14 +185,14 @@ export async function executeEidnaraSearch(
         return { status: "invalid", text: sourcesError };
     }
 
-    let said = "";
+    let said: string | undefined;
     const directory = deps.resolveSessionDirectory
         ? await deps.resolveSessionDirectory(
               toolContext.sessionID,
               toolContext.directory,
               true,
               (sentence) => {
-                  said = `${sentence}\n\n`;
+                  said = sentence;
               },
           )
         : toolContext.directory;
@@ -202,7 +202,7 @@ export async function executeEidnaraSearch(
     }
     const projectRoot = resolveProjectRootDirectory(directory);
     // A non-refused response can exceed `MAX_RENDERED_RESULT_TOKENS` when `lead` adds tokens.
-    const lead = toolContext.hasOneRoot ? "" : said + searchProjectLead(directory, projectRoot);
+    const lead = toolContext.hasOneRoot ? "" : searchProjectLead(directory, projectRoot);
 
     const requestedSources = normalizeSources(args.sources);
     const asks = (source: EidnaraSearchSource) =>
@@ -233,7 +233,8 @@ export async function executeEidnaraSearch(
         try {
             const kept = leastTokens(found);
             const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
-            packed = packSearchResults(query, results, projectRoot, memoryNote, budget, hasGet);
+            const note = [said, memoryNote].filter(Boolean).join("\n") || undefined;
+            packed = packSearchResults(query, results, projectRoot, note, budget, hasGet);
             const text = lead + packed.text;
             if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };
         } catch (error) {

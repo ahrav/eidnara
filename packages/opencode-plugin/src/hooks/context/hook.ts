@@ -89,6 +89,7 @@ import {
     HELD_NOTICE,
     isDeletionOpen,
     openDeletionOf,
+    openDeletionsOf,
     otherStoreNotice,
     physical,
     RECORD_UNREAD,
@@ -430,22 +431,29 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
         return subagentSessions.has(sessionId);
     };
-    /** The root of the project that a held session's note names, and none where the session came back in another project, so
-     * that no read crosses from one to the other. OpenCode's record says where it is. Where that is not read, the answer
-     * `says` so, and the folder that came with the tool's `call` alone can show that the session moved. Nothing of the
-     * record is kept while the session is held. */
+    /** The root of a held session's project, and none where the session came back in another project than its deletion's notes
+     * name, so that no read crosses from one to the other. A note names it by its root, or by the session's own folder; a
+     * checkout that holds a noted folder today is not named by that. OpenCode's record says where the session is. Where that
+     * is not read, the answer `says` so, and the folder that came with the tool's `call` alone can show that the session
+     * moved. Nothing of the record is kept while the session is held. */
     const heldProjectRoot = async (
         sessionId: string,
-        noted: string,
+        last: OpenDeletion,
         call?: string,
         says?: (sentence: string) => void,
     ) => {
         const named = new Map<string, string>();
-        const asks = { client: deps.client, namedDirectoryBySession: named };
+        const { client, directory } = deps;
+        const asks = { client, directory, namedDirectoryBySession: named };
         await resolveSessionDirectory(asks, sessionId);
+        // A note can have been confirmed, or another one written, in that wait or since the session was held.
+        const open = openDeletionsOf(moduleClient, sessionId, last);
+        const noted = open.map(({ projectRoot }) => physical(projectRoot));
         const recorded = named.get(sessionId);
-        const root = rootOf(sessionDirectoryDeps, noted);
-        if (rootOf(sessionDirectoryDeps, recorded ?? call ?? noted) !== root) return undefined;
+        const at = recorded ?? (call || noted[0]);
+        if (at === undefined) return undefined;
+        const root = rootOf(sessionDirectoryDeps, at);
+        if (!noted.includes(root) && !noted.includes(physical(at))) return undefined;
         if (recorded === undefined) says?.(RECORD_UNREAD);
         return root;
     };
@@ -462,14 +470,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             deletedSessions.has(sessionId) && !(isRead && heldSessions.has(sessionId));
         if (isStopped()) throw new RustToolSessionDeletedError(heldSessions.has(sessionId));
         const held = heldSessions.get(sessionId)?.deletion;
-        const projectRoot = held
-            ? await heldProjectRoot(sessionId, held.projectRoot, fallbackDirectory, says)
-            : await sessionRootFor(sessionId, fallbackDirectory);
+        if (held) {
+            const heldRoot = await heldProjectRoot(sessionId, held, fallbackDirectory, says);
+            if (heldRoot !== undefined && !isStopped()) return heldRoot;
+            // Another call of the session can have let go of it in that wait, and then it goes on as any other.
+            const isHeld = heldSessions.has(sessionId);
+            if (isHeld || isStopped()) throw new RustToolSessionDeletedError(isHeld);
+        }
+        const projectRoot = await sessionRootFor(sessionId, fallbackDirectory);
         if (isStopped()) {
             clearDeletedSessionRoutingState(sessionId);
             throw new RustToolSessionDeletedError();
         }
-        if (projectRoot === undefined) throw new RustToolSessionDeletedError(true);
         return projectRoot;
     };
     const projectRootForCommand = async (sessionId: string): Promise<string> => {
@@ -1744,8 +1756,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const isDeleted = (sessionId: string) =>
         deletedSessions.has(sessionId) && !heldSessions.has(sessionId);
     /** Lets go of a held session. One that was deleted anew meanwhile is held no more, and stays deleted. */
-    const release = (sessionId: string) =>
-        heldSessions.delete(sessionId) && deletedSessions.delete(sessionId);
+    const release = (sessionId: string): boolean => {
+        if (!heldSessions.delete(sessionId) || !deletedSessions.delete(sessionId)) return false;
+        // A root that was pinned earlier can be that of the project in which the session was deleted.
+        clearDeletedSessionRoutingState(sessionId);
+        return true;
+    };
     const confirmDeletion = async (sessionId: string, projectRoot: string): Promise<void> => {
         await resendDeletionOf(moduleClient, sessionId).catch(() => {});
         if (openDeletionOf(moduleClient, sessionId, heldSessions.get(sessionId)?.deletion)) {
