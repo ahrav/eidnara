@@ -503,6 +503,80 @@ impl Reader<'_> {
         }
     }
 
+    /// Reads a `copy_file_range` between two files of the record as one write to the target: of the bytes that the
+    /// record's calls left in the source, and of zeros where the source holds bytes that no traced call wrote, as a
+    /// file written through a mapping does. A copy at a stated offset, or on a descriptor the record does not hold,
+    /// is not read.
+    fn copy(&mut self, args: &[&str], result: &str) {
+        let (from, from_path) = descriptor(args[0]);
+        let (to, to_path) = descriptor(args[2]);
+        let Some(copied) = leading_number(result) else {
+            return;
+        };
+        let handles = (
+            from.and_then(|fd| self.handles.get(&fd).copied()),
+            to.and_then(|fd| self.handles.get(&fd).copied()),
+        );
+        let (
+            Some(Handle::File {
+                ino: source,
+                position: read_at,
+                ..
+            }),
+            Some(Handle::File {
+                ino,
+                position,
+                append,
+            }),
+        ) = handles
+        else {
+            if self.inside(&to_path) {
+                self.skip("copy_file_range on a descriptor the record does not hold");
+            }
+            return;
+        };
+        if !self.held_at(&from_path) || !self.held_at(&to_path) {
+            return self.skip("copy_file_range across the scratch directory's edge");
+        }
+        if args[1] != "NULL" || args[3] != "NULL" {
+            return self.skip("copy_file_range at a stated offset");
+        }
+        let start = self.positions[read_at];
+        self.positions[read_at] = start + copied;
+        if copied == 0 {
+            return;
+        }
+        let mut held: Vec<u8> = Vec::new();
+        for (op, _) in &self.record.ops {
+            match op {
+                Op::Write { ino, offset, data } if *ino == source => {
+                    let at = usize::try_from(*offset).expect("an offset");
+                    if held.len() < at + data.len() {
+                        held.resize(at + data.len(), 0);
+                    }
+                    held[at..at + data.len()].copy_from_slice(data);
+                }
+                Op::Truncate { ino, size } if *ino == source => {
+                    held.resize(usize::try_from(*size).expect("a size"), 0);
+                }
+                _ => {}
+            }
+        }
+        let start = usize::try_from(start).expect("an offset");
+        let mut data = vec![0; usize::try_from(copied).expect("a length")];
+        let known = held.get(start..).unwrap_or(&[]);
+        let known = &known[..known.len().min(data.len())];
+        data[..known.len()].copy_from_slice(known);
+        let offset = if append {
+            self.sizes[ino]
+        } else {
+            self.positions[position]
+        };
+        self.positions[position] = offset + copied;
+        self.sizes[ino] = self.sizes[ino].max(offset + copied);
+        self.push(Op::Write { ino, offset, data });
+    }
+
     fn mkdir(&mut self, path: &str, mode: u32) {
         if !self.inside(path) {
             return;
@@ -588,6 +662,7 @@ impl Reader<'_> {
             "write" | "pwrite64" | "writev" | "pwritev" | "pwritev2" => {
                 self.write(name, args, result);
             }
+            "copy_file_range" => self.copy(args, result),
             "lseek" => {
                 let moved = (descriptor(args[0]).0, leading_number(result));
                 if let (Some(fd), Some(to)) = moved
