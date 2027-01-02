@@ -2438,9 +2438,9 @@ describe("executeEidnaraMemory get of an earlier version", () => {
 
     test.each([
         [1, [note("1", "2")], []],
-        // The lookup went to another daemon than the one that served the head.
-        [2, undefined, [id("1")]],
-    ])("a connection that changes with reply %i decides whether a lookup counts", async (changesAt, notes, missing) => {
+        // The lookup went to another daemon than the one that served the head, whose marks say nothing of that head.
+        [2, ["The daemon did not say which of these memories are marked stale."], [id("1")]],
+    ])("a connection that changes with reply %i decides whether a lookup and the marks count", async (changesAt, notes, missing) => {
         const { kernel, transport, client } = harness();
         kernel.seedDecision(seed("1"));
         kernel.seedCorrection(id("1"), seed("2"));

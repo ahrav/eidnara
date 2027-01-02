@@ -1095,8 +1095,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         let newest = await readNewestVersions(client, unread, returnedIds, read.knownAsOf, signal);
         if (unread.length > 0 && signal?.aborted)
             return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
-        if (client.connectionIdentity() !== connection)
-            newest = { heads: [], rows: [], truncated: false };
+        const isMoved = client.connectionIdentity() !== connection;
+        if (isMoved) newest = { heads: [], rows: [], truncated: false };
         read.truncated ||= newest.truncated;
         for (const row of newest.rows) returnedIds.add(row.object.object_id);
         // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
@@ -1109,8 +1109,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const heads = newest.heads.filter(([, head]) => foundIds.has(head));
         const answered = new Set([...foundIds, ...heads.map(([id]) => id)]);
         const notes = heads.map(([id, head]) => earlierVersionText(id, head));
-        // A row says that it is labeled and not why, so the daemon is asked, as a search asks it.
-        const stale = await readStaleMarks(client, found, signal);
+        // A row says that it is labeled and not why, so the daemon is asked, as a search asks it. One that came behind the
+        // read would answer for a store of its own.
+        const isUntold = isMoved && found.some((row) => row.labeled);
+        const stale = isUntold ? undefined : await readStaleMarks(client, found, signal);
         if (stale === undefined)
             notes.push("The daemon did not say which of these memories are marked stale.");
         const viewOf = (row: ReadRow): Record<string, unknown> => ({
