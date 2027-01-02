@@ -15,7 +15,8 @@ use host_runtime::wire::{ByteBudget, ByteCharge};
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
-    CommitIntent, CommitReadTarget, KernelError, KernelStore, ProviderEgress, Sensitivity,
+    CommitIntent, CommitReadIncarnation, CommitReadTarget, KernelError, KernelStore,
+    ProviderEgress, Sensitivity,
 };
 use serde_json::{Value, json};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -783,9 +784,11 @@ impl SourceCapture {
                 return Ok(true);
             }
             let (class, rows) = (OccurrenceClass::RepositoryDocuments, DOCUMENT_PAGE_ROWS);
-            let (_, (page, failed)) = store.preview_within_budget(&budget, |preview| {
-                preview.sound_source_descriptors(class, Some(after), rows)
-            })?;
+            let (_, (history, (page, failed))) =
+                store.preview_within_budget(&budget, |preview| {
+                    let page = preview.sound_source_descriptors(class, Some(after), rows)?;
+                    Ok((preview.incarnation(), page))
+                })?;
             *unsound += failed;
             for row in &page.rows {
                 let path = crate::git_reconcile::identity_field(row, "relative_path");
@@ -800,8 +803,8 @@ impl SourceCapture {
                     return Ok(true);
                 }
                 let id = &row.object_id;
-                match CaptureJob::retire_document(store, &budget, id, LEFT_THE_LIST) {
-                    Ok(()) => *ended += 1,
+                match CaptureJob::retire_document(store, &budget, history, id, LEFT_THE_LIST) {
+                    Ok(is_ended) => *ended += usize::from(is_ended),
                     Err(KernelError::CorruptCanonicalRow) => *unsound += 1,
                     Err(error) => return Err(error),
                 }
@@ -1318,7 +1321,9 @@ impl CaptureJob {
                 return kernel_end(error);
             }
         };
-        let retire = |id: &str, cause: &str| Self::retire_document(store, &self.budget, id, cause);
+        let history = plan.history;
+        let retire =
+            |id: &str, cause: &str| Self::retire_document(store, &self.budget, history, id, cause);
         // Every stale row retires in its own commit before the current lineage publishes, so a crash between the two leaves the path with no live row rather than two.
         for object_id in plan.stale {
             if let Err(error) = retire(&object_id, "repository identity changed") {
@@ -1417,6 +1422,7 @@ impl CaptureJob {
             let settled_paths: Vec<&str> = settled.iter().map(DocumentPath::as_str).collect();
             let stale = stale_documents(preview, project_id, repository_id, &settled_paths)?;
             Ok(DocumentPlan {
+                history: preview.incarnation(),
                 steps,
                 stale,
                 swept,
@@ -1514,49 +1520,72 @@ impl CaptureJob {
         composed: &ComposedReads,
     ) -> Result<(), KernelError> {
         let project_id = self.slot.session.project_id.as_str();
-        let (_, unlisted) = store.preview_within_budget(&self.budget, |preview| {
+        let (_, (history, unlisted)) = store.preview_within_budget(&self.budget, |preview| {
             // Every documents batch reads here first: a repeat that finds its documents published or retired confirms the writes of the attempts before it.
             preview.record_acknowledged_tip()?;
+            let history = preview.incarnation();
             if composed.list_refused {
-                return Ok(Vec::new());
+                return Ok((history, Vec::new()));
             }
-            document_rows(preview, project_id, |_, path| {
+            let unlisted = document_rows(preview, project_id, |_, path| {
                 !(composed.reads.iter()).any(|(listed, _)| listed.as_str() == path)
-            })
+            })?;
+            Ok((history, unlisted))
         })?;
         for object_id in unlisted {
-            Self::retire_document(store, &self.budget, &object_id, LEFT_THE_LIST)?;
+            Self::retire_document(store, &self.budget, history, &object_id, LEFT_THE_LIST)?;
             self.capture.counters.add(Count::DocumentsRetired, 1);
         }
         Ok(())
     }
 
-    /// Retires the revision `object_id` of a document where it is live, and in the same commit the evidence it cites where no other live row cites it, within `budget`; the receipt is keyed by the revision, so a retry replays it, and so does a maintenance pass behind a session.
+    /// Retires the revision `object_id` of a document, which the caller read live in `history`, and in the same commit the evidence it cites where no other live row cites it, within `budget`, and returns whether this call ended it. One that has ended since is left, with the evidence that its end left standing, and no receipt tells of an end that was none. The receipt is keyed by the revision, so a retry replays it; one beside a live row is [`KernelError::CorruptCanonicalRow`].
     fn retire_document(
         store: &KernelStore,
         budget: &EvalBudget,
+        history: CommitReadIncarnation,
         object_id: &str,
         cause: &str,
-    ) -> Result<(), KernelError> {
+    ) -> Result<bool, KernelError> {
         let digest = kernel::source_identity::identity_digest(object_id.as_bytes());
-        store
-            .commit_within_budget(
-                budget,
-                CommitIntent {
-                    producer: PRODUCER.to_owned(),
-                    operation_key: format!("source-document-retire:{digest}"),
-                    request_digest: digest,
-                    actor: "repository".to_owned(),
-                    cause: cause.to_owned(),
-                },
-                |envelope| {
-                    let cited = envelope.source_descriptor_evidence(object_id)?;
-                    retire_descriptors(envelope, &[object_id.to_owned()])?;
-                    retire_uncited_evidence(envelope, cited.iter().map(|(_, evidence)| evidence))?;
-                    Ok(String::new())
-                },
-            )
-            .map(|_| ())
+        let is_live = |envelope: &kernel::Envelope<'_>| -> Result<bool, KernelError> {
+            let state = envelope.object_state(object_id)?;
+            Ok(state.is_some_and(|state| state.object.invalidated_commit_seq.is_none()))
+        };
+        let mut has_ended = false;
+        let receipt = store.commit_within_budget(
+            budget,
+            CommitIntent {
+                producer: PRODUCER.to_owned(),
+                operation_key: format!("source-document-retire:{digest}"),
+                request_digest: digest,
+                actor: "repository".to_owned(),
+                cause: cause.to_owned(),
+            },
+            |envelope| {
+                // A restore can give the id to another document.
+                store.require_incarnation(history)?;
+                has_ended = !is_live(envelope)?;
+                if has_ended {
+                    return Err(KernelError::NotFound);
+                }
+                let cited = envelope.source_descriptor_evidence(object_id)?;
+                envelope.retire_observation(object_id)?;
+                retire_uncited_evidence(envelope, cited.iter().map(|(_, evidence)| evidence))?;
+                Ok(String::new())
+            },
+        );
+        if has_ended {
+            return Ok(false);
+        }
+        if !receipt?.replayed {
+            return Ok(true);
+        }
+        let (_, stands) = store.preview_within_budget(budget, |preview| is_live(preview))?;
+        if stands {
+            return Err(KernelError::CorruptCanonicalRow);
+        }
+        Ok(false)
     }
 
     /// Every unit of the window, in record order, but for the results of transient tools, which are counted, and answers and comments older than [`MAX_ANSWER_OR_COMMENT_AGE_MS`], with the charges for copies beyond the window share the offer charged; a record the adapter refuses contributes none and is counted. `None` once the budget refuses a unit's copy, which the adapter drops before building the next one.
@@ -1912,6 +1941,8 @@ struct InventoryCursor {
 }
 
 struct DocumentPlan {
+    /// The history that the plan's rows were read in.
+    history: CommitReadIncarnation,
     /// Each read's step under the project's repository identity, in read order.
     steps: Vec<DocumentStep>,
     /// The live rows of the inventoried paths under another repository identity, which retire before any step runs.

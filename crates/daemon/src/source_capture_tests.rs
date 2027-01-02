@@ -4708,6 +4708,32 @@ fn list_of(paths: &[&str]) -> Option<Vec<DocumentPath>> {
     Some(crate::project_docs::admit_document_paths(paths).unwrap())
 }
 
+/// A maintenance pass by `listed`, held where it has chosen the first row to end and has not ended it. The answer lets it go on and gives its own.
+fn held_pass(
+    handler: &Handler,
+    listed: Option<Vec<DocumentPath>>,
+) -> impl FnOnce() -> Result<bool, kernel::KernelError> {
+    let (capture, store) = (Arc::clone(&handler.source_capture), kernel_store(handler));
+    let ((reached, at), (go, goes)) = (mpsc::channel(), mpsc::channel());
+    let asked = std::cell::Cell::new(0);
+    // Asked at the start, ahead of the page, and behind the list's second read.
+    let cancelled = move || {
+        asked.set(asked.get() + 1);
+        if asked.get() == 3 {
+            reached.send(()).unwrap();
+            goes.recv().unwrap();
+        }
+        false
+    };
+    let listed = UserConsent::of(move || listed.clone());
+    let pass = std::thread::spawn(move || capture.end_unlisted(&store, &listed, &cancelled));
+    at.recv().expect("the pass chooses a row");
+    move || {
+        go.send(()).unwrap();
+        pass.join().unwrap()
+    }
+}
+
 /// Writes the user's file under `home`, with memory and both switches that store documents at `on`.
 fn write_list(home: &Path, on: bool, files: &[&str]) {
     let switch = json!({ "enabled": on });
@@ -4908,6 +4934,78 @@ async fn a_list_that_grows_ahead_of_an_end_keeps_the_copy() {
     assert_eq!(left(), (0, tip + 3));
 }
 
+/// Between a pass's choice of a row and its end, a session ends the row, or puts a newer revision in its place while a memory cites the old text. The pass leaves the row as the session left it, with the text that the newer revision left standing, and writes nothing. It rejects an end by the id alone, which takes that text once the memory is gone, and a commit that says of an end that was none.
+#[tokio::test]
+async fn a_row_that_ended_since_the_pass_chose_it_is_left() {
+    let (handler, _dir, project) = capture_handler(docs_config(&["GUIDE.md"]), true).await;
+    std::fs::write(project.join("GUIDE.md"), "# first\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let first = captured_document(&store, "GUIDE.md");
+    cite(&store, &project, "mem-cites", &first);
+
+    let goes_on = held_pass(&handler, list_of(&[]));
+    std::fs::write(project.join("GUIDE.md"), "# second\n").unwrap();
+    document_pass(&handler, "base-2").await;
+    store
+        .commit(kernel_route_fixtures::intent("end"), |envelope| {
+            envelope.retire_decision("mem-cites")?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let second = captured_document(&store, "GUIDE.md");
+    let rows = [first, second];
+    assert_eq!(evidence_is_live(&store, &rows), [true; 2]);
+    let tip = store.tip();
+    assert_eq!(goes_on(), Ok(false));
+    assert_eq!(store.tip(), tip);
+    assert_eq!(evidence_is_live(&store, &rows), [true; 2]);
+
+    let goes_on = held_pass(&handler, list_of(&[]));
+    rebind(&handler, &project, docs_config(&[]));
+    document_pass(&handler, "base-3").await;
+    assert_eq!(captured_paths(&store), [""; 0]);
+    let tip = store.tip();
+    assert_eq!(goes_on(), Ok(false));
+    assert_eq!(store.tip(), tip);
+    assert_eq!(evidence_is_live(&store, &rows), [true, false]);
+}
+
+/// A restore between a pass's choice of a row and its end gives the row's id to the document that the restored history captures. The pass ends nothing of that history by the earlier choice, and the next one reads its rows anew. It rejects an end that does not ask for the history that the row was read in.
+#[tokio::test]
+async fn a_restore_behind_the_choice_of_a_row_leaves_the_restored_history() {
+    let (handler, _dir, project) = capture_handler(docs_config(&["GUIDE.md"]), true).await;
+    let store = kernel_store(&handler);
+    let backups = tempfile::tempdir().unwrap();
+    let private = <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o700);
+    std::fs::set_permissions(backups.path(), private).unwrap();
+    let backup = store
+        .backup(kernel::BackupRequest {
+            destination_directory: backups.path().to_path_buf(),
+            deadline: Instant::now() + Duration::from_secs(30),
+            capture_pin_expires_at: None,
+        })
+        .unwrap();
+    std::fs::write(project.join("GUIDE.md"), "# guide\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let chosen = captured_document(&store, "GUIDE.md");
+
+    let goes_on = held_pass(&handler, list_of(&[]));
+    store.restore(&backup.destination_path).unwrap();
+    handler.source_capture.forget_memo_for_test();
+    document_pass(&handler, "base-2").await;
+    let restored = captured_document(&store, "GUIDE.md");
+    assert_eq!(restored.object_id, chosen.object_id);
+    let tip = store.tip();
+    assert_eq!(goes_on(), Err(kernel::KernelError::InvalidInput));
+    assert_eq!(store.tip(), tip);
+    assert_eq!(captured_paths(&store), ["GUIDE.md"]);
+    let emptied = UserConsent::of(|| list_of(&[]));
+    let capture = &handler.source_capture;
+    assert_eq!(capture.end_unlisted(&store, &emptied, &|| false), Ok(true));
+    assert_eq!(captured_paths(&store), [""; 0]);
+}
+
 /// A walk goes page by page, asks for a shutdown ahead of each, and goes on where the call before it stopped, so that rows which stay do not hold a later page back for good. Of 260 captured documents one at least stands behind the first page of 256. It rejects a pass of one page, a walk that begins anew behind a stop, and one that reads the rows again with list and tip unchanged.
 #[tokio::test]
 async fn a_walk_goes_on_behind_the_page_it_stopped_at() {
@@ -4943,7 +5041,7 @@ async fn a_walk_goes_on_behind_the_page_it_stopped_at() {
     assert_eq!(captured_paths(&store), left);
 }
 
-/// A row that the Kernel cannot read stays and is told once for a list and a tip, and the copies of other projects beside it end. It rejects a pass that such a row ends.
+/// A row that the Kernel cannot read, and one whose receipt says that it ended while it stands, stay and are told once for a list and a tip, and the copies of other projects beside them end. It rejects a pass that one such row ends, and one that counts a repeated receipt as an end.
 #[tokio::test]
 async fn a_row_that_fails_its_checks_holds_no_other_copy_back() {
     let (handler, dir, project) = capture_handler(capture_config(true), true).await;
@@ -4968,9 +5066,18 @@ async fn a_row_that_fails_its_checks_holds_no_other_copy_back() {
     let kernel_db = rusqlite::Connection::open(kernel_db).unwrap();
     let broken = "UPDATE observations SET observation_payload=x'00' WHERE object_id=?1";
     assert_eq!(kernel_db.execute(broken, [ids[1]]), Ok(1));
-    assert_eq!(pass(), (Ok(false), 4, 1));
+    let digest = kernel::source_identity::identity_digest(ids[2].as_bytes());
+    let told = kernel::CommitIntent {
+        producer: source_capture::PRODUCER.to_owned(),
+        operation_key: format!("source-document-retire:{digest}"),
+        request_digest: digest,
+        actor: "repository".to_owned(),
+        cause: "an end that was none".to_owned(),
+    };
+    store.commit(told, |_| Ok(String::new())).unwrap();
+    assert_eq!(pass(), (Ok(false), 3, 2));
     // The tip has moved by the ends, so the next pass walks once more, and the one behind it does not.
-    assert_eq!(pass(), (Ok(false), 0, 1));
+    assert_eq!(pass(), (Ok(false), 0, 2));
     assert_eq!(pass(), (Ok(false), 0, 0));
 }
 
