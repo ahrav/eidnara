@@ -30,6 +30,8 @@ mod gateway_process;
 mod host_records;
 #[path = "portable_build/host_references.rs"]
 mod host_references;
+#[path = "portable_build/last_release.rs"]
+mod last_release;
 #[path = "portable_build/resumed.rs"]
 mod resumed;
 #[path = "portable_gateway/resumed_task.rs"]

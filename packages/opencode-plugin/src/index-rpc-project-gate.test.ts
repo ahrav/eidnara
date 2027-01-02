@@ -7,6 +7,7 @@ import {
     __resetProjectIdentityForTests,
     __setProjectIdentityTestHooks,
 } from "./features/context/project-identity";
+import * as sessionHooks from "./plugin/hooks/create-session-hooks";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
 import {
@@ -77,6 +78,33 @@ describe("RPC server project gate in the plugin entry", () => {
         try {
             expect(rpcStartSpy).toHaveBeenCalledTimes(1);
         } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    // Rejects an entry that hands the passes no limit, one that reads the configuration once, and one that takes a later
+    // change of that object for a provider whose options OpenCode has resolved, by which its own calls go.
+    test("the passes read the limits that OpenCode resolved, and its configuration until they come", async () => {
+        __setProjectIdentityTestHooks({ homeDirectory: () => join(tmpdir(), "not-the-project") });
+        writeFileSync(
+            join(directory, "opencode.json"),
+            JSON.stringify({ compaction: { auto: false, prune: false } }),
+        );
+        const made = spyOn(sessionHooks, "createSessionHooksAsync");
+        const hooks = await (await freshPluginServer())({ directory, client: fakeClient() });
+        try {
+            const limits = made.mock.calls[0]?.[0].liveSessionState.modelLimits;
+            const of = (timeout: number) => ({ options: { timeout } });
+            const config = { provider: { anthropic: of(1500), openai: of(1600) } };
+            await (hooks.config as (config: unknown) => Promise<void>)(config);
+            expect(limits?.requestTimeouts?.()).toEqual({ anthropic: 1500, openai: 1600 });
+            config.provider.openai = of(1700);
+            expect(limits?.requestTimeouts?.()).toEqual({ anthropic: 1500, openai: 1700 });
+            limits?.onProviders?.([{ id: "anthropic", ...of(700) }], Number.MAX_SAFE_INTEGER);
+            config.provider.anthropic = of(900);
+            expect(limits?.requestTimeouts?.()).toEqual({ anthropic: 700, openai: 1700 });
+        } finally {
+            made.mockRestore();
             await disposeInstance(hooks, directory);
         }
     });

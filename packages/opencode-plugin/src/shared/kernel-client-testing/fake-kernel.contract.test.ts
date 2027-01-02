@@ -186,7 +186,7 @@ describe("FakeKernel matches the daemon replies recorded in kernel_routes.rs", (
             ],
             tokens: [],
         });
-        expect(missing).toEqual(commitInvalidNotFound);
+        expect(missing).toEqual({ ...commitInvalidNotFound, isRefusal: true });
 
         const notAdvanced = await h.client().commit({
             ...intent("supersede-same-revision"),
@@ -199,7 +199,7 @@ describe("FakeKernel matches the daemon replies recorded in kernel_routes.rs", (
             ],
             tokens: [],
         });
-        expect(notAdvanced).toEqual(commitInvalidRevision);
+        expect(notAdvanced).toEqual({ ...commitInvalidRevision, isRefusal: true });
     });
 
     test("a client-shaped merge names the survivor once in merged", async () => {
@@ -262,7 +262,7 @@ describe("FakeKernel matches the daemon replies recorded in kernel_routes.rs", (
         const laundered = await h
             .client()
             .revise("decision-object-1", decisionSpec(2), intent("fold-down"));
-        expect(laundered).toEqual(commitInvalidAdmissionPolicy);
+        expect(laundered).toEqual({ ...commitInvalidAdmissionPolicy, isRefusal: true });
         expect(h.kernel.tip).toBe(tip);
     });
 
@@ -283,7 +283,7 @@ describe("FakeKernel matches the daemon replies recorded in kernel_routes.rs", (
         const duplicate = await h
             .client()
             .revise("decision-object-1", decisionSpec(2), intent("supersede-retired"));
-        expect(duplicate).toEqual(commitInvalidAlreadyExists);
+        expect(duplicate).toEqual({ ...commitInvalidAlreadyExists, isRefusal: true });
         expect(h.kernel.tip).toBe(tip);
     });
 
