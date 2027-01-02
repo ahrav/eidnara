@@ -724,6 +724,11 @@ impl TierConfig {
         tools
     }
 
+    /// The tools that are withheld by this read of the user's file.
+    fn withheld(&self) -> TransientTools {
+        (self.transient_tools()).unwrap_or_else(|_| self.every_tool())
+    }
+
     /// Adds the tools that this read of the user's file lists to `effective`, or every tool, with the warning, where the list cannot be read.
     fn lists_tools_in(&self, effective: &mut DaemonConfig, warnings: &mut Vec<String>) {
         match self.transient_tools() {
@@ -803,7 +808,8 @@ pub struct ConfigCache {
     given_up: Vec<(PathBuf, Instant)>,
     /// The same for each project's no to the review, for which a load that misses the file has no review.
     reviews_off: Vec<(PathBuf, Instant)>,
-    kept_list: Option<KeptList>,
+    /// One for each of the two names that the user's file can have.
+    kept_lists: Vec<KeptList>,
     merged: Option<MergedConfig>,
     /// The log's line on the user's file, without its time; empty ahead of the first. A read ahead of the one admitted since, and a document that stands in for its missing file, leave it. In the cache the routes' loads share, it is the line last written.
     user_line: String,
@@ -891,14 +897,18 @@ impl Admitted {
     }
 }
 
-/// The user's list as a route's load last read it, with the file it is of: every tool where it could not be read. It is no part of an admission, since a file that is refused or cannot be parsed has one too. While the file is gone it holds for every load, until two lookups that lie apart as [`Admitted::misses_file`] has it have missed the file, and none of the file's other settings holds with it.
+/// What a route's loads withhold by the user's list in the newest version of one file that they read. It is no part of an admission, since a file that is refused or cannot be parsed has a list too. While the file is gone it holds for every load, until two lookups that lie apart as [`Admitted::misses_file`] has it have missed the file, and none of the file's other settings holds with it.
 #[derive(Debug, Clone)]
 struct KeptList {
-    path: PathBuf,
+    /// The version, by the change time of its stamp.
+    tier: Arc<TierConfig>,
+    /// What that version lists, until the file counts as removed. Two that share a stamp list both.
     tools: TransientTools,
-    /// The reads that make up `tools`, each with when its lookup began and ended: the last one that found a file, also one that lists nothing, and those that overlap it. One that found the `.json` alone says nothing of the `.jsonc`, so an empty list of that one stays beside it.
-    reads: Vec<(Arc<TierConfig>, Instant, Instant)>,
-    /// When the last of these lookups ended.
+    /// Whether a load in flight with the one of `tier` could not open the file. It adds every tool.
+    is_unopened: bool,
+    /// The highest load number begun when this was last set. A load of a higher number read behind that.
+    at: u64,
+    /// When the last lookup that found the file ended.
     seen: Instant,
     /// When the lookup that first missed the file behind that began and ended.
     missed: Option<(Instant, Instant)>,
@@ -1224,7 +1234,7 @@ impl ConfigCache {
             let mut admitting = cache.lock().expect("config mutex");
             let begun = admitting.loads;
             if let Some((_, user)) = &user {
-                kept_list = admitting.list_of_a_missing_file(user, looked);
+                kept_list = admitting.list_of_a_missing_file(load, user, looked);
             }
             if let (Some(held), Some((_, user))) = (&mut admitting.admitted_user, &mut user) {
                 let read = Arc::clone(user);
@@ -1340,58 +1350,73 @@ impl ConfigCache {
         config
     }
 
-    /// The list that stands for the user's file, where `read`, whose lookup began and ended at `looked`, misses the file it is of. Any other read leaves its own list for the loads to come, unless its lookup ended ahead of the last one that saw the file. Where the two overlap, nothing tells which file is the older one, so both lists are left, whichever ended or comes here first.
+    /// The tools that are withheld for the files of the user's that `read`, whose lookup began and ended at `looked`, misses. What it found instead is kept for the loads to come. Of two loads in flight together nothing tells which one read last, so the version with the later change time stands, as for an admission ([`Admitted::gives_way_to`]), whichever load comes here first.
     fn list_of_a_missing_file(
         &mut self,
+        load: u64,
         read: &Arc<TierConfig>,
         looked: (Instant, Instant),
     ) -> Option<TransientTools> {
-        let (began, mut ended) = looked;
-        if let Some(kept) = &mut self.kept_list {
-            // A save can have the file aside, so this says nothing of the list of an earlier lookup.
-            if kept.tools.is_empty() && read.is_absent() {
-                return None;
+        let (began, ended) = looked;
+        let mut withheld = TransientTools::default();
+        let missed = self.kept_lists.iter_mut();
+        for kept in missed.filter(|kept| read.misses(&kept.tier.path)) {
+            // A version that stands in for a refused one names tools too. The first miss takes them in, since the absence can be admitted in its place behind that.
+            if let Some(held) = &self.admitted_user {
+                kept.tools.add(&held.tier.withheld());
             }
-            if !kept.tools.is_empty() && read.misses(&kept.path) {
-                let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
-                let young = (kept.missed)
-                    .filter(|(first, _)| ended.saturating_duration_since(*first) <= upper_age);
-                let is_removed = young.is_some_and(|(_, missed)| {
-                    began.saturating_duration_since(missed) >= REMOVAL_WAIT
-                });
-                if !is_removed {
-                    if young.is_none() && began > kept.seen {
-                        kept.missed = Some(looked);
-                    }
-                    return Some(kept.tools.clone());
-                }
-            } else if (kept.reads.iter())
-                .any(|(newer, from, _)| ended <= *from && !newer.misses(&read.path))
-            {
-                return None;
+            let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
+            let young = (kept.missed)
+                .filter(|(first, _)| ended.saturating_duration_since(*first) <= upper_age);
+            let is_removed = young
+                .is_some_and(|(_, missed)| began.saturating_duration_since(missed) >= REMOVAL_WAIT);
+            if is_removed {
+                (kept.tools, kept.is_unopened) = Default::default();
             }
-        }
-        let mut tools = read.transient_tools().unwrap_or_else(|_| read.every_tool());
-        let mut reads = vec![(Arc::clone(read), began, ended)];
-        let kept = self.kept_list.take();
-        let missed = kept.as_ref().and_then(|kept| kept.missed);
-        for was in kept.into_iter().flat_map(|kept| kept.reads) {
-            let list = (was.0.transient_tools()).unwrap_or_else(|_| was.0.every_tool());
-            if began < was.2 || (list.is_empty() && read.misses(&was.0.path)) {
-                tools.add(&list);
-                ended = ended.max(was.2);
-                reads.push(was);
+            if young.is_none() && began > kept.seen {
+                kept.missed = Some(looked);
+            }
+            withheld.add(&kept.tools);
+            if kept.is_unopened {
+                withheld.add(&TransientTools::every());
             }
         }
-        self.kept_list = (!tools.is_empty() || !read.is_absent()).then(|| KeptList {
-            path: read.path.clone(),
-            tools,
-            reads,
-            seen: ended,
-            // A miss that began behind these lookups still counts.
-            missed: missed.filter(|(first, _)| ended < *first),
+        if !read.is_absent() {
+            self.keep_list(load, read, ended);
+        }
+        (!withheld.is_empty()).then_some(withheld)
+    }
+
+    /// Keeps what `read`, a file of the user's that `load` found by `ended`, lists, for a save that has the file aside.
+    fn keep_list(&mut self, load: u64, read: &Arc<TierConfig>, ended: Instant) {
+        // A load that began behind the value of an `eidnara.json` and found the `eidnara.jsonc` goes by that one alone.
+        (self.kept_lists).retain(|kept| {
+            load <= kept.at || read.misses(&kept.tier.path) || kept.tier.path == read.path
         });
-        None
+        let changed = |tier: &TierConfig| tier.stamp.as_ref().map(|stamp| stamp.ctime);
+        let mut new = KeptList {
+            tier: Arc::clone(read),
+            tools: read.withheld(),
+            is_unopened: read.stamp.is_none(),
+            at: self.loads,
+            seen: ended,
+            missed: None,
+        };
+        let was = (self.kept_lists.iter()).position(|kept| kept.tier.path == read.path);
+        if let Some(was) = was.map(|at| self.kept_lists.swap_remove(at)) {
+            // A miss that began behind this lookup still counts.
+            new.missed = was.missed.filter(|(first, _)| ended < *first);
+            if load <= was.at {
+                match changed(&was.tier).cmp(&changed(read)) {
+                    std::cmp::Ordering::Greater => (new.tier, new.tools) = (was.tier, was.tools),
+                    std::cmp::Ordering::Equal => new.tools.add(&was.tools),
+                    std::cmp::Ordering::Less => {}
+                }
+                new.is_unopened |= was.is_unopened;
+                new.seen = ended.max(was.seen);
+            }
+        }
+        self.kept_lists.push(new);
     }
 
     /// Writes the line on the user's file that a daemon's start owes, unless a route's load wrote one first. It admits nothing: a document admitted at the start would stand in for a file that breaks ahead of the first route.
@@ -1821,7 +1846,12 @@ impl ConfigCache {
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
         }
-        // The user's file as it stands says whether the list can be read. A document that stands in for it adds its tools.
+        // The user's file as it stands says whether the list can be read. A document that stands in for it adds what it withholds, also where its own list could not be read. No line says that cause, which the file does not have.
+        if !user_rejections.is_empty()
+            && let Some(held) = &self.admitted_user
+        {
+            effective.transient_tools.add(&held.tier.withheld());
+        }
         if user_path.is_some() {
             self.user.lists_tools_in(&mut effective, &mut warnings);
         }
@@ -13769,7 +13799,7 @@ mod interleaved_loads {
         let missed = |age| {
             let missed = Instant::now().checked_sub(age).unwrap();
             let mut cache = fixture.cache.lock().unwrap();
-            cache.kept_list.as_mut().unwrap().missed = Some((missed, missed));
+            cache.kept_lists[0].missed = Some((missed, missed));
         };
         for _ in 0..2 {
             missed(crate::OPEN_LOAD_BOUND + REMOVAL_WAIT + Duration::from_millis(1));
@@ -13779,19 +13809,19 @@ mod interleaved_loads {
         let removed = fixture.load_discovered();
         assert_eq!(removed.transient_tools, TransientTools::default());
         assert!(!removed.opt_out_missing);
-        // A read whose lookup ended ahead of the last one that saw the file leaves the list of that one.
-        let early = Instant::now();
+        // The older version of the file, which a load in flight beside the last one read, leaves that one's list.
         let other = r#"{ "retention": { "transient_tools": ["ledger"] } }"#;
         std::fs::write(&fixture.user, other).unwrap();
         let (_, stale) = fixture.read(None, &Arc::default()).unwrap();
         std::fs::write(&fixture.user, text).unwrap();
         assert!(fixture.load_discovered().transient_tools.matches("vault"));
         let mut cache = fixture.cache.lock().unwrap();
-        assert_eq!(cache.list_of_a_missing_file(&stale, (early, early)), None);
-        assert!(cache.kept_list.as_ref().unwrap().tools.matches("vault"));
+        let (load, now) = (cache.loads, Instant::now());
+        assert_eq!(cache.list_of_a_missing_file(load, &stale, (now, now)), None);
+        assert!(cache.kept_lists[0].tools.matches("vault"));
     }
 
-    /// A load reads a file that lists nothing. Ahead of its end the file gets a list, and a load beside it reads that. The list holds all the same while the file is gone for a save. A load that begins behind both lets it go. So it does where the load that read the older list ends last and is remembered first. Rejects a cache that keeps the list of the lookup that ended last, or of the one that came first.
+    /// A load reads a file that lists nothing. Ahead of its end the file gets a list, and a load beside it reads that. The list holds all the same while the file is gone for a save. A load that begins behind both lets it go. Rejects a cache that keeps the list of the lookup that ended last.
     #[test]
     fn a_list_outlasts_a_look_that_began_ahead_of_it() {
         for text in [
@@ -13822,84 +13852,143 @@ mod interleaved_loads {
             std::fs::remove_file(&fixture.user).unwrap();
             let emptied = fixture.load_discovered();
             assert_eq!(emptied.transient_tools, TransientTools::default(), "{text}");
-
-            let read = |text: &str| {
-                std::fs::write(&fixture.user, text).unwrap();
-                fixture.read(None, &Arc::default()).unwrap().1
-            };
-            let lists = |tool| format!(r#"{{ "retention": {{ "transient_tools": ["{tool}"] }} }}"#);
-            let [past, older, newer, late] =
-                [&lists("quill"), &lists("ledger"), text, text].map(read);
-            std::fs::remove_file(&fixture.user).unwrap();
-            let (_, absent) = fixture.read(None, &Arc::default()).unwrap();
-            let start = Instant::now();
-            let at = |ms| start + Duration::from_millis(ms);
-            let mut cache = ConfigCache::default();
-            for (read, looked) in [
-                (older, (at(2), at(5))),
-                (newer, (at(3), at(4))),
-                (past, (at(0), at(1))),
-            ] {
-                assert_eq!(cache.list_of_a_missing_file(&read, looked), None);
-            }
-            let kept = cache
-                .list_of_a_missing_file(&absent, (at(6), at(7)))
-                .unwrap();
-            assert!(kept.matches("ledger") && kept.matches("vault"), "{text}");
-            // The list of a lookup that ended ahead of both is left out. The block twice lists every tool.
-            assert_eq!(kept.matches("quill"), kept.matches("zeta"), "{text}");
-            // A read that comes here behind the miss, and saw the file ahead of it, does not put off the removal.
-            let look = cache.list_of_a_missing_file(&late, (at(4), at(5)));
-            assert_eq!(look, None);
-            let behind = at(7) + REMOVAL_WAIT;
-            let removed = cache.list_of_a_missing_file(&absent, (behind, behind));
-            assert_eq!(removed, None, "{text}");
         }
     }
 
-    /// What a save gap finds listed, by the lookups that merged ahead of it in their order, each with its begin and its end. Rejects a cache that forgets when it read an empty list, so that an older lookup brings its own back behind a repair, one that hands a list on from lookup to lookup once the one that read it has ended ahead, one whose union depends on which of two comes first, and one that takes the instant of a save for an empty list.
+    /// What a save gap finds listed behind loads that were in flight together, by the versions of the files that they read, each with its change time. Each case is run in every order in which the loads can come to the cache, and gives one answer. Rejects a cache that goes by the order of the loads in any way, one that forgets an empty list, so that an older version brings its own back behind a repair, one whose union of two versions of one stamp depends on which comes first, one that takes the instant of a save, or an `eidnara.json` found in it, for an empty list, one that lets go of the `.json`'s list with the other, and one that forgets a file that could not be opened.
     #[test]
-    fn a_save_gap_has_the_lists_of_the_last_lookup_and_of_those_that_overlap_it() {
+    fn a_save_gap_has_the_newest_list_of_each_file_in_every_order_of_the_loads() {
+        fn orders(of: &[usize]) -> Vec<Vec<usize>> {
+            let Some(last) = of.len().checked_sub(1) else {
+                return vec![vec![]];
+            };
+            let shorter = orders(&of[..last]).into_iter();
+            let placed = shorter.flat_map(|order| {
+                (0..=last).map(move |at| [&order[..at], &[last], &order[at..]].concat())
+            });
+            placed.collect()
+        }
         let twice = r#"{ "retention": {}, "retention": {} }"#;
         let last_names_it = r#"{ "retention": {}, "retention": { "transient_tools": ["vault"] } }"#;
         let vault = r#"{ "retention": { "transient_tools": ["vault"] } }"#;
-        for (lookups, names) in [
-            (&[("{}", 4, 5), (twice, 0, 1)][..], &[][..]),
-            (&[("{}", 4, 5), (vault, 0, 1)], &[]),
-            (&[("{}", 4, 6), ("{}", 1, 5), (vault, 0, 2)], &[]),
-            (&[("", 4, 5), (vault, 0, 1)], &["vault"]),
-            (&[("below {}", 4, 5), (vault, 0, 1)], &["vault"]),
-            (&[("{}", 2, 3), ("below {}", 4, 5), (vault, 0, 1)], &[]),
-            (&[("below {}", 4, 5), (vault, 0, 1), (twice, 2, 3)], &["*"]),
-            (&[("{}", 4, 5), ("", 6, 7), (vault, 0, 1)], &[]),
-            (&[(twice, 0, 2), ("{}", 1, 4), ("{}", 3, 5)], &[]),
-            (&[(twice, 0, 2), ("{}", 1, 4)], &["*"]),
-            (&[(twice, 0, 2), (vault, 1, 4)], &["*", "vault"]),
-            (&[(vault, 1, 4), (twice, 0, 2)], &["*", "vault"]),
-            (&[(last_names_it, 0, 1)], &["*", "vault"]),
+        let ledger_below = r#"below { "retention": { "transient_tools": ["ledger"] } }"#;
+        // No file is there, and one that cannot be opened.
+        let (gone, unopened) = ("", "unopened");
+        for (versions, names) in [
+            (&[("{}", 5), (twice, 1)][..], &[][..]),
+            (&[("{}", 5), (vault, 1)], &[]),
+            (&[("{}", 6), ("{}", 5), (vault, 2)], &[]),
+            (&[(gone, 5), (vault, 1)], &["vault"]),
+            (&[("below {}", 5), (vault, 1)], &["vault"]),
+            (&[("{}", 3), ("below {}", 5), (vault, 1)], &[]),
+            (&[("below {}", 5), (vault, 1), (twice, 3)], &["*"]),
+            (&[("{}", 5), (gone, 7), (vault, 1)], &[]),
+            (&[(twice, 2), ("{}", 4), ("{}", 5)], &[]),
+            (&[(twice, 4), ("{}", 4)], &["*"]),
+            (&[(twice, 4), (vault, 4)], &["*", "vault"]),
+            (&[(last_names_it, 1)], &["*", "vault"]),
+            (&[(ledger_below, 5), (vault, 1)], &["ledger", "vault"]),
+            (&[(unopened, 0), ("{}", 5)], &["*"]),
+            (&[(unopened, 0), ("{}", 3), (vault, 5)], &["*", "vault"]),
         ] {
             let fixture = Fixture::new();
-            let read = |text: &str| {
+            let read = |text: &str, changed: i64| {
                 let below = fixture.user.with_extension("json");
                 let _ = [&fixture.user, &below].map(std::fs::remove_file);
+                let _ = std::fs::remove_dir(&fixture.user);
                 match text.strip_prefix("below ") {
                     Some(text) => std::fs::write(&below, text).unwrap(),
                     None if text.is_empty() => {}
+                    None if text == unopened => std::fs::create_dir(&fixture.user).unwrap(),
                     None => std::fs::write(&fixture.user, text).unwrap(),
                 }
-                fixture.read(None, &Arc::default()).unwrap().1
+                let mut tier = fixture.read(None, &Arc::default()).unwrap().1;
+                if let Some(stamp) = &mut Arc::make_mut(&mut tier).stamp {
+                    stamp.ctime = (changed, 0);
+                }
+                tier
             };
+            let tiers: Vec<_> = (versions.iter())
+                .map(|(text, changed)| read(text, *changed))
+                .collect();
+            let absent = read(gone, 0);
             let start = Instant::now();
             let at = |ms| start + Duration::from_millis(ms);
-            let mut cache = ConfigCache::default();
-            for (text, began, ended) in lookups {
-                let looked = (at(*began), at(*ended));
-                assert_eq!(cache.list_of_a_missing_file(&read(text), looked), None);
+            for order in orders(&(0..tiers.len()).collect::<Vec<_>>()) {
+                let loads = tiers.len() as u64;
+                let mut cache = ConfigCache {
+                    loads,
+                    ..ConfigCache::default()
+                };
+                for &load in &order {
+                    cache.list_of_a_missing_file(load as u64 + 1, &tiers[load], (at(0), at(1)));
+                }
+                let gap = cache.list_of_a_missing_file(loads + 1, &absent, (at(8), at(9)));
+                let mut gap = gap.unwrap_or_default().names_for_test().to_vec();
+                gap.sort_unstable();
+                assert_eq!(gap, names, "{versions:?} in the order {order:?}");
             }
-            let kept = cache.list_of_a_missing_file(&read(""), (at(8), at(9)));
-            let mut kept = kept.unwrap_or_default().names_for_test().to_vec();
-            kept.sort_unstable();
-            assert_eq!(kept, names, "{lookups:?}");
+            // A load that begins behind all of them and finds no list lets each go, whatever its file's change time.
+            let mut cache = ConfigCache::default();
+            for (load, tier) in (1..).zip(&tiers) {
+                cache.loads = load;
+                cache.list_of_a_missing_file(load, tier, (at(0), at(1)));
+            }
+            cache.loads += 1;
+            cache.list_of_a_missing_file(cache.loads, &read("{}", 0), (at(2), at(3)));
+            let gap = cache.list_of_a_missing_file(cache.loads + 1, &absent, (at(8), at(9)));
+            assert_eq!(gap, None, "{versions:?}");
+        }
+    }
+
+    /// Two files of the user's go aside one behind the other, each for a save, and an open looks twice. Each list holds for its own file, and the wait for the one ends nothing of the other. Rejects a cache that remembers the list of the `.jsonc` alone.
+    #[test]
+    fn a_list_found_below_a_file_that_is_aside_outlasts_that_one() {
+        let fixture = Fixture::new();
+        let below = fixture.user.with_extension("json");
+        let list = |tool| format!(r#"{{ "retention": {{ "transient_tools": ["{tool}"] }} }}"#);
+        std::fs::write(&fixture.user, list("vault")).unwrap();
+        fixture.load_discovered();
+        std::fs::remove_file(&fixture.user).unwrap();
+        std::fs::write(&below, list("ledger")).unwrap();
+        let listed = |tools: [bool; 2]| {
+            let found = fixture.load_discovered();
+            let has = ["vault", "ledger"].map(|tool| found.transient_tools.matches(tool));
+            assert_eq!(has, tools);
+        };
+        listed([true, true]);
+        std::fs::remove_file(&below).unwrap();
+        let missed = Instant::now().checked_sub(REMOVAL_WAIT).unwrap();
+        for kept in &mut fixture.cache.lock().unwrap().kept_lists {
+            kept.missed = kept.missed.map(|_| (missed, missed));
+        }
+        listed([false, true]);
+    }
+
+    /// A file that is broken or refused goes aside for a save, and an open looks twice. What the version that stands in for it names stays named in both looks, beside what the file itself lists. Rejects a cache that remembers the file's own list alone, by which such a result would be stored behind a repair to an empty list, and one that asks for the version that stands in once the absence has taken its place.
+    #[test]
+    fn the_names_of_the_version_that_stands_in_hold_while_a_refused_file_is_aside() {
+        for (text, names) in [
+            ("{", &["*", "vault"][..]),
+            (r#"{ "compaction": { "enabled": "no" } }"#, &["vault"]),
+            (
+                r#"{ "retention": { "transient_tools": ["ledger"] }, "compaction": { "enabled": "no" } }"#,
+                &["ledger", "vault"],
+            ),
+        ] {
+            let fixture = Fixture::new();
+            let vault = r#"{ "retention": { "transient_tools": ["vault"] } }"#;
+            std::fs::write(&fixture.user, vault).unwrap();
+            fixture.load_discovered();
+            std::fs::write(&fixture.user, text).unwrap();
+            fixture.load_discovered();
+            std::fs::remove_file(&fixture.user).unwrap();
+            for look in 0..2 {
+                let aside = fixture.load_discovered();
+                let mut found = aside.transient_tools.names_for_test().to_vec();
+                found.sort_unstable();
+                assert_eq!(found, names, "{text}, look {look}");
+            }
         }
     }
 

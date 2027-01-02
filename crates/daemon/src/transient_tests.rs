@@ -1068,9 +1068,10 @@ fn a_list_that_cannot_be_read_makes_every_result_transient() {
 }
 
 /// A user's file that the daemon refuses for another key keeps what it says of tools, beside the list of the document
-/// that stands in for it, and one that is broken behind a whole one makes every result transient all the same. A list
-/// that the user has repaired holds, though the document that stands in has the broken one: a line on that would name a
-/// fault that the file does not have.
+/// that stands in for it, and one that is broken behind a whole one makes every result transient all the same. Where the
+/// list of the document that stands in could not be read, a refused file behind it lists every tool as that one did, also
+/// where the user has repaired the list. No line says so: it would name a fault that the file does not have. An accepted
+/// file ends it.
 #[test]
 fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every_tool() {
     let (home, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1105,13 +1106,20 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
     let unread = load(r#"{ "retention": { "transient_tools": "vault" } }"#);
     assert_eq!(unread.admission, config::ConfigAdmission::Admitted);
     assert_eq!(unread.transient_tools, TransientTools::every());
+    let keyless = load(r#"{ "compaction": { "enabled": "no" } }"#);
+    assert_ne!(keyless.admission, config::ConfigAdmission::Admitted);
+    assert_eq!(keyless.transient_tools, TransientTools::every());
     let (repaired, warnings) = load_warned(
         r#"{ "retention": { "transient_tools": ["vault"] }, "compaction": { "enabled": "no" } }"#,
     );
     assert_ne!(repaired.admission, config::ConfigAdmission::Admitted);
-    assert_eq!(repaired.transient_tools, listed(&[VAULT]));
+    let mut named = TransientTools::every();
+    named.add(&listed(&[VAULT]));
+    assert_eq!(repaired.transient_tools, named);
     let is_told = warnings.iter().any(|warning| warning.contains("transient"));
     assert!(!is_told, "{warnings:?}");
+    let accepted = load(r#"{ "retention": { "transient_tools": ["vault"] } }"#);
+    assert_eq!(accepted.transient_tools, listed(&[VAULT]));
 
     // Beside a list that cannot be read, what the admitted one names stays named: its results stay out behind the repair too.
     for block in [r#""retention": {}, "retention": {}"#, r#""retention": []"#] {
@@ -1120,7 +1128,7 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
         assert_eq!(load(&broken).transient_tools, beside(VAULT), "{block}");
     }
 
-    // Of an admitted document whose block stood twice the last list alone is added.
+    // Of an admitted document whose block stood twice every tool is added, and the last list's names stay named.
     let twice = load(
         r#"{ "retention": { "transient_tools": ["vault"] }, "retention": { "transient_tools": ["ledger"] } }"#,
     );
@@ -1130,7 +1138,9 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
         r#"{ "retention": { "transient_tools": ["quill"] }, "compaction": { "enabled": "no" } }"#,
     );
     assert_ne!(behind.admission, config::ConfigAdmission::Admitted);
-    assert_eq!(behind.transient_tools, listed(&["ledger", "quill"]));
+    let mut named = beside("ledger");
+    named.add(&listed(&["quill"]));
+    assert_eq!(behind.transient_tools, named);
     let is_told = warnings.iter().any(|warning| warning.contains("transient"));
     assert!(!is_told, "{warnings:?}");
 }
