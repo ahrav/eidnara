@@ -51,6 +51,7 @@ use super::support::kernel_daemon::{
 use super::support::memory_reviewer_forms::live_descriptors;
 use super::support::memory_reviewer_publish::{kernel_incarnation, now_ms};
 use super::support::query_route::limits;
+use super::support::stepped_clock::{CLOCK, ClockSteps};
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// From the time a capture is observed: past its deadline and that of a capture observed a day later. The 14 days that the
@@ -1499,8 +1500,11 @@ async fn a_start_behind_a_session_delete_clears_the_text_from_the_search_files()
 async fn what_has_ended_leaves_the_search_files_with_no_rebuild_asked_for() {
     let daemon = start_as("opencode").await;
     daemon.handler().resume_claim_sources_for_test();
-    // Long enough for a busy machine to publish the rows and build them anew ahead of it.
-    let due_at = now_ms() + 30_000;
+    let _clock = CLOCK.lock().await;
+    let mut clock = ClockSteps::default();
+    // Well within the lifetime of the family's source hold.
+    let ahead = 600_000;
+    let due_at = now_ms() + ahead;
     let expires_at = due_at - EXPIRED_STANDS_MS as i64;
     let mut approach = insert("approach", "approach");
     approach["spec"]["decision_kind"] = json!("REJECTED_APPROACH");
@@ -1523,9 +1527,7 @@ async fn what_has_ended_leaves_the_search_files_with_no_rebuild_asked_for() {
 
     write(&daemon, "retire", vec![retire_decision("withdrawn")]).await;
     step_to(&daemon, move |root| all(root) == [1, 0, 1]).await;
-    while now_ms() <= due_at {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+    clock.step(ahead);
     step_to(&daemon, move |root| all(root) == [0, 0, 1]).await;
     let owner = daemon.handler().search_lifecycle().unwrap();
     let asked = owner.lifecycle_record();
@@ -1535,6 +1537,7 @@ async fn what_has_ended_leaves_the_search_files_with_no_rebuild_asked_for() {
     );
     for word in ended {
         assert_projected(root, word);
+        assert_in_files(root, word);
     }
 
     owner.set_ended_text_stands_for_test((Duration::ZERO, 0));
@@ -1549,6 +1552,17 @@ async fn what_has_ended_leaves_the_search_files_with_no_rebuild_asked_for() {
         assert_eq!(projection_files(root, word), Vec::<String>::new(), "{word}");
     }
     assert_projected(root, standing);
+    assert_in_files(root, standing);
+}
+
+/// Asserts that the bytes of a file of a family and of one of a seed below `root` hold `needle`, so that a search of
+/// the files that finds nothing shows an absence.
+fn assert_in_files(root: &Path, needle: &str) {
+    let files = projection_files(root, needle);
+    for place in [FAMILIES, SEEDS] {
+        let found = files.iter().any(|file| file.starts_with(place));
+        assert!(found, "{needle} in {files:?}");
+    }
 }
 
 /// Beside a current family the file of a deleted session's capture stands behind the delete and a pass, under the

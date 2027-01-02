@@ -660,20 +660,23 @@ pub(crate) fn load_rejected_approach_summary(
     tx: &Transaction<'_>,
     claim: &mut ClaimFacts,
 ) -> Result<(), KernelError> {
-    claim.rejected_approach_summary = rejected_approach_summary(tx, &claim.object.object_id)?;
+    if claim.decision.decision_kind == "REJECTED_APPROACH" {
+        let summary = decision_summary(tx, &claim.object.object_id)?;
+        claim.rejected_approach_summary = Some(summary);
+    }
     Ok(())
 }
 
-/// The summary of the decision `object_id` where it is a rejected approach. A stored payload over
-/// [`MAX_DECISION_PAYLOAD_BYTES`], which is checked before it is read, and one that does not decode are corruption.
-pub(crate) fn rejected_approach_summary(
+/// The summary of the decision `object_id`. A stored payload over [`MAX_DECISION_PAYLOAD_BYTES`], which is checked
+/// before it is read, and one that does not decode are corruption.
+pub(crate) fn decision_summary(
     tx: &Transaction<'_>,
     object_id: &str,
-) -> Result<Option<String>, KernelError> {
-    let summary: Option<Option<String>> = tx
+) -> Result<String, KernelError> {
+    let summary = tx
         .query_row_cached(
             "SELECT CASE WHEN length(decision_payload)<=?2 THEN decision_payload END
-             FROM decisions WHERE object_id=?1 AND decision_kind='REJECTED_APPROACH'",
+             FROM decisions WHERE object_id=?1",
             params![object_id, MAX_DECISION_PAYLOAD_BYTES],
             |row| {
                 let stored = row
@@ -683,11 +686,8 @@ pub(crate) fn rejected_approach_summary(
                 Ok(stored.and_then(|stored| Some(stored.ok()?.summary.into_owned())))
             },
         )
-        .optional()
         .map_err(map_sqlite)?;
-    summary
-        .map(|summary| summary.ok_or(KernelError::CorruptCanonicalRow))
-        .transpose()
+    summary.ok_or(KernelError::CorruptCanonicalRow)
 }
 
 /// The decision row, own admission row, and served standing of a registry

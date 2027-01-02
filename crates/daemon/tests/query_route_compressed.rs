@@ -25,7 +25,7 @@ use retrieval::fusion::{Lane, RawScore};
 use storage::StoreError;
 use support::query_route::{
     Fixture, GENERATION, NOW_MS, QUERY, dense_limits, dense_reference, generation, limits,
-    projection_identity, query_vector, request_budget, vector_for,
+    projection_identity, query_vector, request_budget, unit, vector_for,
 };
 use support::vector_reads::{acquire_view, held};
 use support::vector_store::Fixture as Vectors;
@@ -59,6 +59,10 @@ struct Composition {
 
 impl Composition {
     fn of(fixture: &Fixture) -> Self {
+        Self::with(fixture, vector_for)
+    }
+
+    fn with(fixture: &Fixture, vector_of: impl Fn(&str) -> Vec<f32>) -> Self {
         let mut store = Vectors::for_projection(
             projection_identity(&fixture.kernel_incarnation),
             generation(),
@@ -67,7 +71,7 @@ impl Composition {
             .live_candidates()
             .into_iter()
             .map(|candidate| {
-                let vector = vector_for(&candidate.occurrence_id);
+                let vector = vector_of(&candidate.occurrence_id);
                 (candidate.occurrence_id, vector)
             })
             .collect();
@@ -128,15 +132,16 @@ fn run(
     vectors: DenseVectors,
     budget: &RequestBudget,
 ) -> Result<QueryOutcome, QueryFailure> {
-    run_phased(fixture, k, vectors, budget, |_| {})
+    run_phased(fixture, k, vectors, budget, NOW_MS, |_| {})
 }
 
-/// [`run`] with `before_phase` called as the route enters each phase.
+/// [`run`] at `now_ms`, with `before_phase` called as the route enters each phase.
 fn run_phased(
     fixture: &Fixture,
     k: usize,
     vectors: DenseVectors,
     budget: &RequestBudget,
+    now_ms: u64,
     before_phase: impl FnMut(Phase),
 ) -> Result<QueryOutcome, QueryFailure> {
     let producer = CompressedProducer {
@@ -160,7 +165,7 @@ fn run_phased(
             generation_id: GENERATION,
             producer: &producer,
         },
-        NOW_MS,
+        now_ms,
         before_phase,
     )
 }
@@ -218,6 +223,44 @@ async fn the_compressed_producer_serves_the_dense_lane_with_exact_original_score
     }
     assert_eq!(composition.charged(ResourceClass::Scratch), 0);
     assert_eq!(composition.charged(ResourceClass::RowBuffers), 0);
+    fixture.daemon.shutdown().await;
+}
+
+/// Six approaches that have expired, each nearer to the query than a live memory, are more than the pool of four from which the two places are filled. A millisecond before they expire the live memory is not in the answer. Once they have expired it holds the first place. It rejects a scan that lets a row into the pool before it asks whether its memory has expired.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_expired_approach_takes_no_compressed_place_from_a_live_memory() {
+    let text = format!(
+        "Trigger: a slow call\nRejected strategy: retry it\nRejection reason: it loops\nExpires at: {NOW_MS}"
+    );
+    let ids: Vec<String> = (0..6).map(|n| format!("expired-{n}")).collect();
+    let mut extra: Vec<(&str, &str, &str)> = ids
+        .iter()
+        .map(|id| (id.as_str(), "REJECTED_APPROACH", text.as_str()))
+        .collect();
+    extra.push(("live", "PROJECT_RULES", "Harbour gates open at six."));
+    let fixture = Fixture::build_with(&extra).await;
+    let objects = fixture.claim_objects();
+    let (near, less_near) = (
+        query_vector(),
+        unit([0.9, 0.3, 0.6, 0.2, 0.3, 0.7, 0.1, 0.4]),
+    );
+    let far = unit([0.1, 0.9, 0.1, 0.9, 0.1, 0.1, 0.9, 0.1]);
+    let composition = Composition::with(&fixture, |occurrence| {
+        match objects.get(occurrence).map(String::as_str) {
+            Some("live") => less_near.clone(),
+            Some(object) if object.starts_with("expired-") => near.clone(),
+            _ => far.clone(),
+        }
+    });
+    let first = |now_ms| {
+        let (_token, budget) = request_budget(10_000);
+        let outcome = run_phased(&fixture, 2, composition.vectors(), &budget, now_ms, |_| {});
+        let positions = dense_positions(&outcome.unwrap());
+        assert_eq!(positions.len(), 2, "{positions:?}");
+        objects[&positions[0].0].clone()
+    };
+    assert!(first(NOW_MS - 1).starts_with("expired-"));
+    assert_eq!(first(NOW_MS), "live");
     fixture.daemon.shutdown().await;
 }
 
@@ -493,7 +536,7 @@ async fn a_kernel_failure_during_candidate_judgement_degrades_the_dense_lane_as_
         let hidden = Arc::clone(&hidden);
         let restored = Arc::clone(&restored);
         let rename = rename.clone();
-        run_phased(&fixture, 2, vectors, &budget, move |phase| {
+        run_phased(&fixture, 2, vectors, &budget, NOW_MS, move |phase| {
             if phase == Phase::Admission && *hidden.lock().unwrap() {
                 rename("object_registry_hidden", "object_registry");
                 *restored.lock().unwrap() = true;
@@ -523,11 +566,18 @@ async fn a_kernel_failure_during_candidate_judgement_degrades_the_dense_lane_as_
 
     // A registry still missing at the route's final revalidation fails the whole request with its typed reason.
     let (_token, budget) = request_budget(10_000);
-    let outcome = run_phased(&fixture, 2, composition.vectors(), &budget, |phase| {
-        if phase == Phase::Revalidation {
-            rename("object_registry", "object_registry_hidden");
-        }
-    });
+    let outcome = run_phased(
+        &fixture,
+        2,
+        composition.vectors(),
+        &budget,
+        NOW_MS,
+        |phase| {
+            if phase == Phase::Revalidation {
+                rename("object_registry", "object_registry_hidden");
+            }
+        },
+    );
     rename("object_registry_hidden", "object_registry");
     assert!(
         matches!(outcome, Err(QueryFailure::Unavailable("eligibility"))),

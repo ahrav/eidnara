@@ -1,4 +1,4 @@
-//! The daemon's owner of the search projection lifecycle. One owner per data home holds the admission owner, the selection manager, and the running identity, and advances the durable lifecycle record one bounded slice at a time: a recorded rebuild or authorized recovery is built, selected, and completed across scheduled slices; a completed record is reopened and revalidated once and judged on its coverage after that; a disabled record admits nothing. Every slice first refreshes admission with what the daemon has actually opened: the selected family's own coverage once one is open, the unregistered observation before then, and no coverage at all for a selected family that refuses to be read. Readers pin the selected family through the owner and revalidate canonical authorization at use. An absent record with installed admission records is registered by the slice loop as a first build; every other rebuild or recovery starts from an explicit request, and a restart resumes the record it finds as recorded. A rebuild whose deadline passes, or whose recording the wall clock steps back past, before it stages a seed is renewed by the slice loop with a fresh allowance and deadline under a bounded backoff. A Current family catches up in the same slices: the construction hold outlives completion, so each slice applies the commits since the family's checkpoint under that hold and acknowledges them. A slice whose catch-up hold no longer extends, whose selected family is damaged, or whose running identity differs from the selected seed's in a rebuilt dimension reports the rebuild cause, and the slice loop records the replacement through the next registered consumer; the family serves within the freshness limit until the replacement is selected. A slice that finds the family at the tip also checks that its hold is of the running lease, so the first slice after a restart asks for the rebuild, and reclaims one bounded slice of the family's obsolete message rows. Embedding maintenance runs one supervisor at a time, rotated round-robin across the bound projects the daemon reports through a roster, each for a fixed tenure of slices; a slice that finds the tenure over or the roster changed hands the supervisor back to the loop, which joins it before the next slice starts the next one.
+//! The daemon's owner of the search projection lifecycle. One owner per data home holds the admission owner, the selection manager, and the running identity, and advances the durable lifecycle record one bounded slice at a time: a recorded rebuild or authorized recovery is built, selected, and completed across scheduled slices; a completed record is reopened and revalidated once and judged on its coverage after that; a disabled record admits nothing. Every slice first refreshes admission with what the daemon has actually opened: the selected family's own coverage once one is open, the unregistered observation before then, and no coverage at all for a selected family that refuses to be read. Readers pin the selected family through the owner and revalidate canonical authorization at use. An absent record with installed admission records is registered by the slice loop as a first build; a Current family whose files have held the text of an ended row for [`ENDED_TEXT_STANDS`] is rebuilt by it too; every other rebuild or recovery of a sound family starts from an explicit request, and a restart resumes the record it finds as recorded. A rebuild whose deadline passes, or whose recording the wall clock steps back past, before it stages a seed is renewed by the slice loop with a fresh allowance and deadline under a bounded backoff. A Current family catches up in the same slices: the construction hold outlives completion, so each slice applies the commits since the family's checkpoint under that hold and acknowledges them. A slice whose catch-up hold no longer extends, whose selected family is damaged, or whose running identity differs from the selected seed's in a rebuilt dimension reports the rebuild cause, and the slice loop records the replacement through the next registered consumer; the family serves within the freshness limit until the replacement is selected. A slice that finds the family at the tip also checks that its hold is of the running lease, so the first slice after a restart asks for the rebuild, and reclaims one bounded slice of the family's obsolete message rows. Embedding maintenance runs one supervisor at a time, rotated round-robin across the bound projects the daemon reports through a roster, each for a fixed tenure of slices; a slice that finds the tenure over or the roster changed hands the supervisor back to the loop, which joins it before the next slice starts the next one.
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
@@ -14,7 +14,7 @@ use kernel::{
     SourceHoldBinding, SourceHoldBounds, SourceHoldError, SourcePageBounds,
 };
 use retrieval::batch::{BatchBounds, VectorGeneration};
-use retrieval::coverage::CoverageBounds;
+use retrieval::coverage::{CoverageBounds, CoverageReport};
 use retrieval::dispatch::EpisodeGrant;
 use retrieval::{PersistBounds, ProjectionError, ProjectionIdentity};
 use tokio_util::sync::CancellationToken;
@@ -68,18 +68,78 @@ const REPORT_REPEAT_INTERVAL: Duration = Duration::from_secs(60);
 const LOCK_POLL: Duration = Duration::from_millis(1);
 /// The longest spacing between two renewal attempts of a rebuild that has not reached Current. The spacing doubles from `SLICE_IDLE` and reaches this cap at the eighth attempt; from then on a rebuild that keeps expiring for a persistent cause is attempted at most once per cap interval, and one whose cause clears is attempted again within it.
 const RENEWAL_BACKOFF_CAP: Duration = Duration::from_secs(600);
-/// How long the search files keep the text of a row that ended before the owner has them built anew: this long, or this many times what the last rebuild took with the embedding of its rows, whichever is longer. Rows that end one behind another share one rebuild, and rebuilds take a tenth of the daemon's time at most.
+/// How long the search files keep the text of a row that ended before the owner has them built anew: this long, or this many times what the last rebuild took with the embedding of its rows, whichever is longer. Rows that end one behind another share one rebuild, and rebuilds that succeed take about a tenth of the daemon's time at most.
 pub const ENDED_TEXT_STANDS: (Duration, u32) = (Duration::from_secs(60 * 60), 10);
 
-/// What the owner keeps of the family that the record of one attempt selected, to have it built anew behind the end of a row.
+/// What the owner keeps of the family of one recorded attempt, to have it built anew behind the end of a row.
 struct FamilyTime {
-    attempt_id: String,
-    /// What its rebuild took so far: the build, and each time between two slices in which fewer of its rows than ever before came to wait for their vectors. Rows that no supervisor embeds, as those of a project that is not open, cost none.
+    /// The attempt and its deadline, which a renewal moves.
+    attempt: (String, i64),
+    /// What its rebuild took so far, by the process's own clock: its build, and behind it each time between two slices in which a row got its vector, until none waits for one. Rows that nobody embeds, as those of a project that is not open, cost none.
     took: Duration,
-    waiting: i64,
+    building: bool,
+    /// Whether a row has waited for its vector ever since the build.
+    embedding: bool,
+    /// The rowid of the newest vector.
+    vectors: i64,
     seen: Instant,
     /// When a slice first found that it had taken up the end of a row.
     ended: Option<Instant>,
+}
+
+/// What a slice finds of a family: that it is being built, or its newest vector and whether a row waits for one.
+enum Work {
+    Building,
+    Built { vectors: i64, waiting: bool },
+}
+
+impl FamilyTime {
+    /// What is kept of the attempt of a record, begun at `now` where `kept` is of another or the record was renewed.
+    fn of<'t>(
+        kept: &'t mut Option<Self>,
+        (attempt, deadline): (&str, i64),
+        now: Instant,
+    ) -> &'t mut Self {
+        kept.take_if(|time| time.attempt.0 != attempt || time.attempt.1 != deadline);
+        kept.get_or_insert_with(|| Self {
+            attempt: (attempt.to_owned(), deadline),
+            took: Duration::ZERO,
+            building: false,
+            embedding: true,
+            vectors: 0,
+            seen: now,
+            ended: None,
+        })
+    }
+
+    fn look(&mut self, now: Instant, work: Work) {
+        let mut worked = self.building;
+        self.building = matches!(work, Work::Building);
+        if let Work::Built { vectors, waiting } = work {
+            worked |= self.embedding && vectors > self.vectors;
+            self.vectors = vectors;
+            self.embedding &= waiting;
+        }
+        if worked {
+            self.took += now - self.seen;
+        }
+        self.seen = now;
+    }
+
+    fn due(&self, now: Instant, (least, times): (Duration, u32)) -> bool {
+        let stands = least.max(self.took.saturating_mul(times));
+        self.ended.is_some_and(|at| now - at >= stands)
+    }
+}
+
+/// What one catch-up found and did.
+struct CatchUp {
+    /// The checkpoint of a family at the kernel tip that its consumer has acknowledged.
+    acknowledged_tip: Option<i64>,
+    /// The episode of a family that was not.
+    report: Option<EpisodeReport>,
+    /// The family ahead of that episode.
+    coverage: CoverageReport,
 }
 /// Owner slices one project's supervisor runs before the next bound project takes over.
 pub const MAINTENANCE_TENURE_SLICES: u32 = 4;
@@ -180,7 +240,7 @@ pub enum SliceOutcome {
     Blocked(String),
     /// The active record's renewal is due: it is renewable, and its deadline has passed or the wall clock stepped back past its recording. The records stay installed with no coverage, and the loop renews the record through [`SearchLifecycleOwner::renew_expired_rebuild`].
     Expired,
-    /// The selected Current family needs a replacement for `Cause`: its catch-up hold cannot extend or is of an earlier lease, its database is damaged, or the running identity differs from the one it was built under. The loop records the rebuild after the slice releases the manager.
+    /// The selected Current family needs a replacement for `Cause`: its catch-up hold cannot extend or is of an earlier lease, its database is damaged, or the running identity differs from the one it was built under; or the family is sound and its files have held the text of an ended row for as long as [`ENDED_TEXT_STANDS`] lets them. The loop records the rebuild after the slice releases the manager.
     Rebuild(Cause),
 }
 
@@ -635,7 +695,7 @@ impl SearchLifecycleOwner {
         let _ = self.admission.refresh(None);
     }
 
-    /// Runs one bounded claim-source slice, or nothing while paused, so memories present before startup and every later decision change reach the search projection's source descriptors. The slice ends within `SLICE_IDLE` and within `budget`; publication runs with local-only egress and grants no search admission.
+    /// Runs one bounded claim-source slice, or nothing while paused, so memories present before startup and every later decision change reach the search projection's source descriptors, less the rejected approaches that expired a day ago, whose descriptors it retires. The slice ends within `SLICE_IDLE` and within `budget`; publication runs with local-only egress and grants no search admission.
     ///
     /// # Errors
     ///
@@ -684,12 +744,10 @@ impl SearchLifecycleOwner {
                 .unwrap_or(NonZeroUsize::MIN),
             ..CLAIM_SLICE_BOUNDS
         };
-        match ClaimMaterializer::new(&self.kernel, kernel::ProviderEgress::LocalOnly).release(
-            &mut progress,
-            bounds,
-            &budget,
-            now,
-        ) {
+        match ClaimMaterializer::new(&self.kernel, kernel::ProviderEgress::LocalOnly)
+            .with_expiring(&self.claims_expiring)
+            .release(&mut progress, bounds, &budget, now)
+        {
             Ok(true) => {}
             Ok(false) if *progress == ClaimProgress::Unregistered => {}
             Ok(false) => reportln!(
@@ -1332,6 +1390,11 @@ impl SearchLifecycleOwner {
             ControlState::Intent(intent) => (intent, false),
             ControlState::Current(intent) => (intent, true),
         };
+        if !completed {
+            let mut kept = self.family_time.lock().unwrap_or_else(|p| p.into_inner());
+            let attempt = (&intent.attempt_id[..], intent.episodes.deadline);
+            FamilyTime::of(&mut kept, attempt, slice_started).look(slice_started, Work::Building);
+        }
         // Work on an active record ends within the record's own deadline and starts only outside the margin before it; a completed record is revalidated under the slice's bound alone. A record whose deadline has passed, or whose renewal is due, is observed under nothing, but the records stay installed with no coverage so a cleanup keeps its evidence while every hook is denied; the loop renews a record whose renewal is due, and any other expired record waits for the operator.
         let now = crate::now_ms();
         let renewal_due = !completed && intent.renewal_due(now);
@@ -1435,7 +1498,7 @@ impl SearchLifecycleOwner {
         }
     }
 
-    /// Reports a Current family: `Current` at the kernel tip under a hold of the running lease, `CaughtUp` after one catch-up episode toward the tip with admission refreshed on the family the episode moved, or `RotateMaintenance` when the tenant's supervisor must be joined first. Maintenance is reconciled whether or not the episode advanced, so a family whose hold is dead still rotates; a maintenance start that fails after an episode ran leaves that episode's report in place. At the tip, message cleanup runs last, so a cleanup that waits out the slice's budget costs maintenance nothing.
+    /// Reports a Current family: `Current` at the kernel tip under a hold of the running lease, `CaughtUp` after one catch-up episode toward the tip with admission refreshed on the family the episode moved, `RotateMaintenance` when the tenant's supervisor must be joined first, or `Rebuild` where its hold is lost or an ended text has stood for its time. Maintenance is reconciled whether or not the episode advanced, so a family whose hold is dead still rotates; a maintenance start that fails after an episode ran leaves that episode's report in place. At the tip, message cleanup runs last, so a cleanup that waits out the slice's budget costs maintenance nothing.
     fn settle_current(
         &self,
         selection: &mut SearchSelection,
@@ -1447,15 +1510,18 @@ impl SearchLifecycleOwner {
     ) -> SliceOutcome {
         // A catch-up that is refused ahead of the hold's extension does not say that the hold is of an earlier lease, and at the tip none asks.
         let of_earlier_lease = !selection.hold_is_of_lease(self.kernel.lease_epoch());
-        let (acknowledged_tip, report) = match self.catch_up(
+        let caught_up = self.catch_up(
             selection,
             spec,
             &intent.consumer.consumer_id,
             identity,
             budget,
-        ) {
-            Ok(caught_up) => caught_up,
-            Err(_) if of_earlier_lease => (None, None),
+        );
+        let ended_text_due =
+            self.ended_text_due(selection, intent, spec, caught_up.as_ref().ok(), budget);
+        let (acknowledged_tip, report) = match caught_up {
+            Ok(caught_up) => (caught_up.acknowledged_tip, caught_up.report),
+            Err(_) if of_earlier_lease || ended_text_due => (None, None),
             Err(error) => return SliceOutcome::Blocked(error.to_string()),
         };
         if report.is_some() {
@@ -1465,12 +1531,11 @@ impl SearchLifecycleOwner {
             || report
                 .as_ref()
                 .is_some_and(|report| catch_up_hold_lost(&report.end));
-        let ended_text_due = self.ended_text_due(selection, intent, budget);
         let outcome = match self.maintain(selection, inputs.manifest(), spec, budget) {
             Ok(Some(handle)) => SliceOutcome::RotateMaintenance(handle),
             // Maintenance is attempted again next slice; the replacement it would maintain is recorded now.
             Ok(None) | Err(_) if hold_lost => SliceOutcome::Rebuild(Cause::CatchUpHoldLost),
-            Ok(None) if ended_text_due => SliceOutcome::Rebuild(Cause::EndedText),
+            Ok(None) | Err(_) if ended_text_due => SliceOutcome::Rebuild(Cause::EndedText),
             Ok(None) => report.map_or(SliceOutcome::Current, SliceOutcome::CaughtUp),
             // The episode's progress decides the loop's next step; maintenance is attempted again next slice.
             Err(error) => report.map_or_else(
@@ -1484,11 +1549,13 @@ impl SearchLifecycleOwner {
         outcome
     }
 
-    /// Whether the family that `current` selected has held the text of an ended row for as long as [`ENDED_TEXT_STANDS`] lets it. A tombstone tells of one; a later slice's message cleanup can take the tombstone, and the text stays in the family's seed and in its freed pages, so the first sight of one counts for as long as the family is selected. A read that fails tells nothing.
+    /// Whether the family that `current` selected has held the text of an ended row for as long as [`ENDED_TEXT_STANDS`] lets it. A tombstone tells of one, and so does a deletion that stops the catch-up; a later slice's message cleanup can take the tombstone, and the text stays in a freed page, and in the seed where the row stood when that was built, so the first sight of one counts for as long as the family is selected. A catch-up that failed tells nothing new. A family with more rows to embed than the manifest lets wait at once is never due: its rebuild would be refused, and it serves as it stands.
     fn ended_text_due(
         &self,
         selection: &SearchSelection,
         current: &LifecycleIntent,
+        spec: &ReplacementSpec,
+        caught_up: Option<&CatchUp>,
         budget: &EvalBudget,
     ) -> bool {
         let stands = ENDED_TEXT_STANDS;
@@ -1496,52 +1563,59 @@ impl SearchLifecycleOwner {
         let stands = (self.ended_text_override.lock())
             .unwrap_or_else(|p| p.into_inner())
             .unwrap_or(stands);
-        let (Some(projection), Some(deadline)) =
-            (selection.selected_projection(), budget.deadline())
-        else {
-            return false;
-        };
-        let found = projection.read_within(deadline, |conn| {
-            let sql = "SELECT EXISTS(SELECT 1 FROM occurrence_tombstones),
-                              (SELECT count(*) FROM embedding_jobs
-                               WHERE state IN ('pending','admitted') AND stop_reason IS NULL)";
-            Ok(conn.query_row(sql, [], |row| Ok((row.get::<_, bool>(0)?, row.get(1)?)))?)
-        });
-        let Ok((holds_ended, waiting)) = found else {
-            return false;
-        };
+        let built = (selection.selected_projection().zip(budget.deadline())).and_then(
+            |(projection, deadline)| {
+                let sql = "SELECT (SELECT ifnull(max(rowid),0) FROM occurrence_vectors),
+                                  EXISTS(SELECT 1 FROM embedding_jobs
+                                         WHERE state IN ('pending','admitted') AND stop_reason IS NULL)";
+                let built = projection.read_within(deadline, |conn| {
+                    Ok(conn.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?)
+                });
+                built.ok()
+            },
+        );
         let now = Instant::now();
         let mut kept = self.family_time.lock().unwrap_or_else(|p| p.into_inner());
-        let mut time = (kept.take())
-            .filter(|time| time.attempt_id == current.attempt_id)
-            .unwrap_or_else(|| {
-                let built_ms = crate::now_ms().saturating_sub(current.recorded_at);
-                FamilyTime {
-                    attempt_id: current.attempt_id.clone(),
-                    took: Duration::from_millis(u64::try_from(built_ms).unwrap_or(0)),
-                    waiting,
-                    seen: now,
-                    ended: None,
-                }
+        let attempt = (&current.attempt_id[..], current.episodes.deadline);
+        let time = FamilyTime::of(&mut kept, attempt, now);
+        if let Some((vectors, waiting)) = built {
+            time.look(now, Work::Built { vectors, waiting });
+        }
+        if let Some(CatchUp {
+            report, coverage, ..
+        }) = caught_up
+        {
+            let deletion = report.as_ref().is_some_and(|report| {
+                let end = &report.end;
+                matches!(
+                    end,
+                    EpisodeEnd::Blocked(Blocked::DeletionUnpropagated { .. })
+                )
             });
-        if waiting < time.waiting {
-            time.took += now - time.seen;
-            time.waiting = waiting;
+            if deletion || coverage.classes.iter().any(|class| class.tombstoned > 0) {
+                time.ended.get_or_insert(now);
+            }
+            let dense: usize = (coverage.classes.iter())
+                .map(|class| class.dense_required)
+                .sum();
+            if dense > spec.episode.batch.max_pending.get() {
+                return false;
+            }
         }
-        time.seen = now;
-        if holds_ended {
-            time.ended.get_or_insert(now);
-        }
-        let stands = stands.0.max(time.took.saturating_mul(stands.1));
-        let due = time.ended.is_some_and(|at| now - at >= stands);
-        *kept = Some(time);
-        due
+        time.due(now, stands)
     }
 
     /// Sets how long the text of ended rows stands in the search files before the owner has them built anew.
     #[cfg(feature = "test-support")]
     pub fn set_ended_text_stands_for_test(&self, stands: (Duration, u32)) {
         *(self.ended_text_override.lock()).unwrap_or_else(|p| p.into_inner()) = Some(stands);
+    }
+
+    /// What the rebuild of the selected family has taken so far.
+    #[cfg(feature = "test-support")]
+    pub fn rebuild_took_for_test(&self) -> Option<Duration> {
+        let kept = self.family_time.lock().unwrap_or_else(|p| p.into_inner());
+        kept.as_ref().map(|time| time.took)
     }
 
     /// Runs one bounded slice of message cleanup over the selected family, whose checkpoint `acknowledged_through` the family's consumer has acknowledged. The budget ends the waits and is asked ahead of each page's read and write; a page whose transaction is open runs to its commit. The slice reports nothing: a denied hook, an ended budget, or a refused read leaves the rows to a later slice, and an error that shows damage quarantines the family, so the next slice reports its corruption.
@@ -1577,7 +1651,7 @@ impl SearchLifecycleOwner {
         }
     }
 
-    /// Applies the commits since the selected family's checkpoint under the hold that checkpoint names, one episode toward the tip, and acknowledges them. Returns the selected checkpoint alone when it is at the kernel tip and the consumer has acknowledged it, and otherwise the episode's report alone; an unacknowledged prefix runs the episode, whose reconciliation acknowledges it. The hold binding is the running lease, so a family built in an earlier incarnation reports its dead hold as a blocked episode. At the tip no episode asks for the hold, and one that is refused earlier does not reach it, so `settle_current` also judges the hold by the lease it was captured under.
+    /// Applies the commits since the selected family's checkpoint under the hold that checkpoint names, one episode toward the tip, and acknowledges them. Returns the selected checkpoint when it is at the kernel tip and the consumer has acknowledged it, and otherwise the episode's report, with the coverage read ahead of either; an unacknowledged prefix runs the episode, whose reconciliation acknowledges it. The hold binding is the running lease, so a family built in an earlier incarnation reports its dead hold as a blocked episode. At the tip no episode asks for the hold, and one that is refused earlier does not reach it, so `settle_current` also judges the hold by the lease it was captured under.
     fn catch_up(
         &self,
         selection: &SearchSelection,
@@ -1585,8 +1659,9 @@ impl SearchLifecycleOwner {
         consumer_id: &str,
         identity: &ProjectionIdentity,
         budget: &EvalBudget,
-    ) -> Result<(Option<i64>, Option<EpisodeReport>), BuildError> {
-        let checkpoint = selection.observe_selected(budget)?.checkpoint;
+    ) -> Result<CatchUp, BuildError> {
+        let coverage = selection.observe_selected(budget)?;
+        let checkpoint = coverage.checkpoint.clone();
         let local = checkpoint.checkpoint_commit_seq;
         if local >= self.kernel.tip_within_budget(budget)?
             && self
@@ -1594,7 +1669,11 @@ impl SearchLifecycleOwner {
                 .outbox_consumer_checkpoint_within_budget(budget, consumer_id)?
                 .is_some_and(|acknowledged| acknowledged >= local)
         {
-            return Ok((Some(local), None));
+            return Ok(CatchUp {
+                acknowledged_tip: Some(local),
+                report: None,
+                coverage,
+            });
         }
         let reader = selection.pin(&self.kernel, self.admission.gate(), budget)?;
         let grants = self.admission.gate().admit_all(
@@ -1633,7 +1712,11 @@ impl SearchLifecycleOwner {
                     episode.cancel();
                 }
             })?;
-        Ok((None, Some(report)))
+        Ok(CatchUp {
+            acknowledged_tip: None,
+            report: Some(report),
+            coverage,
+        })
     }
 
     /// Keeps one supervisor maintaining the selected family for the current tenant. A running tenant within its tenure and still on the roster is left alone; one past its tenure or off the roster, whose episode grant has expired, or whose bounds the manifest no longer yields is handed back for joining; with none running, the next roster project in sorted order after the last tenant starts through [`SearchSelection::start_maintenance`], which admits and charges it. No roster means no maintenance.
@@ -3052,6 +3135,39 @@ mod tests {
             scan: false,
             end,
         }
+    }
+
+    /// README.md and docs/search-projection.md promise an hour, or ten times what the last rebuild took. It took its build, from the first slice that saw the attempt to the first that saw it complete, and each time in which a row got its vector while rows of the build waited: not the time in which nobody embedded, nor that of jobs that ended without a vector or came behind the last of the build. A renewed attempt begins anew.
+    #[test]
+    fn an_ended_text_stands_an_hour_or_ten_times_the_last_rebuild() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let built = |vectors, waiting| Work::Built { vectors, waiting };
+        let mut kept = None;
+        let time = FamilyTime::of(&mut kept, ("rebuild", 1), at(0));
+        for (seconds, work, took) in [
+            (0, Work::Building, 0),
+            (100, Work::Building, 100),
+            (400, built(0, true), 400),
+            (1_000, built(0, true), 400),
+            (1_060, built(5, true), 460),
+            (1_200, built(5, false), 460),
+            (1_300, built(9, true), 460),
+        ] {
+            time.look(at(seconds), work);
+            assert_eq!(time.took, Duration::from_secs(took), "at {seconds}");
+        }
+        assert!(!time.due(at(1_000_000), ENDED_TEXT_STANDS), "nothing ended");
+        time.ended = Some(at(1_300));
+        assert!(!time.due(at(1_300 + 4_599), ENDED_TEXT_STANDS));
+        assert!(time.due(at(1_300 + 4_600), ENDED_TEXT_STANDS));
+
+        let renewed = FamilyTime::of(&mut kept, ("rebuild", 2), at(1_400));
+        renewed.look(at(1_400), Work::Building);
+        renewed.look(at(1_700), built(0, false));
+        renewed.ended = Some(at(1_700));
+        assert!(!renewed.due(at(1_700 + 3_599), ENDED_TEXT_STANDS));
+        assert!(renewed.due(at(1_700 + 3_600), ENDED_TEXT_STANDS));
     }
 
     #[test]

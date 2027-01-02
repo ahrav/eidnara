@@ -13,7 +13,9 @@ consumer's release when the maintenance loop stops.
 `crates/daemon/src/claim_sources.rs` - `register_within` commits the
 registration under a key naming the tip read while the consumer is absent;
 `run_slice` dispatches one bounded page per slice through `reconcile_page`,
-`bootstrap_page`, and `change_page`; `bootstrap_page` publishes a scanned
+`bootstrap_page`, and `change_page`, and behind it `retire_expired` retires
+the descriptors of approaches that expired `EXPIRED_STANDS_MS` ago, which
+`shared_units` no longer publishes; `bootstrap_page` publishes a scanned
 decision only when its `lineage_commit_seq` is at or before the slice's
 checkpoint; `change_item` retires every predecessor a commit invalidates before
 publishing its successor; `Batch::admits` starts a new batch when a commit

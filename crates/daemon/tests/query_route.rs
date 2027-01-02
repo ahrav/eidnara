@@ -7,11 +7,12 @@ use std::num::NonZeroUsize;
 use std::time::Duration;
 
 use daemon::query_route::{
-    DenseLane, ExactAuthority, LaneStatus, Phase, QueryFailure, QueryRouteLimits, Terminal, execute,
+    DenseLane, ExactAdmission, ExactAuthority, LaneStatus, Phase, QueryFailure, QueryRouteLimits,
+    Terminal, execute,
 };
 use daemon::search_projection::SearchProjection;
-use kernel::{ArtifactDestination, ProjectScope};
-use retrieval::eligibility::Authority;
+use kernel::{ArtifactDestination, EligibilityVerdict, ProjectScope};
+use retrieval::eligibility::{Authority, Disposition};
 use retrieval::fusion::Lane;
 use retrieval::install_identity;
 use serde_json::{Value, json};
@@ -913,21 +914,18 @@ async fn an_expired_rejected_approach_takes_no_result_row_from_a_live_record() {
         let decision = &entry["canonical"]["decision_object_id"];
         decision == "expired-1" || decision == "expired-2"
     };
-    // Before they expire the two stand ahead of the live ones; behind it the live ones keep their order and take the places from the first on.
+    // Before they expire the two stand ahead of the live ones; behind it the live ones keep their order and all that is no place, and take the places from the first on.
     let mut before = search(NOW_MS - 2, &limits());
     assert!(before[..2].iter().all(is_expired), "{before:?}");
     before.retain(|entry| !is_expired(entry));
     assert!(before.len() >= 2, "{before:?}");
     let entries = search(NOW_MS, &limits());
-    let rows = |entries: &[Value]| -> Vec<Value> {
-        let rows = entries.iter().map(|entry| entry["occurrence_id"].clone());
-        rows.collect()
-    };
-    assert_eq!(rows(&entries), rows(&before));
-    for (place, entry) in entries.iter().enumerate() {
-        assert_eq!(entry["position"], place + 1, "{entry}");
-        assert_eq!(entry["lanes"]["lexical"]["position"], place + 1, "{entry}");
+    for (place, entry) in before.iter_mut().enumerate() {
+        entry["position"] = json!(place + 1);
+        entry["lanes"]["lexical"]["position"] = json!(place + 1);
+        entry["score"] = entries[place]["score"].clone();
     }
+    assert_eq!(entries, before);
     assert_eq!(search(NOW_MS, &narrow), entries[..1]);
     fixture.daemon.shutdown().await;
 }
@@ -1009,7 +1007,7 @@ async fn an_expired_approach_takes_no_lexical_place_from_a_live_memory() {
     fixture.daemon.shutdown().await;
 }
 
-/// Only a rejected approach whose whole summary parses and whose `Expires at` lies at or before the request's instant is left out, whether words or an `id:` selector rank it.
+/// Only a rejected approach whose whole summary parses and whose `Expires at` lies at or before the request's instant is left out, whether words or an `id:` selector rank it, and the selector's lane judges the rows of one that has expired stale ahead of its places.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_memory_that_has_not_expired_keeps_its_row() {
     let past = rejected_approach(1);
@@ -1042,16 +1040,29 @@ async fn a_memory_that_has_not_expired_keeps_its_row() {
             "unparsed"
         ])
     );
-    let named = fixture
-        .run_at(
-            NOW_MS,
-            &limits(),
-            budget.shared(),
-            "id:past id:a-millisecond-on",
-            |_| {},
-        )
-        .unwrap();
-    assert_eq!(decisions(&named.body), BTreeSet::from(["a-millisecond-on"]));
+    let named = |now_ms| {
+        let query = "id:at-the-instant id:a-millisecond-on";
+        let answer = fixture.run_at(now_ms, &limits(), budget.shared(), query, |_| {});
+        let answer = answer.unwrap();
+        let ExactAdmission::Judged(report) = answer.exact.admission else {
+            panic!("{:?}", answer.exact);
+        };
+        let excluded = Disposition::PolicyExcluded(EligibilityVerdict::Stale);
+        let rows = report.occurrences.iter();
+        let stale = rows.filter(|row| row.disposition == excluded);
+        (answer.body, report.occurrences.len(), stale.count())
+    };
+    let (body, rows, stale) = named(NOW_MS - 1);
+    assert_eq!(stale, 0);
+    let both = BTreeSet::from(["a-millisecond-on", "at-the-instant"]);
+    assert_eq!(decisions(&body), both);
+    let (body, judged, stale) = named(NOW_MS);
+    assert_eq!(
+        (judged, stale),
+        (rows, rows / 2),
+        "one of the two approaches"
+    );
+    assert_eq!(decisions(&body), BTreeSet::from(["a-millisecond-on"]));
     fixture.daemon.shutdown().await;
 }
 

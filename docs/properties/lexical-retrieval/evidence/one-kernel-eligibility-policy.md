@@ -17,7 +17,10 @@ parity test that covers behavior.
 Kernel policy, all in `crates/kernel/src/eligibility.rs`:
 
 - `:198` `fn judge` is the one verdict function. It has no `pub` and is the
-  string the architecture test asserts stays private.
+  string the architecture test asserts stays private. For a scope that asks at
+  an instant (`crates/kernel/src/eligibility.rs#asking_at`), the surface entries
+  turn its `Ok` for the descriptor of an expired approach into `Stale`
+  (`crates/kernel/src/eligibility.rs#has_expired`).
 - `:279` `judge_surface_served_in_tx` calls `judge` once per candidate at
   `:310`; `:241` `judge_in_tx` delegates to `judge_surface_in_tx` (`:266`),
   which delegates at `:274`. Every public entry funnels into this one call.

@@ -1813,13 +1813,13 @@ pub fn execute(
     select(admitted, before_phase)
 }
 
-/// The contract's expiry rule for a rejected approach of `domain_id`. Only a memory expires, so a decision of another domain with that kind and text keeps its row.
+/// Whether a rejected approach of `domain_id` has expired at `now_ms`.
 fn approach_expired(domain_id: &str, summary: &str, now_ms: u64) -> bool {
-    domain_id == crate::canonical_memory::MEMORY_DOMAIN_ID
-        && portable_contract::expired(portable_contract::REJECTED_APPROACH, summary, now_ms)
+    let kind = portable_contract::REJECTED_APPROACH;
+    crate::canonical_memory::expires_at(domain_id, kind, summary).is_some_and(|at| at <= now_ms)
 }
 
-/// Reads and judges every declared lane; ends at the admission phase. A rejected approach that had expired when the request arrived takes no place in any lane.
+/// Reads and judges every declared lane; ends at the admission phase. A rejected approach that had expired when the request arrived takes no place in any lane; while its row stands, it can still use up the bounds of a scan, which the lane then reports.
 #[allow(clippy::too_many_arguments)]
 pub fn admit_lanes<'a>(
     projection: &'a SearchProjection,
@@ -2282,6 +2282,7 @@ fn validate_claims(
         Surface::ExplicitSearch,
         bounds.facts,
         budget.eval(),
+        // No lane let an expired one in; this is the check at use.
         |claim, summary| approach_expired(&claim.object.domain_id, summary, now_ms),
     )
     .map_err(refused)?;

@@ -24,7 +24,7 @@ use kernel::{
 };
 use serde::Deserialize;
 
-use crate::canonical_memory::MEMORY_DOMAIN_ID;
+use crate::canonical_memory::{MEMORY_DOMAIN_ID, expires_at};
 use crate::commit_stream::{CommitStreamBlocked, CommitWalk, drive_commit_pages, outcome_unknown};
 use crate::harness_sources::{
     CANONICAL_ROLE, KeyedWrite, PublishError, Representation, SourcePublisher, SourceUnit,
@@ -299,14 +299,14 @@ impl From<CommitStreamBlocked> for ClaimBlocked {
 #[derive(Debug)]
 pub enum MaterializationEnd {
     ReachedTarget,
-    /// The slice finished its one page; more bootstrap decisions or retained commits remain.
+    /// The slice finished its one page; more bootstrap decisions, retained commits or expired approaches remain.
     Continues,
     /// The slice's budget ran out. Nothing past the last completed decision or acknowledged page moved, and the next slice repeats the rest.
     Exhausted,
     Blocked(ClaimBlocked),
 }
 
-/// Bounds of one maintenance slice: a bootstrap page examines at most `decisions` decision rows carrying at most `decision_bytes` of payload, and a change page is one commit page under `commits`. A page's decisions or retained commits are applied at most `batch` at a time, each batch in one kernel commit.
+/// Bounds of one maintenance slice: a bootstrap page examines at most `decisions` decision rows carrying at most `decision_bytes` of payload, a slice retires the descriptors of at most `decisions` expired approaches, and a change page is one commit page under `commits`. A page's decisions or retained commits are applied at most `batch` at a time, each batch in one kernel commit.
 #[derive(Debug, Clone, Copy)]
 pub struct ClaimSliceBounds {
     pub decisions: NonZeroUsize,
@@ -393,7 +393,7 @@ pub type Expiring = Mutex<BTreeMap<(u64, String), i64>>;
 pub struct ClaimMaterializer<'a> {
     kernel: &'a KernelStore,
     egress: ProviderEgress,
-    /// The time of the running slice or episode, in milliseconds since the Unix epoch.
+    /// The time of the running slice or episode, in milliseconds since the Unix epoch, which each sets; until then nothing is due.
     now: u64,
     /// `None` for a materializer that retires nothing by time.
     expiring: Option<&'a Expiring>,
@@ -576,7 +576,7 @@ impl<'a> ClaimMaterializer<'a> {
         Ok(excluded)
     }
 
-    /// [`claim_units`], less every unit of a decision that its project does not read as a whole and of one whose descriptors are due for their retirement.
+    /// [`claim_units`], less every unit of a decision that its project does not read as a whole and, for a materializer that retires by time, of one whose descriptors are due for that. Such a one keeps here what it is to retire.
     fn shared_units(
         &self,
         subject: &ClaimSubject,
@@ -586,21 +586,20 @@ impl<'a> ClaimMaterializer<'a> {
         let (false, Some(scope_id)) = (units.units.is_empty(), &decision.scope_id) else {
             return Ok(units);
         };
-        let due_at = (subject.domain_id == MEMORY_DOMAIN_ID)
-            .then(|| {
-                portable_contract::expires_at(&decision.decision_kind, &decision.payload.summary)
-            })
-            .flatten()
-            .map(|at| at + EXPIRED_STANDS_MS);
-        if let (Some(at), Some(expiring)) = (due_at, self.expiring) {
-            let met = (at, decision.object_id.clone());
+        let mut excluded = self.scope_exclusion(scope_id)?;
+        let (kind, summary) = (&decision.decision_kind, &decision.payload.summary);
+        if let Some(expiring) = self.expiring
+            && excluded != Some(ClaimExclusion::OnePrincipal)
+            && let Some(expires_at) = expires_at(&subject.domain_id, kind, summary)
+        {
+            let due_at = expires_at + EXPIRED_STANDS_MS;
+            let met = (due_at, decision.object_id.clone());
             let mut expiring = expiring.lock().unwrap_or_else(PoisonError::into_inner);
             expiring.insert(met, decision.created_commit_seq);
+            if due_at <= self.now {
+                excluded = Some(ClaimExclusion::Expired);
+            }
         }
-        let excluded = match due_at {
-            Some(at) if at <= self.now => Some(ClaimExclusion::Expired),
-            _ => self.scope_exclusion(scope_id)?,
-        };
         Ok(match excluded {
             Some(excluded) => ClaimUnits {
                 units: Vec::new(),
@@ -702,7 +701,7 @@ impl<'a> ClaimMaterializer<'a> {
         self.run_episode_inner(bounds, now)
     }
 
-    /// Runs one bounded maintenance slice from `progress` and advances it: the first slice registers the consumer, reconciliation slices retire live descriptors whose decisions are no longer live, bootstrap slices publish one page of current decisions, and each of those alternates with one retained commit page; change slices apply one retained commit page. The report ends `ReachedTarget` only once reconciliation and the scan are complete and the checkpoint sits at the captured tip.
+    /// Runs one bounded maintenance slice from `progress` and advances it: the first slice registers the consumer, reconciliation slices retire live descriptors whose decisions are no longer live, bootstrap slices publish one page of current decisions, and each of those alternates with one retained commit page; change slices apply one retained commit page. For a materializer with [`Self::with_expiring`], each slice then retires the descriptors of approaches that expired [`EXPIRED_STANDS_MS`] ago, and none publishes them. The report ends `ReachedTarget` only once reconciliation and the scan are complete and the checkpoint sits at the captured tip.
     ///
     /// The runner registers the consumer before reading decisions, so concurrent changes stay retained for replay. The scan publishes a decision only when its creation and latest fold into it are at or before the durable checkpoint read in the same slice; replay retires predecessors in the commit that publishes their successors, or an earlier one. The daemon's lifecycle owner serializes consumer slices and owns production acknowledgements.
     ///
@@ -809,8 +808,13 @@ impl<'a> ClaimMaterializer<'a> {
             }
             ClaimProgress::Changes => self.change_page(bounds.commits, budget, now, &mut report),
         };
+        // A blocked page holds back no expiry, since neither rests on the other. It stays what the slice reports.
+        let retired = match &outcome {
+            Err(Stop::Failed(_) | Stop::Blocked(ClaimBlocked::UnknownConsumer)) => Ok(()),
+            _ => self.retire_expired(bounds.decisions, &mut report),
+        };
         let outcome = match outcome {
-            Ok(()) | Err(Stop::PageDone) => self.retire_expired(bounds.decisions, &mut report),
+            Ok(()) | Err(Stop::PageDone) => retired,
             stopped => stopped,
         };
         self.budget = None;

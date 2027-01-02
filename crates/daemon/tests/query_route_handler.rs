@@ -1201,7 +1201,7 @@ async fn a_running_daemon_answers_a_certified_explicit_identifier_directly() {
     let rule = "Keep the public contract explicit.";
     let expired = format!(
         "Trigger: a rewrite\nRejected strategy: by hand\nRejection reason: it drifts\nExpires at: {}",
-        now()
+        now() - 60_000
     );
     let memories = vec![
         insert("expired", "REJECTED_APPROACH", &expired, ""),

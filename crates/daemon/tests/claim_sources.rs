@@ -5154,22 +5154,19 @@ fn a_corrupt_projection_or_a_foreign_identity_stops_claim_catch_up_without_ackno
     ));
 }
 
-/// An approach leaves the inventory at the first slice a day behind its expiry, each at its own instant and with one commit, though no commit tells of an expiry. One that was due ahead of its publication never enters it, one that its user retired ahead of that day costs no second commit, and a runner that starts anew retires what an earlier one published. A rule with such a text, and an approach of another domain, never expire.
+/// An approach leaves the inventory at the first slice a day behind its expiry, each at its own instant and with one commit, though no commit tells of an expiry. One that was due ahead of its publication never enters it, one that its user retired ahead of that day costs no second commit, and a runner that starts anew retires what an earlier one published, also where an unrelated decision blocks its page of changes. A rule with such a text, and an approach of another domain, never expire. A materializer that retires nothing by time publishes what has expired as well.
 #[test]
 fn an_approach_leaves_the_inventory_a_day_behind_its_expiry() {
     let dir = tempfile::tempdir().unwrap();
     let corpus = Corpus::open(dir.path());
     corpus.seed();
     let decide = |object, domain, kind, expires_at: i64| {
-        let text = format!(
-            "Trigger: {object}\nRejected strategy: retry\nRejection reason: it loops\nExpires at: {expires_at}"
-        );
         corpus.decide(Seed {
             object,
             domain,
             kind,
             revision: 1,
-            summary: &text,
+            summary: &approach_text(object, expires_at),
             rationale: "because",
             scoped: true,
         });
@@ -5180,22 +5177,29 @@ fn an_approach_leaves_the_inventory_a_day_behind_its_expiry() {
     decide("soon", MEMORY, approach, expired + 10);
     decide("withdrawn", MEMORY, approach, expired + 10);
     decide("later", MEMORY, approach, expired + 20);
+    decide("last", MEMORY, approach, expired + 30);
     decide("rule", MEMORY, "PROJECT_RULES", expired + 10);
     decide("elsewhere", OTHER, approach, expired + 10);
-    // What the slices published, and what stands behind them.
-    let run = |progress: &mut ClaimProgress, expiring: &Expiring, now: i64| {
+    // What the slices published, and what stands behind them, once they are at the tip or blocked.
+    let run = |progress: &mut ClaimProgress, expiring: Option<&Expiring>, now: i64| {
         let mut published = 0;
         for _ in 0..64 {
-            let mut slices = corpus.materializer().with_expiring(expiring);
+            let slices = corpus.materializer();
+            let mut slices = match expiring {
+                Some(expiring) => slices.with_expiring(expiring),
+                None => slices,
+            };
             let bounds = slice_bounds(2);
             let report = slices.run_slice(progress, bounds, &EvalBudget::unbounded(), now);
             let report = report.unwrap();
             published += report.published;
-            match report.end {
-                MaterializationEnd::ReachedTarget => return (published, corpus.live_objects()),
-                MaterializationEnd::Continues => {}
+            let blocked = match report.end {
+                MaterializationEnd::ReachedTarget => false,
+                MaterializationEnd::Blocked(ClaimBlocked::Publish { .. }) => true,
+                MaterializationEnd::Continues => continue,
                 end => panic!("{end:?}"),
-            }
+            };
+            return (published, corpus.live_objects(), blocked);
         }
         panic!("the runner never caught up");
     };
@@ -5204,23 +5208,202 @@ fn an_approach_leaves_the_inventory_a_day_behind_its_expiry() {
     };
 
     let (mut progress, expiring) = (ClaimProgress::default(), Expiring::default());
-    let standing = names(&["elsewhere", "later", "rule", "soon", "withdrawn"]);
+    let standing = names(&["elsewhere", "last", "later", "rule", "soon", "withdrawn"]);
     // Two texts of each approach and three of the rule, and none of the one that was due.
-    assert_eq!(run(&mut progress, &expiring, start), (11, standing));
+    let ran = run(&mut progress, Some(&expiring), start);
+    assert_eq!(ran, (13, standing, false));
     corpus.retire("withdrawn");
-    let standing = names(&["elsewhere", "later", "rule", "soon"]);
-    assert_eq!(run(&mut progress, &expiring, start + 9), (0, standing));
+    let standing = names(&["elsewhere", "last", "later", "rule", "soon"]);
+    let ran = run(&mut progress, Some(&expiring), start + 9);
+    assert_eq!(ran, (0, standing, false));
 
     let tip = corpus.kernel.tip().unwrap();
-    let standing = names(&["elsewhere", "later", "rule"]);
-    assert_eq!(run(&mut progress, &expiring, start + 10), (0, standing));
-    assert_eq!(
-        corpus.kernel.tip().unwrap(),
-        tip + 1,
-        "one ended, one commit"
-    );
+    let standing = names(&["elsewhere", "last", "later", "rule"]);
+    let ran = run(&mut progress, Some(&expiring), start + 10);
+    assert_eq!(ran, (0, standing, false));
+    let ended = corpus.kernel.tip().unwrap();
+    assert_eq!(ended, tip + 1, "one ended, one commit");
 
     let (mut progress, expiring) = (ClaimProgress::default(), Expiring::default());
-    let standing = names(&["elsewhere", "rule"]);
-    assert_eq!(run(&mut progress, &expiring, start + 20), (0, standing));
+    let standing = names(&["elsewhere", "last", "rule"]);
+    let ran = run(&mut progress, Some(&expiring), start + 20);
+    assert_eq!(ran, (0, standing, false));
+
+    let standing = names(&["elsewhere", "last", "rule", "spent"]);
+    let ran = run(&mut ClaimProgress::default(), None, start + 20);
+    assert_eq!(ran, (2, standing, false));
+
+    // A decision that nothing admitted blocks each page of changes.
+    let stuck = memory("stuck", "Unadmitted.").spec();
+    let written = corpus.kernel.commit(intent("stuck"), |envelope| {
+        envelope.insert_decision(stuck)?;
+        Ok(String::new())
+    });
+    written.unwrap();
+    let standing = names(&["elsewhere", "last", "rule", "spent"]);
+    let ran = run(&mut progress, Some(&expiring), start + 29);
+    assert_eq!(ran, (0, standing, true));
+    let checkpoint = corpus.checkpoint();
+    let standing = names(&["elsewhere", "rule", "spent"]);
+    let ran = run(&mut progress, Some(&expiring), start + 30);
+    assert_eq!(ran, (0, standing, true));
+    assert_eq!(corpus.checkpoint(), checkpoint, "the page stays blocked");
+}
+
+/// The text of a rejected approach that expires at `expires_at`.
+fn approach_text(trigger: &str, expires_at: i64) -> String {
+    format!(
+        "Trigger: {trigger}\nRejected strategy: retry\nRejection reason: it loops\nExpires at: {expires_at}"
+    )
+}
+
+/// The texts that [`expired_by`] was handed.
+static HANDED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// A rule that calls each approach expired whose text names an instant at or ahead of `asked_at`.
+fn expired_by(_: &str, summary: &str, asked_at: u64) -> bool {
+    HANDED.lock().unwrap().push(summary.to_owned());
+    let (_, at) = summary.rsplit_once(": ").unwrap();
+    at.parse::<u64>().unwrap() <= asked_at
+}
+
+/// For a scope that asks at an instant, the Kernel judges the descriptor of an approach stale from its expiry on, and every other descriptor as for a scope that does not ask. The rule is handed no text of a hidden approach. A descriptor that names another decision than its own takes no expiry from there. It rejects a judgement that follows whatever a damaged descriptor names, and one that reads the text ahead of the approach's own standing.
+#[test]
+fn a_scope_that_asks_finds_the_descriptors_of_expired_approaches_alone_stale() {
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed();
+    let texts =
+        [("ended", 50), ("quiet", 40), ("open", 60)].map(|(id, at)| (id, approach_text(id, at)));
+    for (object, text) in &texts {
+        corpus.decide(Seed {
+            object,
+            domain: MEMORY,
+            kind: "REJECTED_APPROACH",
+            revision: 1,
+            summary: text,
+            rationale: "",
+            scoped: true,
+        });
+    }
+    for object in ["misled", "rule"] {
+        corpus.decide(memory(object, "Keep the public contract."));
+    }
+    corpus.materialize();
+    let quarantined = corpus
+        .kernel
+        .commit(intent("quarantine:quiet"), |envelope| {
+            let mut request = admission("quiet");
+            request.event.kind = EventKind::Quarantine;
+            envelope.record_admission(request)?;
+            Ok(String::new())
+        });
+    quarantined.unwrap();
+    let budget = EvalBudget::unbounded();
+    let (claims, tip) = (
+        OccurrenceClass::CanonicalClaims,
+        corpus.kernel.tip().unwrap(),
+    );
+    let rows = NonZeroUsize::new(64).unwrap();
+    let page = (corpus.kernel).live_source_descriptors(claims, tip, None, rows, &budget);
+    let descriptors: BTreeMap<String, String> = (page.unwrap().rows.into_iter())
+        .map(|row| (row.detail.identity[0].1.clone(), row.object_id))
+        .collect();
+    let judged = |asked_at: Option<u64>| -> BTreeMap<&str, EligibilityVerdict> {
+        let scope = ProjectScope::new(PROJECT).unwrap();
+        let scope = match asked_at {
+            Some(asked_at) => scope.asking_at(asked_at, expired_by),
+            None => scope,
+        };
+        let candidates: Vec<_> = (descriptors.values())
+            .map(|object_id| EligibilityCandidate {
+                object_id: object_id.clone(),
+                source_revision: 1,
+                artifact_digest: None,
+            })
+            .collect();
+        let local = ArtifactDestination::Local;
+        let batch = corpus.kernel.judge_eligibility(&scope, local, &candidates);
+        let verdicts = batch.unwrap().verdicts;
+        descriptors
+            .keys()
+            .map(String::as_str)
+            .zip(verdicts)
+            .collect()
+    };
+    let (ok, stale) = (EligibilityVerdict::Ok, EligibilityVerdict::Stale);
+    let all = |ended| {
+        let others = ["misled", "open", "quiet", "rule"].map(|id| (id, ok));
+        BTreeMap::from_iter([("ended", ended)].into_iter().chain(others))
+    };
+    assert_eq!(judged(None), all(ok));
+    assert_eq!(judged(Some(49)), all(ok));
+    assert_eq!(judged(Some(50)), all(stale));
+
+    let damaged = Connection::open(dir.path().join("kernel/kernel.sqlite")).unwrap();
+    let mislead = "UPDATE observations SET observation_payload=CAST(replace(CAST(observation_payload AS TEXT),'misled','ended') AS BLOB)
+                   WHERE object_id=?1";
+    assert_eq!(
+        damaged.execute(mislead, [&descriptors["misled"]]).unwrap(),
+        1
+    );
+    assert_eq!(judged(Some(50)), all(stale));
+    let handed: BTreeSet<String> = HANDED.lock().unwrap().iter().cloned().collect();
+    let visible = [&texts[0], &texts[2]].map(|(_, text)| text.clone());
+    assert_eq!(handed, BTreeSet::from(visible));
+}
+
+/// At final use a selected row of an approach is denied as stale where the rule calls it expired, and permitted where it does not, whatever the scope asks. It rejects a final use that trusts the lanes' judgement.
+#[test]
+fn final_use_denies_an_approach_that_has_expired() {
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed();
+    corpus.decide(Seed {
+        object: "approach",
+        domain: MEMORY,
+        kind: "REJECTED_APPROACH",
+        revision: 1,
+        summary: &approach_text("a slow call", 50),
+        rationale: "because",
+        scoped: true,
+    });
+    corpus.decide(memory("rule", "Keep the public contract."));
+    corpus.materialize();
+    let (projection, _) = corpus.bootstrap(dir.path(), &corpus.capture());
+    let occurrences: Vec<String> = (live_rows(dir.path()).into_iter())
+        .map(|row| row.1)
+        .collect();
+    let selected = projection.read(|conn| {
+        let (kernel, budget) = (&corpus.kernel, EvalBudget::unbounded());
+        Ok(read_selected_claims(conn, kernel, &budget, candidate_bounds(), &occurrences).unwrap())
+    });
+    let selected = selected.unwrap();
+    let denied = |expired: bool| -> BTreeSet<String> {
+        let judgement = judge_selected_for_surface(
+            &corpus.kernel,
+            &selected,
+            &ProjectScope::new(PROJECT).unwrap(),
+            ArtifactDestination::Local,
+            Surface::ExplicitSearch,
+            candidate_bounds().facts,
+            &EvalBudget::unbounded(),
+            |_, summary| {
+                assert!(summary.starts_with("Trigger: a slow call"), "{summary}");
+                expired
+            },
+        );
+        let stale = UseVerdict::Denied(UseDenial::State(CandidateState::Stale));
+        let verdicts = judgement.unwrap().verdicts.into_iter().zip(&selected.rows);
+        let denied = verdicts.filter(|(verdict, _)| match verdict {
+            UseVerdict::Permitted(_) => false,
+            denied => {
+                assert_eq!(*denied, stale);
+                true
+            }
+        });
+        denied.map(|(_, row)| row.object_id.clone()).collect()
+    };
+    assert_eq!(denied(false), BTreeSet::new());
+    assert_eq!(denied(true), BTreeSet::from(["approach".to_string()]));
 }

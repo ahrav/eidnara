@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rusqlite::Transaction;
+use rusqlite::{OptionalExtension, Transaction};
 
 use crate::admission::{
     ArtifactFacts, EgressCandidate, EgressSnapshot, Surface, egress_candidates_tx,
@@ -10,8 +10,7 @@ use crate::admission::{
 use crate::cas::{ArtifactDestination, ArtifactEligibility, is_artifact_digest};
 use crate::claim_facts::{
     ClaimFactBounds, ClaimFacts, ClaimFactsError, KnownServed, ServedFacts, WantedOccurrences,
-    check_claim_bounds, load_claims_served_in_tx, load_rejected_approach_summary,
-    rejected_approach_summary,
+    check_claim_bounds, decision_summary, load_claims_served_in_tx, load_rejected_approach_summary,
 };
 use crate::commit_read::CommitReadIncarnation;
 use crate::scope::{
@@ -36,6 +35,7 @@ pub enum EligibilityVerdict {
     Ok,
     Retracted,
     Superseded,
+    /// Its revision is another, or it is the descriptor of a rejected approach that has expired for a scope that asks ([`ProjectScope::asking_at`]).
     Stale,
     WrongScope,
     /// Live, but no read surface serves it.
@@ -79,7 +79,7 @@ pub struct ProjectScope {
     asks: Option<(u64, ExpiryRule)>,
 }
 
-/// Whether a rejected approach of a domain, by its summary, has expired at an instant in milliseconds since the Unix epoch.
+/// Whether a rejected approach of a domain, by its summary, has expired at an instant in milliseconds since the Unix epoch. The answer rests on these three alone: two equal scopes stand for equal verdicts where an exact proof is used.
 pub type ExpiryRule = fn(domain_id: &str, summary: &str, asked_at_ms: u64) -> bool;
 
 impl ProjectScope {
@@ -110,7 +110,7 @@ impl ProjectScope {
         self
     }
 
-    /// The scope of a reader that ranks at `asked_at_ms`: a claim's descriptor whose rejected approach `expired` calls expired by then is judged [`EligibilityVerdict::Stale`] for it, so it takes no place among what is ranked.
+    /// The scope of a reader that ranks at `asked_at_ms`: a claim's descriptor whose rejected approach `expired` calls expired by then is judged [`EligibilityVerdict::Stale`] for it, so it takes no place among what is ranked. An exact proof made under such a scope holds for its instant alone.
     #[must_use = "returns a new scope; the receiver is consumed"]
     pub fn asking_at(mut self, asked_at_ms: u64, expired: ExpiryRule) -> Self {
         self.asks = Some((asked_at_ms, expired));
@@ -285,10 +285,12 @@ fn judge(
     EligibilityVerdict::Ok
 }
 
-/// Whether `object` is the descriptor of a claim whose rejected approach has expired when the reader of `project` asks. A stored text that does not decode is not judged here: the judgement of the claim itself refuses it.
+/// Whether `object` is the descriptor of a claim whose rejected approach has expired when the reader of `project` asks. The approach itself is judged for that reader first, so no text of one that is hidden, retired or out of scope is read. A descriptor with no row or one that does not name itself, and a stored text that does not decode, tell of no expiry here: the row keeps its place, and the judgement of the claim refuses it where the answer reaches it.
 fn has_expired(
     tx: &Transaction<'_>,
+    tip: i64,
     project: &ProjectScope,
+    destination: ArtifactDestination,
     object: &ObjectRow,
 ) -> Result<bool, KernelError> {
     let Some((asked_at, expired)) = project.asks else {
@@ -297,20 +299,43 @@ fn has_expired(
     if object.source_kind != OccurrenceClass::CanonicalClaims.code() {
         return Ok(false);
     }
-    let named = tx
+    let payload: Option<Vec<u8>> = tx
         .query_row_cached(
             "SELECT observation_payload FROM observations WHERE object_id=?1",
             [&object.object_id],
-            |row| row.get::<_, Vec<u8>>(0),
+            |row| row.get(0),
         )
-        .map_err(map_sqlite)
-        .and_then(|payload| stored_detail(&payload));
-    let summary = named.and_then(|detail| match &detail.identity[..] {
-        [(_, decision)] => rejected_approach_summary(tx, decision),
-        _ => Ok(None),
-    });
-    match summary {
-        Ok(summary) => Ok(summary.is_some_and(|text| expired(&object.domain_id, &text, asked_at))),
+        .optional()
+        .map_err(map_sqlite)?;
+    let detail = payload
+        .and_then(|payload| stored_detail(&payload).ok())
+        .filter(|detail| detail.is_consistent_with(&object.object_id));
+    let Some([(_, decision)]) = detail.as_ref().map(|detail| &detail.identity[..]) else {
+        return Ok(false);
+    };
+    let approach = tx
+        .query_row_cached(
+            "SELECT decision_kind='REJECTED_APPROACH' FROM decisions WHERE object_id=?1",
+            [decision],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    if approach != Some(true) {
+        return Ok(false);
+    }
+    // A claim's descriptor is of its decision's revision.
+    let own = [EligibilityCandidate {
+        object_id: decision.clone(),
+        source_revision: object.source_revision,
+        artifact_digest: None,
+    }];
+    let judged = judge_with_states_in_tx(tx, tip, project, destination, &own)?;
+    if judged[0].0 != EligibilityVerdict::Ok {
+        return Ok(false);
+    }
+    match decision_summary(tx, decision) {
+        Ok(summary) => Ok(expired(&object.domain_id, &summary, asked_at)),
         Err(KernelError::CorruptCanonicalRow) => Ok(false),
         Err(error) => Err(error),
     }
@@ -425,7 +450,7 @@ fn judge_surface_served_in_tx<'c>(
         let mut verdict = judge(candidate, &facts, destination, in_scope);
         if verdict == EligibilityVerdict::Ok
             && let Some(state) = &facts.state
-            && has_expired(tx, project, &state.object)?
+            && has_expired(tx, tip, project, destination, &state.object)?
         {
             verdict = EligibilityVerdict::Stale;
         }

@@ -3416,10 +3416,11 @@ serve versions 1 and 2 already.
     to the question than a live memory still took every place of the search by meaning, and the answer called itself
     complete. A read by its id answers the text as before, and one instant judges the whole request. The day is for a
     clock that stands ahead: the Kernel takes no second descriptor for a revision whose first was retired, so a row that
-    left the index too early does not come back. Evidence:
+    left the index too early does not come back before its text is changed. Evidence:
     `crates/daemon/tests/query_route.rs#forty_expired_records_hide_neither_live_one_at_the_production_limits`,
     `crates/daemon/tests/query_route.rs#every_validation_batch_judges_expiry_at_the_requests_instant`,
-    `crates/daemon/tests/query_route_dense.rs#an_expired_approach_takes_no_dense_place_from_a_live_memory` and
+    `crates/daemon/tests/query_route_dense.rs#an_expired_approach_takes_no_dense_place_from_a_live_memory`,
+    `crates/daemon/tests/query_route_compressed.rs#an_expired_approach_takes_no_compressed_place_from_a_live_memory` and
     `crates/daemon/tests/claim_sources.rs#an_approach_leaves_the_inventory_a_day_behind_its_expiry`.
   - **A rejected approach that the agent stores again is compared field by field, and words with a masked value are not
     compared (#2780).** A stored one is the same memory where its fields are the same and its expiry is the one that the

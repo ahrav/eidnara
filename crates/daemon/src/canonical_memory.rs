@@ -35,6 +35,11 @@ use crate::served_text::{serve, served};
 
 pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
 
+/// The instant from which on a decision of `domain_id` has expired by the contract's rule, in milliseconds since the Unix epoch. Only a memory expires, so a decision of another domain with that kind and text never does.
+pub(crate) fn expires_at(domain_id: &str, kind: &str, summary: &str) -> Option<u64> {
+    (domain_id == MEMORY_DOMAIN_ID).then(|| portable_contract::expires_at(kind, summary))?
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalMemory {
     pub object_id: String,

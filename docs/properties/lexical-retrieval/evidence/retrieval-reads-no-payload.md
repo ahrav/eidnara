@@ -114,7 +114,7 @@ before the fault and an equality assertion on the full result afterward.
   `crates/daemon/src/query_route.rs#validate_claims`;
   `crates/retrieval/src/claims.rs#read_selected_claims` and
   `crates/retrieval/src/claims.rs#judge_selected_for_surface`;
-  `crates/kernel/src/claim_facts.rs#load_rejected_approach_summary` and
+  `crates/kernel/src/claim_facts.rs#decision_summary` and
   `crates/kernel/src/claim_causality.rs#causal_class_at`.
 - Findings: the route's module doc states that it reads no payload bytes of the
   projection. A fused answer passes `Phase::Revalidation` first and a direct
@@ -126,11 +126,14 @@ before the fault and an equality assertion on the full result afterward.
   reads, under `crates/kernel/src/claim_facts.rs#MAX_DECISION_PAYLOAD_BYTES`, the
   stored decision payload of a rejected approach that the judgement permits, for
   its expiry, and so does each lane's judgement of such an approach's descriptor
-  (`crates/kernel/src/eligibility.rs#has_expired`). The facts are
+  (`crates/kernel/src/eligibility.rs#has_expired`), where it permits the approach
+  itself. To learn which decision a claim descriptor names, that judgement first
+  reads the descriptor's own `observations.observation_payload`, for every one
+  that it would permit and under no bound but the writer's. The facts are
   read for permitted claims and for rows whose stored fields fail the shape
   check. The projection `payloads` table is untouched on the route.
 - Missing evidence: a test that denies a claim and asserts the causal
   record read does not run for it.
 - Conclusion: resolved with answer for the lexical lane; the claim facts' reads
-  of the causal record and of a rejected approach's text are kernel-side reads
-  outside this record.
+  of the causal record and of a rejected approach's text, and the lanes' reads of
+  a claim's descriptor and of that text, are kernel-side reads outside this record.

@@ -3020,7 +3020,7 @@ fn a_pin_waits_for_the_owner_only_within_its_budget() {
     assert!(pinned.is_err(), "{pinned:?}");
 }
 
-/// A catch-up episode that applied batches is reported as such even when maintenance cannot start afterwards, so the loop reschedules without idling.
+/// A catch-up episode that applied batches is reported as such even when maintenance cannot start afterwards, so the loop reschedules without idling. A maintenance that cannot start holds back no rebuild that an ended text asks for.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn catch_up_progress_is_reported_when_maintenance_cannot_start() {
     use support::embedding_fixtures::PROJECT;
@@ -3028,7 +3028,7 @@ async fn catch_up_progress_is_reported_when_maintenance_cannot_start() {
     let home = root.path();
     let corpus = Corpus::open(home);
     corpus.seed();
-    corpus.publish("kept", "kept text");
+    let kept = corpus.publish("kept", "kept text");
     let identity = identity(&kernel_incarnation_id(home));
     let without_backfill: Vec<ProjectionHook> = ProjectionHook::ALL
         .iter()
@@ -3061,6 +3061,18 @@ async fn catch_up_progress_is_reported_when_maintenance_cannot_start() {
         "{outcome:?}"
     );
     assert!(owner.maintenance().is_none(), "backfill is disabled");
+
+    corpus.retire(&kept);
+    let outcome = owner.run_slice(&slice_budget());
+    assert!(matches!(outcome, SliceOutcome::CaughtUp(_)), "{outcome:?}");
+    let outcome = owner.run_slice(&slice_budget());
+    assert!(matches!(outcome, SliceOutcome::Blocked(_)), "{outcome:?}");
+    owner.set_ended_text_stands_for_test((Duration::ZERO, 0));
+    let outcome = owner.run_slice(&slice_budget());
+    assert!(
+        matches!(outcome, SliceOutcome::Rebuild(Cause::EndedText)),
+        "{outcome:?}"
+    );
     owner.shutdown().await.unwrap();
 }
 
@@ -8908,10 +8920,11 @@ fn settle(owner: &SearchLifecycleOwner) {
 }
 
 /// A family that has taken up the end of a row asks for its rebuild once the row's text has stood for its time, also
-/// where message cleanup has taken the row itself by then. The time is some times what the last rebuild took, where that
-/// is longer than its least: the build, and the embedding of its rows, and not the time for which a row waits that nobody
-/// embeds. A family with no ended row never asks, the one behind the rebuild neither. It rejects an owner that reads the
-/// tombstones anew at each slice, one that counts no embedding, and one that rebuilds again and again.
+/// where message cleanup has taken the row itself by then. What its rebuild took is its build and the time in which its
+/// rows got their vectors, and not the time in which nobody embeds them. A family with no ended row never asks, the one
+/// behind the rebuild neither, nor one whose rows the manifest no longer lets wait for their vectors at once. It rejects
+/// an owner that reads the tombstones anew at each slice, one that counts no embedding, one that rebuilds again and
+/// again, and one that leaves a family that serves for a rebuild that is refused.
 #[test]
 fn a_family_asks_for_a_rebuild_once_an_ended_text_has_stood_for_its_time() {
     const NEVER: Duration = Duration::MAX;
@@ -8920,6 +8933,7 @@ fn a_family_asks_for_a_rebuild_once_an_ended_text_has_stood_for_its_time() {
     let corpus = Corpus::open(home);
     corpus.seed();
     let gone = corpus.publish("gone", "gone text");
+    corpus.publish("other", "other text");
     let owner = current_owner(home, &corpus);
     let asks = |least, times| {
         owner.set_ended_text_stands_for_test((least, times));
@@ -8940,19 +8954,30 @@ fn a_family_asks_for_a_rebuild_once_an_ended_text_has_stood_for_its_time() {
     assert_eq!(tombstoned(&family), Vec::<String>::new());
     assert!(!asks(NEVER, 0), "its time is not over");
     assert!(asks(Duration::ZERO, 0));
-
-    // The other row waits for its vector all the while, and nobody embeds it.
     assert!(!asks(Duration::ZERO, 1_000_000), "the build took longer");
-    let begun = Instant::now();
-    while !asks(Duration::ZERO, 3) {
-        assert!(begun.elapsed() < Duration::from_secs(60), "never due");
-        std::thread::sleep(Duration::from_millis(20));
+
+    let identity = identity(&kernel_incarnation_id(home));
+    for (pending, due) in [(1, false), (2, true)] {
+        let bounded = [("pending_count", pending)];
+        let manifest = manifest_json_with(&identity, &ProjectionHook::ALL, &bounded);
+        write_records(home, &manifest, &campaign_json(&identity));
+        assert_eq!(asks(Duration::ZERO, 0), due, "{pending} of two rows");
     }
-    // A second of embedding asks for three more.
-    std::thread::sleep(Duration::from_secs(1));
-    let embedded = "UPDATE embedding_jobs SET state='obsolete'";
+
+    // The two rows wait for their vectors all the while, and nobody embeds them until one gets its vector.
+    let pause = Duration::from_millis(50);
+    let took = || {
+        std::thread::sleep(pause);
+        asks(NEVER, 0);
+        owner.rebuild_took_for_test().unwrap()
+    };
+    let build = took();
+    assert_eq!(took(), build);
+    let embedded = "INSERT INTO occurrence_vectors
+                    SELECT occurrence_id,generation_id,zeroblob(4*vector_dimension),vector_dimension,1,1,1
+                    FROM embedding_jobs JOIN vector_generations USING(generation_id) WHERE embedding_jobs.state='pending' LIMIT 1";
     assert_eq!(family.execute(embedded, []).unwrap(), 1);
-    assert!(!asks(Duration::ZERO, 3), "the embedding counts");
+    assert!(took() >= build + pause, "the embedding counts");
     drop(family);
 
     let asked = owner.request_rebuild(Cause::EndedText, now(), &slice_budget());
@@ -9203,8 +9228,9 @@ fn a_message_cleanup_over_a_damaged_family_earns_its_corruption_rebuild() {
 }
 
 /// The first commit behind the family deletes an artifact, which no catch-up episode propagates, so each episode is
-/// refused ahead of the hold. Under the lease of its hold the family stays blocked there. Behind a restart the first
-/// slice asks for the rebuild all the same, and the consumer's acknowledgement stands ahead of the deletion. It rejects
+/// refused ahead of the hold. Under the lease of its hold the family stays blocked there until the deleted text has
+/// stood for its time, and then asks for the rebuild, though no row of it has ended and also where its catch-up fails.
+/// Behind a restart the first slice asks for the rebuild all the same, and the consumer's acknowledgement stands ahead of the deletion. It rejects
 /// a slice that tells the hold's lease from the episode's end alone, which keeps the old family and its seed. The same
 /// holds where a hook that the catch-up asks is left out of the manifest, so that no episode runs.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
@@ -9236,7 +9262,14 @@ async fn a_restart_asks_for_the_rebuild_where_the_next_commit_is_refused() {
         .filter(|hook| *hook != ProjectionHook::GitDurableRows)
         .collect();
     let without = manifest_json(&identity, &others);
+    let ended = |outcome: &SliceOutcome| matches!(outcome, SliceOutcome::Rebuild(Cause::EndedText));
+    first.set_ended_text_stands_for_test((Duration::ZERO, 0));
+    let outcome = first.run_slice(&slice_budget());
+    assert!(ended(&outcome), "{outcome:?}");
     write_records(home, &without, &campaign_json(&identity));
+    let outcome = first.run_slice(&slice_budget());
+    assert!(ended(&outcome), "{outcome:?}");
+    first.set_ended_text_stands_for_test((Duration::MAX, 0));
     let outcome = first.run_slice(&slice_budget());
     assert!(matches!(outcome, SliceOutcome::Blocked(_)), "{outcome:?}");
     first.shutdown().await.unwrap();
