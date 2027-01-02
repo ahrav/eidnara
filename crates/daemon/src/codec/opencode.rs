@@ -1790,17 +1790,37 @@ pub(crate) mod tests {
         }
     }
 
-    /// The line above what an editor attached is its name, unless it holds the content itself.
+    /// The line above what an editor attached is its name, unless it holds the content itself. Then it goes, and the size is that of
+    /// what stands below it.
     #[test]
     fn the_name_of_an_attachment_is_kept_and_no_address_that_holds_it() {
-        let part = json!({ "metadata": { "eidnara-attachment": true } });
-        for (name, from) in [
-            ("[/w/a:4]\n", 9),
-            ("[https://example.com/a]\n", 24),
-            ("[data:text/plain;base64,dGVu]\n", 0),
+        for (text, shown) in [
+            ("[/w/a:4]\nten", "[/w/a:4]\n[output withheld; bytes=3]"),
+            (
+                "[https://example.com/a]\nten",
+                "[https://example.com/a]\n[output withheld; bytes=3]",
+            ),
+            (
+                "[data:text/plain;base64,dGVu]\nten",
+                "[output withheld; bytes=3]",
+            ),
+            (
+                "[data:text/plain;base64,dGVu]\n",
+                "[output withheld; bytes=0]",
+            ),
+            ("[/w/a]\n", "[/w/a]\n"),
         ] {
-            let text = format!("{name}ten");
-            assert_eq!(what_was_read(&part, &text), from..text.len(), "{name}");
+            let part =
+                json!({ "type": "text", "text": text, "metadata": { "eidnara-attachment": true } });
+            let row = json!({ "info": { "id": "m", "role": "user" }, "parts": [part] });
+            assert_eq!(
+                without_given_files(&row).unwrap()["parts"][0]["text"],
+                shown
+            );
+            let message = decode_opencode(&[row]).messages.remove(0);
+            let block = &message.ck.content()[0];
+            let cut = crate::wire::with_its_size(text, block.given_file.as_deref().unwrap());
+            assert_eq!(cut.as_deref(), Some(shown));
         }
     }
 
