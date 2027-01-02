@@ -1,4 +1,5 @@
-//! Read of one memory by its key and the revision the caller holds: one chain lookup of the key, a read of the
+//! Read of one memory by its key and the revision the caller holds: a chain lookup of the key, and where that leads to
+//! no record one of the key that a copy of its memory has in the workspace, a read of the
 //! head at the tip, and only then the comparison of keys and revisions. The head is read first so a key whose
 //! head the binding may not see never answers `changed`, which would name a revision; this costs one read on the
 //! `changed` path. The crate's documentation states what Read serves and its residuals.
@@ -10,6 +11,7 @@ use portable_contract::{
     ReadRequest,
 };
 
+use crate::copies::{are_of_one, copy_id};
 use crate::find::{Budget, Chain, Clock, Met, Row, Source, lookup, names_fit, page};
 use crate::route::{Daemon, Rows};
 
@@ -140,17 +142,25 @@ struct Head {
     caution: Option<Label>,
 }
 
-/// One chain lookup of `key`; `None` where Read answers `unavailable`: the lookup failed or outlasted the
-/// budget, the daemon was lost, the key's walk passed a bound of the lookup, or the answer holds a state the
-/// gateway does not know.
+/// What `key` leads to, and where the workspace holds no record under it what the key leads to that a copy of its memory has
+/// there: a host can hold a key from ahead of a move. `None` where Read answers `unavailable`: a lookup failed or outlasted
+/// the budget, the daemon was lost, the key's walk passed a bound of the lookup, or the answer holds a state the gateway
+/// does not know.
 async fn resolve<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
     budget: &Budget<'_>,
     key: &str,
 ) -> Option<Resolved> {
-    let mut chains = lookup(daemon, source, budget, &[key]).await.ok()??;
-    match chains.pop()? {
+    let mut chain = lookup(daemon, source, budget, &[key]).await.ok()??.pop()?;
+    let copy = copy_id(key, source.term);
+    if matches!(chain, Chain::Absent) && copy != key && copy.len() <= KEY_BYTES.1 {
+        chain = lookup(daemon, source, budget, &[&copy])
+            .await
+            .ok()??
+            .pop()?;
+    }
+    match chain {
         Chain::Resolved {
             head_id,
             head_first_id,
@@ -175,7 +185,7 @@ async fn resolve<D: Daemon>(
 
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
 /// serve by its portable fields ([`Row::ranks`]), or that stores a name out of its bounds ([`names_fit`]); `changed` naming the current key and the head's revision where
-/// `pair` names another key or another revision; else the content of that same row, its texts as
+/// `pair` names another revision or a key of another memory, by [`are_of_one`]; else the content of that same row, its texts as
 /// [`Payload::answered`](crate::find::Payload::answered) gives them, with the label that
 /// [`Payload::label`](crate::find::Payload::label) gives the row by `caution`, the word of the lookup that resolved the key to this head, and with the
 /// scope, the author and the applicability that
@@ -197,7 +207,7 @@ fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -
     if !names_fit(&attribution) {
         return ReadOutcome::Missing;
     }
-    if pair != (current_key.as_str(), revision) {
+    if pair.1 != revision || !are_of_one(pair.0, &current_key) {
         return ReadOutcome::Changed {
             key: current_key,
             revision,

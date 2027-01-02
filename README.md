@@ -2130,7 +2130,7 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
 erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
 and retires the memory.
-No command brings it back but an import of a file that holds it, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
+No command brings it back under this data root, and no import there of a file that holds it, whatever workspace wrote that file; under another data root an import of such a file does, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says. An older copy of the store brings it back too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
@@ -2270,7 +2270,7 @@ daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it repla
 in the store and retires the memory. It does the same for the list of files that your messages named. It takes the
 references that a host handed in for the workspace too, and keeps of each its order and a digest of its key. The store's
 file does not shrink by it. It also deletes
-the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back but an import of a file that holds its memories, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
+the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back under this data root, and no import there of a file that holds its memories, whatever workspace wrote that file; under another data root an import of such a file does, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says. An older copy of the store brings it back too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
 deleted, and the id is not read, unless it is a name that `eidnara projects` printed: the delete is then refused where
@@ -2362,9 +2362,13 @@ the project in the id's place. Each memory keeps its revisions. It keeps its key
 workspace that it was written from: the same id with no `--directory` on either side, or with `--directory` a project
 whose root has the same real path, whatever id stands beside it. Under any other
 workspace, a clone of the project at another path among them, each memory gets a key of the workspace that receives it,
-the same at every run, and a key that a host saved for it ends there. A file that is written under the new id and read in
-under the old one brings each memory as a new record: a memory that still stands there is then held twice, so read it into
-a workspace that holds none of them. A memory kept for one person follows only
+the same at every run, which opens with the first 24 digits of the key that it had. A key that a host saved for it, in
+this workspace or an earlier one of its moves, still reads it there at its revision, and a search gives the key that it
+has there. That key reads nothing in a workspace that the memory came from. A file that is written under the new id and
+read in under the old one finds the memories that still stand there, and stores none of them twice: a correction that was
+made in the new place is stored behind the memory that it corrects, and one that was made in the old place stays. Where
+both places corrected one memory the import is refused and nothing is written, and at a memory that a mark hides in the
+old place it stops. A memory kept for one person follows only
 where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
 keeps its author only where the import that stores it names that person; where the person has the same name in both
@@ -2402,11 +2406,12 @@ stale or erase it there, and archive the workspace and export it again to a new 
 erase takes the `object_id` of that line; a mark takes the one of the memory's last line, and only where that one is
 `live`. A
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in
-the new place until you erase it there. Under the data root where a memory was deleted or erased, the file is no way back
-to its workspace: the keys are still taken there, so an import under that workspace stops and stores nothing of what was
-erased. The same holds for a workspace that an import of the file wrote to. A file that was written in another
-workspace, after an import there, has keys of its own: read into this one, it brings the erased text back. Under any
-other workspace, and under another
+the new place until you erase it there. Under the data root where a memory was deleted or erased, the file is no way
+back, whatever workspace wrote the file and whatever workspace it is read into: an import stops at that memory and stores
+nothing of what was erased. That is so as well where the text was erased in another workspace, or in a copy that an
+import of the file had stored there. The line with which the import stops says that the data root holds the memory's id,
+in another workspace or in a record that is hidden, or that the memory was erased under it. So it tells you that such a
+memory was there; no answer to a host's search, read or `write` tells it. Under another
 data root, the import stores what the file holds, a text among it that was erased in the old place.
 
 The file holds no reference that a host handed in, and no command's line counts them: the host hands in what it still

@@ -30,6 +30,8 @@ mod archive;
 mod claims;
 #[path = "workspace_lifecycle/command.rs"]
 mod command;
+#[path = "workspace_lifecycle/copies.rs"]
+mod copies;
 #[path = "workspace_lifecycle/delete.rs"]
 mod delete;
 #[path = "workspace_lifecycle/evidence.rs"]

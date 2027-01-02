@@ -718,6 +718,45 @@ impl Envelope<'_> {
         self.project_decisions(project, true)
     }
 
+    /// Whether the store holds a decision with the object id `object_id`, or with one that opens with `prefix`, which stands
+    /// under a scope with the exact `project` term, live or not and whoever reads it, or whose text an erase overwrote, in
+    /// whatever project: such a row is retired and has no text of its own.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::InvalidInput`] for a prefix that does not end in an ASCII character.
+    pub fn holds_or_erased(
+        &self,
+        project: &ProjectScope,
+        object_id: &str,
+        prefix: &str,
+    ) -> Result<bool, KernelError> {
+        if !prefix.ends_with(|last: char| last.is_ascii()) {
+            return Err(KernelError::InvalidInput);
+        }
+        // Each side seeks the index of the object ids: the `+` keeps the scope's index from taking its place.
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            let taken = format!(
+                "(invalidated_commit_seq IS NOT NULL AND decision_payload=?5 OR +scope_id IN ({PROJECT_SCOPES_SQL}))"
+            );
+            format!(
+                "SELECT EXISTS(SELECT 1 FROM decisions WHERE object_id=?2 AND {taken})
+                     OR EXISTS(SELECT 1 FROM decisions WHERE object_id>=?3 AND object_id<?4 AND {taken})"
+            )
+        });
+        let bound = prefix_upper_bound(prefix);
+        let named = params![
+            project.digest(),
+            object_id,
+            prefix,
+            bound,
+            operator_marker()?
+        ];
+        self.tx
+            .query_row_cached(SQL.as_str(), named, |row| row.get(0))
+            .map_err(map_sqlite)
+    }
+
     /// How many live decisions of the domain `domain_id` stand under a scope with the exact `project` term, and how many
     /// of them under one that holds an `entity` term too: the rows of every principal are counted, whatever `project`
     /// resolves. A decision that a read hides counts, and one that a correction, a retirement or an erase ended does not.

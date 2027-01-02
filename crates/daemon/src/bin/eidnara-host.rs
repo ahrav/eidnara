@@ -1283,10 +1283,9 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
 
 /// Writes an archived workspace's memories to the file that `export` names and prints their count as one JSON line, with
 /// one line on standard error, and a second where a memory was left out; the status is 0 where all are done. Every other
-/// end that it reaches takes its file back,
-/// has one line on standard error and the status 1, and nothing that standard output holds counts then: a print that
-/// failed can leave a part of the line there. Where the file cannot be taken back the line says so. A run that is killed
-/// can leave its temporary file, the whole file at its place, or both.
+/// end that it reaches takes its file back, has one line on standard error and the status 1, and nothing that standard
+/// output holds counts then: a print that failed can leave a part of the line there. Where the file cannot be taken back
+/// the line says so. A run that is killed can leave its temporary file, the whole file at its place, or both.
 fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let mut leaves_out = false;
@@ -1466,8 +1465,8 @@ usage: eidnara-host <command>
   workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
       [--principal <old>=<new>]... [--drop-unnamed-authors]
       (stores the memories of an exported file with their revisions, under their keys where the workspace is
-       the file's and under keys of its own elsewhere; a memory kept for one person
-       only where --principal names the new person)
+       the file's and under keys of its own elsewhere, where the old keys still read them; a memory kept for
+       one person only where --principal names the new person)
       (is refused where a line of a memory of the workspace that the workspace does not show has an author
        whom no --principal names; --drop-unnamed-authors stores such a line with no author, and stops at one
        that an earlier import stored under a name; a correction of such a memory whose lineage is not

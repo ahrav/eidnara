@@ -376,6 +376,10 @@ struct DecisionRequest {
     /// since the kernel takes no successor under another scope.
     #[serde(default)]
     principal_only: bool,
+    /// Whether the row is carried here from an export's file. It is then refused as an id that the store holds where the
+    /// project holds the memory under another id of it, or its text was erased in any project of this store.
+    #[serde(default)]
+    carried: bool,
 }
 
 impl DecisionRequest {
@@ -1296,6 +1300,24 @@ fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcom
         })
 }
 
+/// Refuses a row that is carried from a file where the store holds its memory in the bound project under any id, hidden or
+/// not, and where an erase took that memory's text in any project: a file is no way around a mark and no way back from an
+/// erase, under whatever project it was written. The refusal is the one of an id that the store holds.
+fn refuse_what_is_held(
+    envelope: &Envelope<'_>,
+    project: &ProjectBinding,
+    spec: &DecisionRequest,
+) -> Result<(), KernelError> {
+    if !spec.carried {
+        return Ok(());
+    }
+    let (stem, mark) = portable_gateway::stem_of(&spec.object_id);
+    match envelope.holds_or_erased(project.scope(), stem, &format!("{stem}{mark}"))? {
+        true => Err(KernelError::Conflict),
+        false => Ok(()),
+    }
+}
+
 /// `refused` records why `apply` returns `KernelError::Conflict`, since the
 /// kernel raises that same error for storage constraints. `overwrote` is
 /// set where the text of a host's reference was overwritten, and by each erase of a record.
@@ -1313,6 +1335,7 @@ fn apply(
         match operation {
             Operation::InsertDecision { spec } => {
                 caller_lineage(&spec.source_id)?;
+                refuse_what_is_held(envelope, &plan.project, spec)?;
                 ensure_domain(
                     envelope,
                     caller_domain(&spec.domain_id)?,
@@ -1404,7 +1427,10 @@ fn apply(
                                 (false, spec.source_revision)
                             }
                         }
-                        None => (false, spec.source_revision),
+                        None => {
+                            refuse_what_is_held(envelope, &plan.project, spec)?;
+                            (false, spec.source_revision)
+                        }
                     };
                 if successor_revision <= predecessor.object.source_revision {
                     *refused = Some(CommitFailure::RevisionNotAdvanced);

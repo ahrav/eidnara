@@ -512,7 +512,8 @@ async fn an_export_that_fails_leaves_no_file() {
         let line = format!(
             "{{\"records\":{records},\"revisions\":{revisions},\"retired\":0,\"kept_for_one_person\":0,\"left_out\":{{\"hidden\":{hidden},\"disputed\":0,\"stale\":0,\"erased\":0,\"joined\":0,\"daemon_written\":0}},\"files\":2,\"state\":\"written\"}}\n"
         );
-        (0, line, WRITTEN.to_owned())
+        let lacks = if hidden > 0 { LEFT_OUT } else { "" };
+        (0, line, format!("{WRITTEN}{lacks}"))
     };
     let more = export_in(&root, &place("more"));
     assert_eq!(more, told(BOUND, BOUND + 1, 1));

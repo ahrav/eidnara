@@ -2422,10 +2422,13 @@ says so.
   describes. The export takes an archived workspace alone and leaves out the records that the README's section lists;
   each record carried keeps its revisions. It keeps its key where the file goes to the workspace or the project that it
   was written from: an unmapped workspace of the same id, or a project whose root has the same real path, whatever id
-  stands beside it. Under any other, each record carried has a new key, the same at every import of that file there, and
-  a captured memory that names another by its key names the new one. A key that a host kept from before does not lead to
-  the record there; a Find that returns the record gives the new one. A file that is written from there and comes back gives new keys once
-  more. The export neither carries nor counts a reference that a host handed in: the host
+  stands beside it. Under any other, each record carried has a key of that workspace, the same at every import of that file
+  there, and a captured memory that names another by its key names the one that it has there. A key that a host kept from
+  before, from that workspace or an earlier one that the record was handed on from, still leads to the record there, with
+  its revision: a Read by it answers what a Read by the record's key there does, and a Find that returns the record gives
+  that key. In a workspace that the record came from, a key that it was given later leads to nothing. A file that is
+  written from there and comes back finds each record that still stands, under the key that it has, and adds none beside
+  it. The export neither carries nor counts a reference that a host handed in: the host
   hands in what it still needs on a binding of version 2 for the workspace and the principal that take it under the
   receiving data root. The operator names the workspace or the existing project that takes the
   memory under the receiving data root, and it can have another id, or stand at another path, than the one that the
@@ -2436,11 +2439,10 @@ says so.
   moot.
   An erase of a record reaches neither an exported file that holds it nor a copy of it that was imported from such a file
   under another key or another data root; such a copy is erased where it stands, by the key that it has there. An import
-  stops at a record that was erased since in the workspace that it is imported into, under the same data root, where the
-  file gives that record the key that was erased; an erase in
-  another workspace or under another data root does not reach it, and the import stores the text that the file holds. A
-  file that was written in another workspace, behind an import there, gives other keys, so the import stores the text
-  that the file holds, also in the workspace that erased it. On a
+  stops at a record that was erased under the same data root, in whatever workspace and under whatever key of the record,
+  and stores nothing of it, whatever workspace wrote the file and whatever workspace it is imported into; an erase under
+  another data root does not reach it, and the import stores the text that the file holds. No answer of this contract tells
+  a binding that a record was erased in another workspace. On a
   build that serves `write`,
   the receiving data root is another store for a `write` of `memory` sent again: a hand-over carries no word of which
   writes took effect, so the same `write` sent there can take effect a second time. A caller can settle a write whose

@@ -588,21 +588,30 @@ const ACTS: [Act; 9] = [
             // memories in each file, so a build that serves an imported memory by its person's name alone is rejected.
             assert_eq!(export(scene, SECOND.workspace), [5, 5]);
             let here = term_of(&unmapped_root(RECEIVER.workspace));
-            let anew = |(key, revision): &Key| (new_id("mem", &here, key), *revision);
-            let mut keys = scene.keys();
+            let anew = |(key, revision): &Key| (new_id(&here, key), *revision);
+            let (mut firsts, mut news) = (Vec::new(), Vec::new());
             for (from, records) in [(OURS, 15), (SECOND, 5)] {
                 let (status, stdout, stderr) = import(scene, from.workspace);
                 let told = printed(&stdout);
                 assert_eq!((status, &told["records"]), (0, &json!(records)), "{stderr}");
                 let moved = scene.records.iter();
                 let moved = moved.filter(|record| record.memory == from.memory());
-                keys.extend(moved.map(|record| anew(&record.key)));
+                firsts.extend(moved.map(|record| record.key.clone()));
             }
-            // Each is asked for every key, also for those of the other person.
+            news.extend(firsts.iter().map(anew));
+            let keys = [scene.keys(), news.clone()].concat();
+            // Each is asked for every key, also for those of the other person. Where a memory was moved to, the key that
+            // it had reads as its key there does, for each reader.
             let look = |who: Who, expected: Served| {
                 let mut reader = scene.bound(who);
+                let is_moved = who.0.workspace == RECEIVER.workspace;
+                let mut keys = keys.clone();
+                keys.retain(|key| !(is_moved && firsts.contains(key)));
                 let look = reader.look(&keys);
                 assert_eq!(reader.served(&keys, &look), expected);
+                if is_moved {
+                    assert_eq!(reader.look(&firsts), reader.look(&news));
+                }
                 reader
             };
             let moved = |person| {

@@ -224,6 +224,7 @@
 )]
 
 mod capture;
+mod copies;
 mod delete;
 mod erase;
 mod export;
@@ -256,6 +257,7 @@ use portable_contract::{
 use subtle::ConstantTimeEq as _;
 
 pub use capture::LEASE_MS;
+pub use copies::stem_of;
 pub use delete::{MemoryAct, MemoryOrder, Settled};
 pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
@@ -450,10 +452,11 @@ pub struct Binding<D: Daemon = Wire> {
     opening: Vec<D::Route>,
 }
 
-/// The memory of one workspace as a binding reaches it: its route, and the scope of its shared rows, as
-/// [`Source::shared_scope`] holds it.
+/// The memory of one workspace as a binding reaches it: its route, and the term of its project and the scope of its shared
+/// rows, as [`Source`] holds them.
 struct Reached<R> {
     route: R,
+    term: String,
     shared_scope: Option<String>,
 }
 
@@ -461,9 +464,11 @@ impl<R> Reached<R> {
     /// The memory at `root` that `route`, opened for `identity`, reaches.
     fn of(route: R, root: &Path, identity: &Identity<'_>) -> Self {
         let names_principal = identity.route_principal().is_some();
+        let term = identity::shared_scope(root);
         Self {
             route,
-            shared_scope: names_principal.then(|| identity::shared_scope(root)),
+            shared_scope: names_principal.then(|| term.clone()),
+            term,
         }
     }
 }
@@ -542,6 +547,7 @@ impl<D: Daemon> Binding<D> {
             name: HOST_REFERENCES_SOURCE,
             route: &self.memory.route,
             is_own: true,
+            term: &self.memory.term,
             shared_scope: self.memory.shared_scope.as_deref(),
         })
     }
@@ -565,6 +571,7 @@ impl<D: Daemon> Binding<D> {
             name,
             route: &memory.route,
             is_own,
+            term: &memory.term,
             shared_scope: memory.shared_scope.as_deref(),
         })
     }
@@ -1321,10 +1328,11 @@ impl<D: Daemon> Gateway<D> {
     /// Bind, a binding that does not allow Read and a source the binding does not serve Read on answer `denied`,
     /// decided from the gateway's own state with no daemon call.
     ///
-    /// Otherwise the key is resolved through one chain lookup and its live head is read by id at the tip on the
+    /// Otherwise the key is resolved through a chain lookup, and where that finds no record through one more, of the key that
+    /// a copy of its memory has in the workspace, and its live head is read by id at the tip on the
     /// explicit-search surface, before keys or revisions are compared: a key that leads to no record, or to a head
     /// that is not live, whose current key lies outside a key's 1 to 512 bytes or whose revision lies outside the
-    /// contract's range, answers `missing` from the lookup alone, and a head that no read serves or that is no
+    /// contract's range, answers `missing` from the lookups alone, and a head that no read serves or that is no
     /// memory the contract serves answers `missing` too, whatever revision the request holds. Where the
     /// read returns a complete page with no row, the key is looked up once
     /// more: the same head answers `missing`, and a head that moved is read and answered from the new state; where

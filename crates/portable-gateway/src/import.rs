@@ -15,6 +15,7 @@ use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
+use crate::copies::{are_of_one, copy_id, stem_of};
 use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refused_with};
 use crate::export::{MOST_BYTES, MOST_FILES, numbered, pages_of};
 use crate::find::{Met, said};
@@ -35,10 +36,6 @@ const WORDS: Words = (ACT, CAUSE, ["mix", " with the file's"]);
 /// The domain tag of the digest that each commit's operation key is taken from.
 const IMPORT_TAG: &[u8] = b"eidnara.import.v1";
 
-/// The domain tag of the digest that the ids of a file of another workspace are taken from. Stores hold those ids, so it
-/// never changes.
-const KEY_TAG: &[u8] = b"eidnara.import.key.v1";
-
 /// The longest object id, lineage and text, which is a category, a summary or a rationale, that a decision's commit takes,
 /// in bytes, as the Kernel's `MAX_DECISION_OBJECT_ID_BYTES`, `MAX_DECISION_LINEAGE_BYTES` and `MAX_REDACTABLE_BYTES` give
 /// them. A store of an earlier build can hold a longer id or lineage, and a rationale can grow by the ids of [`anew`].
@@ -53,8 +50,8 @@ const ANOTHER_TEXT: &str = "the workspace holds a memory of the file with anothe
 const ANOTHER_PERSON: &str = "the workspace keeps a memory of the file for another person";
 const ANOTHER_HISTORY: &str = "the workspace holds a memory of the file with another history";
 /// Why a line is not stored whose id the page of the workspace does not show and the data root holds, or held until an
-/// erase.
-const HELD: &str = "this data root already holds that memory's id, in another workspace or in a record that is hidden here";
+/// erase, in whatever workspace.
+const HELD: &str = "this data root already holds that memory's id, in another workspace or in a record that is hidden here, or the memory was erased under it, here or in another workspace";
 
 /// One import. It has no `Debug`, since no log line may hold its values.
 pub struct WorkspaceImport {
@@ -185,15 +182,27 @@ impl WorkspaceImport {
         let directory = self.directory.as_deref();
         let route = open_for(config, WORDS, &self.workspace, directory).await?;
         let here = shared_scope(route.project_root());
-        if from != here {
-            rows.iter_mut().for_each(|row| anew(row, &here));
+        let held = match shown(&route, &rows).await {
+            Ok(held) => held,
+            Err(said) => {
+                route.close().await;
+                return Err(said);
+            }
+        };
+        let mut kin = HashMap::new();
+        for row in &held {
+            kin.insert(row.object_id.as_str(), row);
+            kin.entry(stem_of(&row.object_id).0).or_insert(row);
         }
+        let is_own = from == here;
+        rows.iter_mut()
+            .for_each(|row| anew(row, &here, is_own, &kin));
         // The first line of a file is its head. A line kept for a person whom nobody names is left behind.
         let lines: Vec<(usize, &Revision)> = (2..).zip(&rows).collect();
         let carried: Vec<(usize, &Revision)> = (lines.iter().copied())
             .filter(|(_, row)| row.own.is_none() || named(&people, &row.own).is_some())
             .collect();
-        let sent = self.send_on(config, &route, &lines, &people).await;
+        let sent = self.send_on(config, &route, &lines, &held, &people).await;
         route.close().await;
         let [authors_dropped, stored_stricter] = sent?;
         let firsts = carried.iter().filter(|(_, row)| row.replaces.is_none());
@@ -216,30 +225,16 @@ impl WorkspaceImport {
         config: &GatewayConfig,
         route: &Route,
         lines: &[(usize, &Revision)],
+        held: &[Revision],
         people: &People<'_>,
     ) -> Result<[usize; 2], String> {
         let refused = |word: &str| refused_with(ACT, word);
-        // Of each memory that shares an id with one of the file's.
-        let keys: HashSet<&str> = (lines.iter().map(|(_, row)| row.object_id.as_str())).collect();
-        let second_ids: HashSet<&str> =
-            (lines.iter().map(|(_, row)| row.decision_id.as_str())).collect();
-        let is_named = |row: &Revision| {
-            keys.contains(row.object_id.as_str()) || second_ids.contains(row.decision_id.as_str())
-        };
-        let shown = pages_of(route, is_named, true).await;
-        let shown = shown.map_err(|word| refused(&word))?;
-        let changed = "import refused: the workspace changed while it was read; nothing was written; run the same command again";
-        let shown = shown.ok_or(changed)?;
-        if shown.is_archived {
-            return Err(because("the workspace is archived"));
-        }
-        let held = shown.rows;
         let Compared {
             missing,
             stand: mut stored,
             mut authors_dropped,
             stored_stricter,
-        } = compared(lines, &held, people).map_err(|reason| because(&reason))?;
+        } = compared(lines, held, people).map_err(|reason| because(&reason))?;
         let is_long = |row: &Revision| {
             let texts = [&row.category, &row.summary, &row.rationale];
             row.object_id.len() > ID_BYTES
@@ -310,6 +305,33 @@ impl WorkspaceImport {
     }
 }
 
+/// What the workspace behind `route` shows of the memories that `rows`, the lines of a file, are of or name, and what it
+/// shows with the second id of one; or the operator's line where it cannot be read or takes no write.
+async fn shown(route: &Route, rows: &[Revision]) -> Result<Vec<Revision>, String> {
+    let (mut stems, mut second_ids) = (HashSet::new(), HashSet::new());
+    for row in rows {
+        stems.insert(stem_of(&row.object_id).0.to_owned());
+        second_ids.insert(stem_of(&row.decision_id).0);
+        if holds_capture_record(row) {
+            let named = names(&row.rationale).into_iter();
+            let named = named.filter_map(|name| serde_json::from_str::<String>(name).ok());
+            stems.extend(named.map(|id| stem_of(&id).0.to_owned()));
+        }
+    }
+    let is_kin = |row: &Revision| {
+        stems.contains(stem_of(&row.object_id).0)
+            || second_ids.contains(stem_of(&row.decision_id).0)
+    };
+    let shown = pages_of(route, is_kin, true).await;
+    let shown = shown.map_err(|word| refused_with(ACT, &word))?;
+    let changed = "import refused: the workspace changed while it was read; nothing was written; run the same command again";
+    let shown = shown.ok_or(changed)?;
+    if shown.is_archived {
+        return Err(because("the workspace is archived"));
+    }
+    Ok(shown.rows)
+}
+
 /// Sends `line` on the route of its writer, and says whether the route that names nobody stored it in that one's place.
 async fn sent(
     persons: &HashMap<&str, &Route>,
@@ -328,35 +350,58 @@ async fn sent(
     }
 }
 
-/// Gives each id of `row`, a line of another workspace's file, anew for the workspace of the term `here`. A data root holds
-/// an id once, whatever the workspace, so the file's own ids stay free for the workspace that they came from. The new ones
-/// depend on `here` and the old ones alone, so a later import of the same file finds what an earlier one stored. The record
-/// that capture keeps in a memory's rationale names other memories by their ids, and is given the new ones too; of a memory
-/// that the file lacks, the one that stands or will stand under that id here. Nothing else of the rationale changes.
-fn anew(row: &mut Revision, here: &str) {
-    let id = |kind: &str, old: &str| {
-        let digest = tagged_digest(KEY_TAG, &[here, old]);
-        format!("{kind}_{}", &digest[..32])
+/// Gives each id of `row`, a line of a file, the one that its memory has in the workspace of the term `here`, which shows
+/// the rows `kin` of the file's memories, each by its id and by what opens that: the id that stands here, and else the
+/// line's own where the file `is_own` to the workspace, and the id of a copy where it is not. A data root holds an id
+/// once, whatever the workspace, so the ids of another workspace stay free for it; and a later import finds what an
+/// earlier one stored, or what was first written here and came back. The record that capture keeps in a memory's
+/// rationale names other memories by their ids, and is given these too; of a memory that the file lacks, the one that
+/// stands or will stand here. Nothing else of the rationale changes, and the one that stands here stays where it differs
+/// in such names alone.
+fn anew(row: &mut Revision, here: &str, is_own: bool, kin: &HashMap<&str, &Revision>) {
+    let other = |id: &str| {
+        if is_own {
+            id.to_owned()
+        } else {
+            copy_id(id, here)
+        }
     };
-    row.object_id = id("mem", &row.object_id);
-    row.decision_id = id("dec", &row.decision_id);
-    row.replaces = row.replaces.as_deref().map(|old| id("mem", old));
+    let standing = |id: &str| kin.get(id).or_else(|| kin.get(stem_of(id).0)).copied();
+    let id = |old: &str| standing(old).map_or_else(|| other(old), |row| row.object_id.clone());
+    let stands = standing(&row.object_id);
+    let second = stands.filter(|stands| are_of_one(&stands.decision_id, &row.decision_id));
+    row.object_id = id(&row.object_id);
+    row.decision_id = second.map_or_else(
+        || other(&row.decision_id),
+        |stands| stands.decision_id.clone(),
+    );
+    row.replaces = row.replaces.as_deref().map(id);
     if !holds_capture_record(row) {
         return;
     }
+    let of_stems = |rationale: &str| renamed(rationale, |id| stem_of(id).0.to_owned());
+    let same = stands.filter(|stands| of_stems(&stands.rationale) == of_stems(&row.rationale));
+    row.rationale = same.map_or_else(
+        || renamed(&row.rationale, id),
+        |stands| stands.rationale.clone(),
+    );
+}
+
+/// `rationale`, capture's record of a memory, with each memory that it names under the name that `id` gives its id.
+fn renamed(rationale: &str, id: impl Fn(&str) -> String) -> String {
     let (mut moved, mut end) = (String::new(), 0);
-    for name in names(&row.rationale) {
+    for name in names(rationale) {
         let old = serde_json::from_str::<String>(name).unwrap_or_default();
-        if !old.trim().is_empty() {
+        let new = id(&old);
+        if !old.trim().is_empty() && new != old {
             // Each name is a slice of the rationale, and they stand apart and in order.
-            let at = name.as_ptr().addr() - row.rationale.as_ptr().addr();
-            moved += &row.rationale[end..at];
-            moved += &json!(id("mem", &old)).to_string();
+            let at = name.as_ptr().addr() - rationale.as_ptr().addr();
+            moved += &rationale[end..at];
+            moved += &json!(new).to_string();
             end = at + name.len();
         }
     }
-    moved += &row.rationale[end..];
-    row.rationale = moved;
+    moved + &rationale[end..]
 }
 
 /// Whether the rationale of `row` is capture's record, by the rule of the plugin's `holdsCaptureRecord` and
@@ -568,6 +613,7 @@ fn request(route: &Route, line: &Missing<'_>) -> Value {
         spec["object_id"] = json!(id);
         spec["decision_id"] = json!(row.decision_id);
         spec["sensitivity"] = json!(line.class);
+        spec["carried"] = json!(true);
         let mut operations = vec![json!({"op": "insert_decision", "spec": spec})];
         if let Some(old) = &row.replaces {
             // The daemon keeps the row of the insert and no text of this second spec, and a request holds 1 MiB.

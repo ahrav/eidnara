@@ -1008,6 +1008,8 @@ pub(crate) struct Source<'a, R> {
     /// Whether the route is the Bind's own, whose end the gateway takes for the daemon's loss. The end of a route that a
     /// `reach` opened is the loss of its source alone.
     pub(crate) is_own: bool,
+    /// The term of the source's project, by which [`copy_id`](crate::copies::copy_id) tells its copies.
+    pub(crate) term: &'a str,
     /// The scope id of the rows that every principal of the source's workspace reads, on a version 2 binding, whose
     /// routes name its principal; `None` on a version 1 binding, which is sent no attribution.
     pub(crate) shared_scope: Option<&'a str>,

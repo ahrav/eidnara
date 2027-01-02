@@ -449,7 +449,8 @@ fn without_id(answer: &Value) -> Value {
 /// IS2: a key of another workspace, a head hidden by a rejection and one hidden by the class `secret`, each read
 /// with the head's own revision and with another, a key merged into a survivor that is rejected afterwards, and a
 /// decision of another domain answer as a key never written does: equal in every field but the request id. The
-/// daemon calls behind them are one lookup for the other workspace's key and, as the crate's residual states,
+/// daemon calls behind them are two lookups for the other workspace's key, as for one never written, and, as the crate's
+/// residual states,
 /// the lookup, the head's read and a second lookup for a hidden head; the other domain's row, which the read
 /// serves and the contract does not, takes the lookup and the read. None writes. The other workspace's key reads
 /// content under its own workspace, and the binding's own `sensitive` memory reads content as any other.
@@ -525,10 +526,10 @@ async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
         unwritten,
         json!({"request_id": "r-0", "outcome": "missing"})
     );
-    assert_eq!(calls.swap(0, Ordering::SeqCst), 1);
+    assert_eq!(calls.swap(0, Ordering::SeqCst), 2);
     let hidden = [
-        (theirs.object_id.as_str(), 1, 1),
-        (theirs.object_id.as_str(), 2, 1),
+        (theirs.object_id.as_str(), 1, 2),
+        (theirs.object_id.as_str(), 2, 2),
         ("is2-rejected", 1, 3),
         ("is2-rejected", 2, 3),
         ("is2-secret", 1, 3),
