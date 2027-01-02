@@ -778,3 +778,81 @@ async fn a_neighbours_vectors_leave_ones_own_record_in_the_dense_answer() {
     );
     fixture.daemon.shutdown().await;
 }
+
+/// Mechanism 1 by order alone, as a person at the search tool sees it, with no `raw` value read: A keeps a ladder
+/// of made-up words, the k-th in k memories of its own, all rows of one length, and asks one question a rung. The
+/// record with the word A wants to know about stands ahead of a rung's rows only where fewer rows of the whole
+/// table hold that word than hold the rung's, so the rung at which the order turns gives B's count.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_memories_of_a_neighbour_that_hold_a_word_are_read_off_the_order_alone() {
+    let rungs = [
+        "ardent", "brisk", "cobalt", "dusky", "ember", "fjord", "glade", "hazel",
+    ];
+    let mut own: Vec<(String, String)> = vec![(
+        "a-quartz".to_string(),
+        "quartz alpha beta gamma delta epsilon".to_string(),
+    )];
+    for (index, word) in rungs.iter().enumerate() {
+        for copy in 0..=index {
+            own.push((
+                format!("l{index}-{copy}"),
+                format!("{word} alpha beta gamma delta epsilon"),
+            ));
+        }
+    }
+    let extra: Vec<(&str, &str, &str)> = own
+        .iter()
+        .map(|(id, text)| (id.as_str(), "PROJECT_RULES", text.as_str()))
+        .collect();
+    let mut fixture = Fixture::build_with(&extra).await;
+    let neighbour = Neighbour::bind(&fixture, 9).await;
+    let mut written = 0usize;
+    for target in [0usize, 1, 3, 6] {
+        let rows: Vec<(String, String)> = (written..target)
+            .map(|n| {
+                (
+                    format!("b-quartz-{n}"),
+                    format!("quartz mine shift plan {n}"),
+                )
+            })
+            .collect();
+        neighbour
+            .writes(&fixture, &format!("b{target}"), &rows)
+            .await;
+        written = target;
+        fixture.rebuild_projection();
+        let texts: std::collections::HashMap<String, String> = lexical_rows(&fixture)
+            .into_iter()
+            .map(|(original, id)| (id, original))
+            .collect();
+        let mut rungs_ahead = 0;
+        let mut turns = Vec::new();
+        for word in rungs {
+            let body = asked(&fixture, &limits(), &format!("quartz {word}"));
+            let order: Vec<&str> = body["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| texts[entry["occurrence_id"].as_str().unwrap()].as_str())
+                .collect();
+            let first = |start: &str| order.iter().position(|text| text.starts_with(start));
+            let probe = first("quartz alpha").expect("A's record is served");
+            let rung = first(&format!("{word} alpha")).expect("the rung is served");
+            turns.push(if rung < probe { "rung" } else { "quartz" });
+            if rung < probe {
+                rungs_ahead += 1;
+            }
+        }
+        println!(
+            "RESULT order-only: B wrote {written} memories with the word; which stands first, rung by rung: \
+             {turns:?}; A reads B's memories with the word = {}",
+            rungs_ahead - 1
+        );
+        assert_eq!(
+            rungs_ahead - 1,
+            written,
+            "the count read off the order of A's own records"
+        );
+    }
+    fixture.daemon.shutdown().await;
+}
