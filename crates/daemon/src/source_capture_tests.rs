@@ -2583,7 +2583,7 @@ async fn a_session_delete_ends_at_most_128_descriptors_in_one_commit() {
     assert_eq!(pages, [(128, 256), (2, 4)]);
 }
 
-/// `session.delete` through a link, or by another spelling of the same path, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under that spelling has sources under that as well, and they retire too, also by a deletion on the directory's own path, but for a link's spelling. It rejects a deletion that takes the two spellings of one path for one project: their digests differ, and one that looks at its own route's spelling and not at the session's rows. The directory is named by its real path, so that a spelling differs from it in the bytes alone.
+/// `session.delete` through a link, or by another spelling of the same path, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under that spelling has sources under that as well, and they retire too, also by a deletion on the directory's own path once it is back. It rejects a deletion that takes the two spellings of one path for one project: their digests differ, and one that looks at its own route's spelling and not at the session's rows. The directory is named by its real path, so that a spelling differs from it in the bytes alone.
 #[cfg(unix)]
 #[tokio::test]
 async fn session_delete_by_another_spelling_of_a_removed_root_retires_what_the_session_captured_there()
@@ -2593,7 +2593,6 @@ async fn session_delete_by_another_spelling_of_a_removed_root_retires_what_the_s
     for (spelling, (goes_on, by_own_path)) in spellings
         .into_iter()
         .flat_map(|at| cases.map(|case| (at, case)))
-        .filter(|(at, (_, by_own_path))| !by_own_path || *at != "home/{}")
     {
         let (handler, dir, project) = capture_handler(capture_config(true), true).await;
         let store = kernel_store(&handler);
@@ -2638,6 +2637,7 @@ async fn session_delete_by_another_spelling_of_a_removed_root_retires_what_the_s
         assert_eq!(owned(&by_spelling) > 0, goes_on, "{spelled:?}");
 
         if by_own_path {
+            std::fs::create_dir(&project).unwrap();
             rebind(&handler, &real.join(name), capture_config(true));
         }
         let deleted = delete_session(&handler, SESSION).await;
