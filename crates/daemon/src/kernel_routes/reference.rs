@@ -193,6 +193,58 @@ impl Row {
     }
 }
 
+/// Prototype of outside seat h716, not for landing: the floor of a reader's references, as a log keeps its low-water
+/// mark. The host that lost its list hands in every record that the reader may read, at orders from a number `X` on, and
+/// then hands in this key at the order `X`: that ends each reference of the principal that was handed in below `X`, and
+/// from then on a `refer` below `X` is answered as for a key that stands retired. The floor is the order of this key's own
+/// row, so it is stored as every reference is, survives a restart as one does, and a `retire` of the key takes it back. The
+/// prototype carries it through the gateway as it stands, as a `refer` with no field; a change for landing would name a
+/// form of its own.
+const FLOOR_KEY: &str = "eidnara.floor";
+
+/// The most references that one commit of a floor ends; one that leaves more answers as a reference that stands, so
+/// that the host sends the floor again.
+const FLOOR_PART: i64 = 10_000;
+
+/// The floor that stands for the route's principal.
+fn floor(envelope: &Envelope<'_>, project: &ProjectBinding) -> Result<Option<i64>, KernelError> {
+    let newest = Row::of(project, FLOOR_KEY).newest(envelope)?;
+    Ok(newest
+        .filter(|newest| newest.standing.is_some())
+        .map(|newest| newest.order))
+}
+
+/// Ends the references of the route's principal that were handed in below `order`, [`FLOOR_PART`] of them at most.
+/// Whether more stand below it.
+fn end_below(
+    envelope: &mut Envelope<'_>,
+    project: &ProjectBinding,
+    order: i64,
+    overwrote: &mut bool,
+) -> Result<bool, KernelError> {
+    let own = Row::of(project, FLOOR_KEY);
+    let below =
+        envelope.live_decision_ids_below(&project.reader_id(), DOMAIN_ID, order, FLOOR_PART + 2)?;
+    let mut ended = 0;
+    for id in below {
+        let digest = (id.strip_prefix(OBJECT_PREFIX)).and_then(|rest| rest.rsplit_once('_'));
+        let Some((digest, _)) = digest.filter(|(digest, _)| *digest != own.0) else {
+            continue;
+        };
+        let row = Row(digest.to_owned());
+        let newest = row.newest(envelope)?;
+        let Some(newest) = newest.filter(|it| it.standing.is_some() && it.order < order) else {
+            continue;
+        };
+        if ended == FLOOR_PART {
+            return Ok(true);
+        }
+        row.end(envelope, &newest, overwrote)?;
+        ended += 1;
+    }
+    Ok(false)
+}
+
 /// Hands a reference in: above the row's order, or for a key with no row, it writes the next stored revision and
 /// overwrites the one ahead of it. The row is read in the transaction that writes, so of two at once the later is judged
 /// behind the earlier.
@@ -204,6 +256,19 @@ pub(super) fn refer(
     refused: &mut Option<CommitFailure>,
     overwrote: &mut bool,
 ) -> Result<Answer, KernelError> {
+    if refer.key == FLOOR_KEY {
+        if end_below(envelope, project, refer.order, overwrote)? {
+            // The pair of this answer is not the one sent, which tells it from the answer of a floor that stands above.
+            return Ok(Answer::Stands {
+                revision: refer.revision + 1,
+                order: refer.order,
+            });
+        }
+    } else if let Some(floor) = floor(envelope, project)?
+        && refer.order < floor
+    {
+        return Ok(Answer::Retired { order: floor - 1 });
+    }
     let row = Row::of(project, &refer.key);
     let newest = row.newest(envelope)?;
     let handed_in = Answer::Done {

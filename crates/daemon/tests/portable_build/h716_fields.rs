@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use portable_conformance::{BuildProvider, Provider as _, StoreState};
@@ -20,8 +21,15 @@ const ALL: &str = "harbor";
 /// The words of fields that the host's records hold no longer.
 const OLD: [&str; 3] = ["oldquay", "salaryband", "oldbusy"];
 
+/// The program that these runs start as daemon and as gateway: the one that `H716_HOST_BIN` names, else this build's.
+fn host_bin() -> PathBuf {
+    std::env::var_os("H716_HOST_BIN").map_or_else(|| PathBuf::from(super::BIN), PathBuf::from)
+}
+
+/// A row of a run, behind the name of its arm, which `H716_ARM` gives.
 fn row(cells: &[&str]) {
-    println!("H716\t{}", cells.join("\t"));
+    let arm = std::env::var("H716_ARM").unwrap_or_else(|_| "build".to_owned());
+    println!("H716\t{arm}\t{}", cells.join("\t"));
 }
 
 fn words(words: &[&str]) -> Vec<String> {
@@ -51,7 +59,12 @@ impl Gate {
         let request = json!({"bind": {"request_id": "b-1", "versions": [2], "workspace": WORKSPACE,
             "principal": principal, "host_session": session, "sources": ["memory", SOURCE],
             "operations": operations}});
-        let mut process = GatewayProcess::start(root, &[]);
+        let mut command = Command::new(host_bin());
+        command
+            .arg("gateway")
+            .env_clear()
+            .env("XDG_DATA_HOME", root);
+        let mut process = GatewayProcess::spawn(command);
         let handle = handle_of(&process.exchange(&request), "b-1");
         Self {
             process,
@@ -132,7 +145,12 @@ struct World {
 impl World {
     fn new() -> Self {
         let build = Build::new();
-        let mut provider = build.provider();
+        let mut launch = build.launch();
+        if std::env::var_os("H716_HOST_BIN").is_some() {
+            launch.launcher = host_bin();
+        }
+        let link = build.scratch.path().join("link");
+        let mut provider = BuildProvider::new(launch, &link).expect("the provider");
         provider.open(None).expect("the build starts");
         Self { provider, build }
     }
@@ -662,5 +680,238 @@ fn h716_d_host_that_never_hears_an_answer() {
     );
     let (_, text) = level(&mut gate, &records);
     row(&["D", "at-the-end", &text]);
+    gate.end();
+}
+
+/// The key of the prototype's floor. On a build without the prototype it is a key as any other.
+const FLOOR: &str = "eidnara.floor";
+
+/// Hands the floor in at `order` until it is answered with another pair than the one that says "in part": the answer
+/// and the sends.
+fn floor(gate: &mut Gate, order: u64) -> (String, u64) {
+    let in_part = format!("changed({FLOOR},1)");
+    for sends in 1..=64 {
+        let answer = told(&gate.refer(FLOOR, 0, order, &[]));
+        if answer != in_part {
+            return (answer, sends);
+        }
+    }
+    (in_part, 64)
+}
+
+/// The prototype's pass, for the hosts A, B and C with nothing kept: every record that the reader may read, handed in at
+/// the clock's orders from `X` on, and then the floor at `X`. Behind it a late send of the earlier incarnation, a restart
+/// of the daemon, and a second pass of a host that lost everything again.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_p_pass_that_ends_with_a_floor() {
+    for host in ["A", "C"] {
+        let mut world = World::new();
+        let (mut records, _) = history(&world);
+        if host == "C" {
+            let renamed = records.into_iter();
+            records = renamed
+                .map(|(key, record)| (format!("v2/{key}"), record))
+                .collect();
+        }
+        let root = world.root();
+        let mut gate = Gate::of_references(&root);
+        let mut count = Count::Clock(0);
+        let from = mark(&world, &gate);
+        let first = count.next();
+        let passed = pass(&mut gate, &records, &mut count, &mut List::new());
+        rows(host, "floor", "pass", &passed);
+        let (_, text) = level(&mut gate, &records);
+        row(&[
+            host,
+            "floor",
+            "behind-pass",
+            &cost(&world, &gate, from),
+            &text,
+        ]);
+        let (answer, sends) = floor(&mut gate, first);
+        row(&[
+            host,
+            "floor",
+            "floor",
+            &first.to_string(),
+            &answer,
+            &format!("sends={sends}"),
+        ]);
+        let (_, text) = level(&mut gate, &records);
+        row(&[
+            host,
+            "floor",
+            "behind-floor",
+            &cost(&world, &gate, from),
+            &text,
+        ]);
+        // Late sends of the incarnation that is gone: a hand-in of the deleted record above its last order, one of a key
+        // that never stood, and the floor's own answer once more.
+        let late = [("k-deleted", 1010), ("k-never", 1011), ("k-level", 1012)];
+        for (key, order) in late {
+            let answer = told(&gate.refer(key, 1, order, &words(&[ALL, "lateword"])));
+            row(&[
+                host,
+                "floor",
+                "late-refer",
+                key,
+                &order.to_string(),
+                &answer,
+            ]);
+        }
+        let (answer, _) = floor(&mut gate, first);
+        row(&[host, "floor", "floor-again", &first.to_string(), &answer]);
+        let (answer, _) = floor(&mut gate, first - 1);
+        row(&[
+            host,
+            "floor",
+            "floor-below",
+            &(first - 1).to_string(),
+            &answer,
+        ]);
+        let (_, text) = level(&mut gate, &records);
+        row(&[host, "floor", "behind-late-sends", &text]);
+        gate.end();
+        world.set(StoreState::Restarted);
+        let mut gate = Gate::of_references(&root);
+        let answer = told(&gate.refer("k-deleted", 1, 1013, &words(&[ALL, "lateword"])));
+        row(&[
+            host,
+            "floor",
+            "late-refer-behind-restart",
+            "k-deleted",
+            "1013",
+            &answer,
+        ]);
+        let (_, text) = level(&mut gate, &records);
+        row(&[host, "floor", "behind-restart", &text]);
+        // The host loses everything again, and one more record is deleted meanwhile.
+        let gone = if host == "C" { "v2/k-rev" } else { "k-rev" };
+        records.remove(gone);
+        let from = mark(&world, &gate);
+        let mut count = Count::Clock(0);
+        let second = count.next();
+        let passed = pass(&mut gate, &records, &mut count, &mut List::new());
+        let written = passed
+            .iter()
+            .filter(|sent| sent.2.starts_with("written"))
+            .count();
+        let (answer, sends) = floor(&mut gate, second);
+        let of_pass = format!("written={written}/{}", passed.len());
+        row(&[
+            host,
+            "floor",
+            "second-pass",
+            &of_pass,
+            &answer,
+            &format!("sends={sends}"),
+        ]);
+        let (_, text) = level(&mut gate, &records);
+        row(&[
+            host,
+            "floor",
+            "behind-second-pass",
+            &cost(&world, &gate, from),
+            &text,
+        ]);
+        gate.end();
+    }
+}
+
+fn number(name: &str, default: u64) -> u64 {
+    let given = std::env::var(name).ok();
+    given.map_or(default, |it| it.parse().expect("a number"))
+}
+
+/// How many of the `dead` deleted records a Find of the record's own word still names, of each `H716_DEAD_STEP`th one.
+fn standing_dead(gate: &mut Gate, dead: u64) -> u64 {
+    let step = usize::try_from(number("H716_DEAD_STEP", 1)).expect("a step");
+    let mut standing = 0;
+    for at in (0..dead).step_by(step) {
+        let (named, _) = gate.find(&format!("dead{at}x"));
+        standing += u64::from(!named.is_empty());
+    }
+    standing
+}
+
+/// A pass over `H716_N` records by a host that kept nothing, with `H716_DEAD` more whose records were deleted since:
+/// the first hand-ins, the pass at the clock's orders, the floor, and then the README's way over three Finds of a
+/// reader, each with the count of the dead references that still stand and the cost. On a build without the prototype
+/// the floor is a key as any other and ends nothing.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_m_pass_over_many_records() {
+    let (live, dead) = (number("H716_N", 2000), number("H716_DEAD", 200));
+    // Where the keys of the deleted records stand among the others: `d` ahead of them, `z` behind them.
+    let of_dead = std::env::var("H716_DEAD_KEYS").unwrap_or_else(|_| "d".to_owned());
+    let world = World::new();
+    let mut gate = Gate::of_references(&world.root());
+    let size = format!("n={live}\tdead={dead}\tkeys={of_dead}");
+    let from = mark(&world, &gate);
+    for at in 0..live + dead {
+        let (key, word) = if at < live {
+            (format!("r-{at:06}"), format!("w{at}x"))
+        } else {
+            (
+                format!("{of_dead}-{:06}", at - live),
+                format!("dead{}x", at - live),
+            )
+        };
+        let answer = gate.refer(&key, 1, at + 1, &[ALL.to_owned(), word]);
+        assert_eq!(told(&answer), format!("written({key},1)"));
+    }
+    row(&["M", &size, "first-hand-in", &cost(&world, &gate, from)]);
+    let mut count = Count::Clock(0);
+    let first = count.next();
+    let from = mark(&world, &gate);
+    let mut written = 0;
+    for at in 0..live {
+        let fields = [ALL.to_owned(), format!("w{at}x")];
+        let answer = gate.refer(&format!("r-{at:06}"), 1, count.next(), &fields);
+        written += u64::from(told(&answer).starts_with("written"));
+    }
+    let of_pass = format!("written={written}/{live}");
+    row(&["M", &size, "pass", &of_pass, &cost(&world, &gate, from)]);
+    let standing = standing_dead(&mut gate, dead);
+    row(&["M", &size, "dead-behind-pass", &standing.to_string()]);
+    let from = mark(&world, &gate);
+    let (answer, sends) = floor(&mut gate, first);
+    let sends = format!("sends={sends}");
+    row(&[
+        "M",
+        &size,
+        "floor",
+        &answer,
+        &sends,
+        &cost(&world, &gate, from),
+    ]);
+    let standing = standing_dead(&mut gate, dead);
+    row(&["M", &size, "dead-behind-floor", &standing.to_string()]);
+    let from = mark(&world, &gate);
+    for round in 1..=3 {
+        let (named, _) = gate.find(ALL);
+        let is_dead = |it: &&(String, u64)| !it.0.starts_with("r-");
+        let gone: Vec<&(String, u64)> = named.iter().filter(is_dead).collect();
+        for (key, revision) in &gone {
+            let answer = told(&gate.retire(key, *revision, count.next()));
+            assert!(answer.starts_with("written"), "{answer}");
+        }
+        let of_round = format!(
+            "round={round}\tnamed={}\tdead_named={}",
+            named.len(),
+            gone.len()
+        );
+        row(&["M", &size, "readers-find", &of_round]);
+    }
+    let standing = standing_dead(&mut gate, dead);
+    let of_finds = cost(&world, &gate, from);
+    row(&[
+        "M",
+        &size,
+        "dead-behind-three-finds",
+        &standing.to_string(),
+        &of_finds,
+    ]);
     gate.end();
 }
