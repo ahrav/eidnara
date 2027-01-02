@@ -18,12 +18,14 @@ mod tests {
     /// Set in the environment of the child process the test starts from its own binary.
     const CHILD: &str = "EIDNARA_TEST_STORE_REPORT_CHILD";
 
-    /// The store's claims reader reads a cell that is no text as no claims with one line, and the read holds where
-    /// standard error refuses the line, as a log on a full volume does.
+    /// The store's claims reader reads a cell that is no text as no claims with one line, and so it does with one that
+    /// does not decode, whose words the line leaves out. The read holds where standard error refuses the line, as a log on
+    /// a full volume does.
     #[test]
     fn a_refused_line_does_not_fail_the_store_call_that_reports_it() {
         if std::env::var_os(CHILD).is_some() {
             assert!(crate::claims_from_cell(None).is_empty());
+            assert!(crate::claims_from_cell(Some(r#"["amber lantern"]"#)).is_empty());
             return;
         }
         let child = |stderr: Stdio| -> Output {
@@ -42,7 +44,9 @@ mod tests {
         assert!(taken.status.success(), "{taken:?}");
         assert_eq!(
             String::from_utf8(taken.stderr).unwrap(),
-            "memory-store: history_segment claims unreadable, read as none: not a text cell\n"
+            "memory-store: history_segment claims unreadable, read as none: not a text cell\n\
+             memory-store: history_segment claims unreadable, read as none: a stored Claim does not decode: \
+             Data error at line 1 column 16\n"
         );
         let full = std::fs::OpenOptions::new().write(true).open("/dev/full");
         let refused = child(full.unwrap().into());

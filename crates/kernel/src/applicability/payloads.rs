@@ -106,15 +106,18 @@ impl ObjectApplicabilitySpec {
         let decoded = match serde_json::from_slice::<Self>(payload) {
             Ok(decoded) => decoded,
             Err(error) => {
+                // serde's own words can quote a path of the payload.
                 return PayloadDecode::Undecodable(format!(
-                    "object applicability payload did not parse: {error}"
+                    "object applicability payload did not parse: {:?} error at line {} column {}",
+                    error.classify(),
+                    error.line(),
+                    error.column()
                 ));
             }
         };
         if decoded.schema != OBJECT_APPLICABILITY_SCHEMA {
             return PayloadDecode::Undecodable(format!(
-                "object applicability payload schema {:?} is not {OBJECT_APPLICABILITY_SCHEMA}",
-                decoded.schema
+                "object applicability payload schema is not {OBJECT_APPLICABILITY_SCHEMA}"
             ));
         }
         PayloadDecode::Present(decoded)

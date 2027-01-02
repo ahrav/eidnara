@@ -1860,7 +1860,7 @@ async fn a_status_runs_anew_also_where_his_own_session_stands_by_then() {
 }
 
 /// Her first pass stands behind bob's question, and what it wrote cannot be read, or is of another window than the cached
-/// one. He is refused and told no error. The control: nobody's route is told it, for a row her words in it. It rejects an
+/// one. He is refused and told no error. The control: nobody's route is told it, and none of her words in it. It rejects an
 /// error that is answered ahead of the compare, also behind the wrap-up's settled look for its window and behind the rows
 /// that it reads by it, where the compare of each such step is the first one behind her pass.
 #[tokio::test(flavor = "current_thread")]
@@ -1908,8 +1908,9 @@ async fn an_error_of_a_read_behind_her_first_pass_is_not_told() {
         assert_eq!(store.first_marks(), 2, "{act}: the hook ran");
         let told = answer_on(&handler, NOBODYS, act.clone()).await;
         let is_told =
-            ["no such table", HER_WORDS, "snapshot_stale"].map(|word| told.contains(word));
+            ["no such table", "does not decode", "snapshot_stale"].map(|word| told.contains(word));
         assert!(is_told.contains(&true), "{act} {fault}: {told}");
+        assert!(!told.contains(HER_WORDS), "{act} {fault}: {told}");
     }
     assert!(told_him.is_empty(), "{told_him:#?}");
 }
@@ -1941,7 +1942,8 @@ async fn an_error_of_a_statuss_second_read_behind_her_first_pass_is_not_told() {
             assert_eq!(answer, ANOTHER_ROOTS_SESSION);
         } else {
             assert!(answer.contains("store_load_failed"), "{answer}");
-            assert!(answer.contains(HER_WORDS), "{answer}");
+            assert!(answer.contains("does not decode"), "{answer}");
+            assert!(!answer.contains(HER_WORDS), "{answer}");
         }
         assert_eq!(
             store.first_marks(),

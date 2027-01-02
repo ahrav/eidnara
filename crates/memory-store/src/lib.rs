@@ -5815,7 +5815,7 @@ fn lookup_block_identities(
     lookup_block_identity_rows(conn, session_id, mids)?
         .into_iter()
         .map(|(mid, (identities, _))| {
-            let identities = serde_json::from_str(&identities).map_err(|error| {
+            let identities = decode_stored(&identities).map_err(|error| {
                 rusqlite::Error::FromSqlConversionFailure(
                     1,
                     rusqlite::types::Type::Text,
@@ -6215,7 +6215,7 @@ fn claims_from_cell(cell: Option<&str>) -> Vec<Claim> {
     if cell == Some("[]") {
         return Vec::new();
     }
-    let reason = match cell.map(serde_json::from_str::<Vec<Claim>>) {
+    let reason = match cell.map(decode_stored::<Vec<Claim>>) {
         Some(Ok(claims)) => return claims,
         Some(Err(error)) => error.to_string(),
         None => "not a text cell".to_string(),
@@ -7584,6 +7584,23 @@ pub enum MemoryStoreError {
     },
 }
 
+/// Why a stored value does not decode, as an answer and the log tell it: the type that it was read as, the kind of the error and its place. serde's own words can quote the value.
+#[derive(Debug, thiserror::Error)]
+#[error("a stored {0} does not decode: {1:?} error at line {2} column {3}")]
+struct Undecodable(&'static str, serde_json::error::Category, usize, usize);
+
+impl Undecodable {
+    fn of<T>(error: serde_json::Error) -> Self {
+        let name = std::any::type_name::<T>().rsplit("::").next();
+        let name = name.unwrap_or_default().trim_end_matches('>');
+        Self(name, error.classify(), error.line(), error.column())
+    }
+}
+
+fn decode_stored<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, Undecodable> {
+    serde_json::from_str(json).map_err(Undecodable::of::<T>)
+}
+
 impl From<context_core::redaction::RedactionError> for MemoryStoreError {
     fn from(error: context_core::redaction::RedactionError) -> Self {
         Self::Redaction(error.kind())
@@ -7645,7 +7662,7 @@ fn fenced_publication_row_tx(
             reason: None,
         }));
     }
-    Ok(serde_json::from_str(&meta_json)
+    Ok(decode_stored(&meta_json)
         .map(|meta| (current, meta))
         .map_err(|e| PublishTxnOutcome::Serde(e.to_string())))
 }
@@ -10372,7 +10389,7 @@ impl MemoryStore {
                 row_version: None,
             }),
             Some((rv, core, meta_json)) => {
-                let meta: ModuleMeta = serde_json::from_str(&meta_json)
+                let meta: ModuleMeta = decode_stored(&meta_json)
                     .map_err(|e| MemoryStoreError::Serde(e.to_string()))?;
                 Ok(LoadedState {
                     core: core.map_err(|e| MemoryStoreError::Serde(e.to_string()))?,
@@ -10467,11 +10484,11 @@ impl MemoryStore {
         session_id: &str,
         row_version: u64,
         core: SessionCore,
-    ) -> Result<CoreState, serde_json::Error> {
+    ) -> Result<CoreState, Undecodable> {
         match core {
             SessionCore::Memo(core) => Ok(core),
             SessionCore::Text(text) => {
-                let core: CoreState = serde_json::from_str(&text)?;
+                let core: CoreState = decode_stored(&text)?;
                 self.lock_row_memo()
                     .record_core(session_id, row_version, &core);
                 Ok(core)
@@ -10509,7 +10526,7 @@ impl MemoryStore {
             .query_row(params![session_id], |row| row.get::<_, String>(0))
             .optional()
         })?;
-        meta.map(|meta| serde_json::from_str(&meta))
+        meta.map(|meta| decode_stored(&meta))
             .transpose()
             .map_err(|error| MemoryStoreError::Serde(error.to_string()))
     }
@@ -10563,7 +10580,7 @@ impl MemoryStore {
         match meta_json {
             None => Ok(ModuleMeta::default()),
             Some(meta_json) => {
-                serde_json::from_str(&meta_json).map_err(|e| MemoryStoreError::Serde(e.to_string()))
+                decode_stored(&meta_json).map_err(|e| MemoryStoreError::Serde(e.to_string()))
             }
         }
     }
@@ -10652,6 +10669,7 @@ impl MemoryStore {
                 None => Ok(HistorySummarizerPhase::default()),
                 Some((kind, rusqlite::types::Value::Text(state))) if kind == "text" => {
                     serde_json::from_value(serde_json::Value::String(state))
+                        .map_err(Undecodable::of::<HistorySummarizerPhase>)
                         .map_err(|e| MemoryStoreError::Serde(e.to_string()))
                 }
                 Some((kind, _)) => Err(MemoryStoreError::Serde(format!(
@@ -10717,7 +10735,7 @@ impl MemoryStore {
                                 Box::new(error),
                             )
                         })?,
-                    meta: serde_json::from_str(&meta_json).map_err(|error| {
+                    meta: decode_stored(&meta_json).map_err(|error| {
                         rusqlite::Error::FromSqlConversionFailure(
                             2,
                             rusqlite::types::Type::Text,
@@ -10842,14 +10860,14 @@ impl MemoryStore {
                 .optional()?;
             let loaded = match state {
                 Some((row_version, core_json, meta_json)) => LoadedState {
-                    core: serde_json::from_str(&core_json).map_err(|error| {
+                    core: decode_stored(&core_json).map_err(|error| {
                         rusqlite::Error::FromSqlConversionFailure(
                             1,
                             rusqlite::types::Type::Text,
                             Box::new(error),
                         )
                     })?,
-                    meta: serde_json::from_str(&meta_json).map_err(|error| {
+                    meta: decode_stored(&meta_json).map_err(|error| {
                         rusqlite::Error::FromSqlConversionFailure(
                             2,
                             rusqlite::types::Type::Text,
@@ -10921,14 +10939,15 @@ impl MemoryStore {
                             receive_count: row.get::<_, i64>(5)?.max(0) as u64,
                             first_divergence: row.get(6)?,
                             last_divergence: row.get(7)?,
-                            scheduler_history: serde_json::from_str(&row.get::<_, String>(8)?)
-                                .map_err(|error| {
+                            scheduler_history: decode_stored(&row.get::<_, String>(8)?).map_err(
+                                |error| {
                                     rusqlite::Error::FromSqlConversionFailure(
                                         8,
                                         rusqlite::types::Type::Text,
                                         Box::new(error),
                                     )
-                                })?,
+                                },
+                            )?,
                         })
                     },
                 )
@@ -11360,7 +11379,7 @@ impl MemoryStore {
                         receive_count: r.get::<_, i64>(5)? as u64,
                         first_divergence: r.get(6)?,
                         last_divergence: r.get(7)?,
-                        scheduler_history: serde_json::from_str(&r.get::<_, String>(8)?).map_err(
+                        scheduler_history: decode_stored(&r.get::<_, String>(8)?).map_err(
                             |error| {
                                 rusqlite::Error::FromSqlConversionFailure(
                                     8,
@@ -11401,7 +11420,7 @@ impl MemoryStore {
             let rows = statement
                 .query_map(params![session_id, start_ms, end_ms], |row| {
                     let raw = row.get::<_, String>(0)?;
-                    serde_json::from_str(&raw).map_err(|error| {
+                    decode_stored(&raw).map_err(|error| {
                         rusqlite::Error::FromSqlConversionFailure(
                             0,
                             rusqlite::types::Type::Text,
@@ -11439,7 +11458,7 @@ impl MemoryStore {
             let rows = statement
                 .query_map(params![session_id, start_ms, end_ms], |row| {
                     let raw = row.get::<_, String>(0)?;
-                    serde_json::from_str(&raw).map_err(|error| {
+                    decode_stored(&raw).map_err(|error| {
                         rusqlite::Error::FromSqlConversionFailure(
                             0,
                             rusqlite::types::Type::Text,
@@ -11473,7 +11492,7 @@ impl MemoryStore {
             let rows = statement
                 .query_map(params![session_id, request_observed_at_ms], |row| {
                     let raw = row.get::<_, String>(0)?;
-                    serde_json::from_str(&raw).map_err(|error| {
+                    decode_stored(&raw).map_err(|error| {
                         rusqlite::Error::FromSqlConversionFailure(
                             0,
                             rusqlite::types::Type::Text,
@@ -12421,8 +12440,9 @@ impl MemoryStore {
             .flatten();
         match mark {
             None => Ok(CaptureMark::default()),
-            Some(mark) => serde_json::from_str(&mark)
-                .map_err(|error| MemoryStoreError::Serde(error.to_string())),
+            Some(mark) => {
+                decode_stored(&mark).map_err(|error| MemoryStoreError::Serde(error.to_string()))
+            }
         }
     }
 
@@ -12662,7 +12682,7 @@ impl MemoryStore {
                 .optional()?;
             let (found_row_version, found_revert_epoch) = match current {
                 Some((row_version, meta_json)) => {
-                    let meta = serde_json::from_str::<ModuleMeta>(&meta_json).map_err(|error| {
+                    let meta = decode_stored::<ModuleMeta>(&meta_json).map_err(|error| {
                         rusqlite::Error::FromSqlConversionFailure(
                             1,
                             rusqlite::types::Type::Text,
@@ -13544,11 +13564,11 @@ impl MemoryStore {
 
             let (current, mut core, mut meta) = match row {
                 Some((row_version, core_state_json, meta_json)) => {
-                    let core = match serde_json::from_str::<CoreState>(&core_state_json) {
+                    let core = match decode_stored::<CoreState>(&core_state_json) {
                         Ok(core) => core,
                         Err(e) => return Ok(WriteDisposition::Replay(ModuleStateSyncTxnOutcome::Serde(e.to_string()))),
                     };
-                    let meta = match serde_json::from_str::<ModuleMeta>(&meta_json) {
+                    let meta = match decode_stored::<ModuleMeta>(&meta_json) {
                         Ok(meta) => meta,
                         Err(e) => return Ok(WriteDisposition::Replay(ModuleStateSyncTxnOutcome::Serde(e.to_string()))),
                     };
@@ -14598,7 +14618,7 @@ impl MemoryStore {
         newest_history_segments.reverse();
         let (revert_epoch, chunk_retry) = match meta_json {
             Some(json) => {
-                let meta = serde_json::from_str::<ModuleMeta>(&json)
+                let meta = decode_stored::<ModuleMeta>(&json)
                     .map_err(|e| MemoryStoreError::Serde(e.to_string()))?;
                 (meta.revert_epoch, meta.history_summarizer.chunk_retry)
             }
@@ -14752,13 +14772,13 @@ impl MemoryStore {
 
             let (mut target_core, mut target_meta) = match current_target.as_ref() {
                 Some((_, core_json, meta_json)) => {
-                    let core = match serde_json::from_str(core_json) {
+                    let core = match decode_stored(core_json) {
                         Ok(core) => core,
                         Err(error) => {
                             return Ok(LineageDescentTxnOutcome::Serde(error.to_string()))
                         }
                     };
-                    let meta = match serde_json::from_str(meta_json) {
+                    let meta = match decode_stored(meta_json) {
                         Ok(meta) => meta,
                         Err(error) => {
                             return Ok(LineageDescentTxnOutcome::Serde(error.to_string()))
@@ -15643,7 +15663,7 @@ impl MemoryStore {
             if !cas_ok {
                 return Ok(Some(TruncateTxnOutcome::CasConflict(current.max(0) as u64)));
             }
-            let prior_meta: ModuleMeta = match serde_json::from_str(&meta_json) {
+            let prior_meta: ModuleMeta = match decode_stored(&meta_json) {
                 Ok(meta) => meta,
                 Err(error) => return Ok(Some(TruncateTxnOutcome::Serde(error.to_string()))),
             };
@@ -15821,7 +15841,7 @@ impl MemoryStore {
                 return Ok(TruncateTxnOutcome::CasConflict(current.max(0) as u64));
             }
 
-            let mut meta: ModuleMeta = match serde_json::from_str(&meta_json) {
+            let mut meta: ModuleMeta = match decode_stored(&meta_json) {
                 Ok(meta) => meta,
                 Err(e) => return Ok(TruncateTxnOutcome::Serde(e.to_string())),
             };
@@ -16102,7 +16122,7 @@ impl MemoryStore {
                     AbandonHistorySummarizerTxnOutcome::Unchanged,
                 ));
             };
-            let mut meta: ModuleMeta = match serde_json::from_str(&meta_json) {
+            let mut meta: ModuleMeta = match decode_stored(&meta_json) {
                 Ok(meta) => meta,
                 Err(error) => {
                     return Ok(WriteDisposition::Replay(
@@ -16241,7 +16261,7 @@ impl MemoryStore {
                     reason: None,
                 }));
             }
-            let mut meta: ModuleMeta = match serde_json::from_str(&meta_json) {
+            let mut meta: ModuleMeta = match decode_stored(&meta_json) {
                 Ok(meta) => meta,
                 Err(e) => {
                     return Ok(WriteDisposition::Replay(PublishTxnOutcome::Serde(
@@ -16356,6 +16376,7 @@ impl MemoryStore {
         let bytes = decompress_bytes(&blob)
             .map_err(|error| MemoryStoreError::Serde(format!("pending publication: {error}")))?;
         let pending: PendingPublication = serde_json::from_slice(&bytes)
+            .map_err(Undecodable::of::<PendingPublication>)
             .map_err(|error| MemoryStoreError::Serde(error.to_string()))?;
         Ok(Some((
             u64::try_from(firing_seq).unwrap_or_default(),
@@ -16392,7 +16413,7 @@ impl MemoryStore {
             let Some((current, meta_json)) = row else {
                 return Ok(AbandonHistorySummarizerTxnOutcome::Unchanged);
             };
-            let mut meta: ModuleMeta = match serde_json::from_str(&meta_json) {
+            let mut meta: ModuleMeta = match decode_stored(&meta_json) {
                 Ok(meta) => meta,
                 Err(error) => return Ok(AbandonHistorySummarizerTxnOutcome::Serde(error.to_string())),
             };
@@ -16515,7 +16536,7 @@ impl MemoryStore {
                     for selected in &predicate.selected_range_identities {
                         let stored = match stored
                             .get(&selected.mid)
-                            .map(|(json, _)| serde_json::from_str::<Vec<BlockIdentity>>(json))
+                            .map(|(json, _)| decode_stored::<Vec<BlockIdentity>>(json))
                             .transpose()
                         {
                             Ok(stored) => stored,
@@ -17052,16 +17073,16 @@ impl MemoryStore {
 
         // Parsing runs before the write lock is taken; the target insert and the outbox
         // retirement commit together or not at all.
-        let parse_error = |error: serde_json::Error| MemoryStoreError::Serde(error.to_string());
+        let parse_error = |error: Undecodable| MemoryStoreError::Serde(error.to_string());
         let candidate = match row.id.kind.as_str() {
-            "event" => SideChannelCandidate::Event(
-                serde_json::from_str(&row.payload_json).map_err(parse_error)?,
-            ),
-            "primer" => SideChannelCandidate::Primer(
-                serde_json::from_str(&row.payload_json).map_err(parse_error)?,
-            ),
+            "event" => {
+                SideChannelCandidate::Event(decode_stored(&row.payload_json).map_err(parse_error)?)
+            }
+            "primer" => {
+                SideChannelCandidate::Primer(decode_stored(&row.payload_json).map_err(parse_error)?)
+            }
             "user_observation" => SideChannelCandidate::UserObservation(
-                serde_json::from_str(&row.payload_json).map_err(parse_error)?,
+                decode_stored(&row.payload_json).map_err(parse_error)?,
             ),
             other => {
                 return Err(MemoryStoreError::Serde(format!(
@@ -20349,7 +20370,7 @@ fn coverage_scalars_tx(
                     deferred_coverage_cut: row
                         .get::<_, Option<String>>(8)?
                         .map(|json| {
-                            serde_json::from_str(&json).map_err(|error| {
+                            decode_stored(&json).map_err(|error| {
                                 rusqlite::Error::FromSqlConversionFailure(
                                     8,
                                     rusqlite::types::Type::Text,
@@ -20650,7 +20671,7 @@ fn clear_memory_reviewer_reservation_tx(
         return Ok(false);
     };
     let mut meta: ModuleMeta =
-        serde_json::from_str(&meta_json).map_err(|error| refuse_serde(error.to_string()))?;
+        decode_stored(&meta_json).map_err(|error| refuse_serde(error.to_string()))?;
     if meta.history_summarizer.memory_reviewer_reservation.as_ref() != Some(expected) {
         return Ok(false);
     }
@@ -31271,6 +31292,256 @@ mod tests {
         );
         for word in ["words of hers", "unread_list", &digest] {
             assert!(!told.contains(word), "{told}");
+        }
+    }
+
+    /// Each reader of a session's row and of its block identities fails on a text that stands in the place of something else,
+    /// and its error names what it read, the kind and the place, and not the text. serde's own error quotes it.
+    #[test]
+    fn no_error_of_a_stored_row_quotes_what_the_row_holds() {
+        const WORDS: &str = "amber lantern folds seven quiet maps";
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let version = store
+            .commit_with_block_identities_for_test(
+                "ses",
+                None,
+                &CoreState::empty(),
+                &publishing_meta(),
+                &selected_identity_delta(),
+            )
+            .unwrap();
+        store
+            .commit("bare", None, &CoreState::empty(), &publishing_meta())
+            .unwrap();
+        let predicate = publish_predicate();
+        let mid = predicate.selected_range_identities[0].mid.clone();
+        let reservation = MemoryReviewerReservation {
+            firing_seq: 7,
+            causal_identity: "job".to_string(),
+            candidate_id: "hs-ses-job".to_string(),
+            payload_digest: "digest".to_string(),
+            kernel_incarnation: "kernel".to_string(),
+            queue_deadline_ms: 10,
+        };
+        let pending = PendingPublication {
+            validated_json: "{}".to_string(),
+            aliases_json: "{}".to_string(),
+            boundary_dates: BTreeMap::new(),
+            publication_floor_ordinal: 3,
+            collect_user_memory_candidates: false,
+            created_at_ms: 1,
+        };
+        let wrapup = || WrapupCommandRecord {
+            session_id: "ses",
+            command_id: "current",
+            disposition: "completed",
+            rounds: 1,
+            summary: "done",
+            created_at: 10,
+            expected_row_version: Some(version),
+            expected_revert_epoch: 0,
+        };
+        let descent = || LineageDescentRequest {
+            project_root: None,
+            target_key: "ses",
+            expected_target_row_version: Some(version),
+            edge_id: 42,
+            prior_key: "prior",
+            prior_epoch: 1,
+            new_epoch: 2,
+            constituents: &[],
+            compaction_observed: true,
+            anchor: None,
+            now_ms: 10,
+            knows_shape: &|_| true,
+            first_marks: None,
+        };
+        let publish = || {
+            store.publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
+                session_id: "ses",
+                expected_row_version: Some(version),
+                expected_revert_epoch: 0,
+                predicate: &predicate,
+                project_path: "git:proj",
+                history_segments: &[recut_comp(1, 10, 20, "m20#0")],
+                events: &[],
+                primer_candidates: &[],
+                user_memory_candidates: &[],
+                publication_floor_ordinal: 21,
+                memory_reviewer_nonadmission: None,
+                memory_reviewer_activation: None,
+                published_at_ms: 0,
+            })
+        };
+        let (failed, none) = (summarizer_timeline::AbandonClass::ProducerFailed, || {
+            String::from("no error")
+        });
+        type Reader<'a> = (&'static str, Box<dyn Fn() -> String + 'a>);
+        macro_rules! readers {
+            ($($name:literal: $call:expr;)*) => {
+                vec![$(($name, Box::new(|| $call.err().map_or_else(none, |error| format!("{error} {error:?}"))) as _)),*]
+            };
+        }
+        let of_either: Vec<Reader<'_>> = readers! {
+            "load": store.load("ses");
+            "pass": store.load_transform_snapshot("ses", &[], &[]);
+            "status": store.load_session_status_snapshot("ses", None);
+            "flush": store.arm_soft_refresh("ses");
+            "descent": store.descend_lineage(descent());
+        };
+        let of_meta: Vec<Reader<'_>> = readers! {
+            "meta": store.load_meta("ses");
+            "bare": store.load_meta_if_no_content("bare");
+            "assembly": store.load_history_summarizer_assembly_snapshot("ses", 1);
+            "recomp": store.reset_session_for_recomp("ses", Some(version));
+            "revert": store.truncate_history_segments_for_revert("ses", 0, Some(version));
+            "wrapup": store.record_wrapup_command_if_current(wrapup());
+            "abandon": store.abandon_history_summarizer_run_if_matching("ses", &predicate, None, None, failed);
+            "failure": store.record_history_summarizer_publish_failure_if_matching("ses", &predicate);
+            "reserve": store.record_memory_reviewer_reservation("ses", version, &reservation, &pending);
+            "settle": store.settle_memory_reviewer_reservation("ses", &reservation, "git:proj", 1);
+            "publish": publish();
+        };
+        let of_phase: Vec<Reader<'_>> = readers! {
+            "phase": store.load_history_summarizer_phase("ses");
+        };
+        let of_cut: Vec<Reader<'_>> = readers! {
+            "coverage": store.coverage_snapshot("ses", None, &[]);
+        };
+        let of_identities: Vec<Reader<'_>> = readers! {
+            "identities": store.load_block_identities("ses", &[&mid]);
+            "publish": publish();
+        };
+        let words = format!("'{WORDS}'");
+        let in_meta = |path: &str, value: &str| {
+            format!("UPDATE cache_state SET meta = json_set(meta, '$.{path}', {value})")
+        };
+        // The store reads the cut by its own JSON.
+        let cut = format!("json_object('revert_epoch', {words})");
+        let in_core = format!(
+            "UPDATE cache_state SET core_state = json_set(core_state, '$.version', '{WORDS}')"
+        );
+        let in_identities =
+            format!("UPDATE block_identities SET identities = json_array('{WORDS}')");
+        for (damage, readers) in [
+            (in_core, [&of_either[..], &[]]),
+            (
+                in_meta("newest_live_ordinal", &words),
+                [&of_either, &of_meta],
+            ),
+            (
+                in_meta("history_summarizer.state", &words),
+                [&of_phase, &[]],
+            ),
+            (in_meta("deferred_coverage_cut", &cut), [&of_cut, &[]]),
+            (in_identities, [&of_identities, &[]]),
+        ] {
+            let held: (String, String) = store
+                .with_conn_for_test(|conn| {
+                    let row = "SELECT core_state, meta FROM cache_state";
+                    conn.query_row(row, [], |row| Ok((row.get(0)?, row.get(1)?)))
+                })
+                .unwrap();
+            store
+                .with_fenced_conn_for_test(|tx| tx.execute(&damage, []))
+                .unwrap();
+            for (name, read) in readers.into_iter().flatten() {
+                let told = read();
+                assert!(
+                    told.contains("does not decode: Data error"),
+                    "{name}: {told}"
+                );
+                assert!(!told.contains(WORDS), "{name}: {told}");
+            }
+            store
+                .with_fenced_conn_for_test(|tx| {
+                    tx.execute(
+                        "UPDATE cache_state SET core_state = ?1, meta = ?2",
+                        [&held.0, &held.1],
+                    )
+                })
+                .unwrap();
+        }
+    }
+
+    /// So do the readers of the other rows that hold JSON: the trace of the passes, the mark of capture, a retained publication, and
+    /// what the summarizer owes, whose error the store keeps and `session.status` tells.
+    #[test]
+    fn no_error_of_another_stored_row_quotes_what_it_holds() {
+        const WORDS: &str = "amber lantern folds seven quiet maps";
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        store
+            .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
+            .unwrap();
+        store.trace_pass_received("ses", 1).unwrap();
+        store.keep_capture_mark(CaptureMark::default()).unwrap();
+        let words = serde_json::to_string(WORDS).unwrap();
+        let history = format!(r#"[{{"timestamp_ms":{words},"request_observed_at_ms":1}}]"#);
+        let blob = compress_bytes(words.as_bytes()).unwrap();
+        store
+            .with_fenced_conn_for_test(|tx| {
+                tx.execute(
+                    "UPDATE pass_trace SET scheduler_history = ?1, scheduler_interesting_history = ?1",
+                    [history],
+                )?;
+                tx.execute(
+                    "UPDATE cache_state SET meta = json_set(meta, '$.capture_mark', json_object('off_ms', ?1)) WHERE session_id = ?2",
+                    [WORDS, CAPTURE_MARK_ROW],
+                )?;
+                tx.execute(
+                    "INSERT INTO history_summarizer_pending_publications
+                       (session_id, firing_seq, payload_deflate, created_at_ms) VALUES ('ses', 1, ?1, 0)",
+                    [blob],
+                )?;
+                for kind in ["event", "primer", "user_observation"] {
+                    tx.execute(
+                        "INSERT INTO history_summarizer_side_channel_outbox
+                           (session_id, firing_seq, kind, source_start, source_end, item_index, payload_json, created_at_ms)
+                         VALUES (?1, 1, ?1, 1, 1, 0, ?2, 0)",
+                        [kind, &words],
+                    )?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        let owed = |session: &str| {
+            store
+                .drain_history_summarizer_side_channels(session, 1, 1)
+                .unwrap();
+            let status = store.history_summarizer_side_channel_status(session);
+            status.unwrap().last_failure.unwrap()
+        };
+        let passes = [
+            store.load_pass_trace("ses").err(),
+            store.load_session_status_snapshot("ses", None).err(),
+            store.load_pass_scheduler_history("ses", 0, 1).err(),
+            store
+                .load_interesting_pass_scheduler_history("ses", 0, 1)
+                .err(),
+            store
+                .load_interesting_pass_scheduler_history_by_request_time("ses", 1)
+                .err(),
+        ];
+        let passes = passes.map(|error| ("PassSchedulerObservation", error.unwrap().to_string()));
+        let others = [
+            ("CaptureMark", store.capture_mark().unwrap_err().to_string()),
+            (
+                "PendingPublication",
+                store
+                    .load_pending_publication("ses")
+                    .unwrap_err()
+                    .to_string(),
+            ),
+            ("", owed("event")),
+            ("", owed("primer")),
+            ("", owed("user_observation")),
+        ];
+        for (read_as, told) in passes.into_iter().chain(others) {
+            let named = format!("{read_as} does not decode: Data error at line 1 column ");
+            assert!(told.contains(&named), "{named}: {told}");
+            assert!(!told.contains(WORDS), "{told}");
         }
     }
 
