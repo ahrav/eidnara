@@ -7811,7 +7811,8 @@ impl HandlerCore {
     }
 
     /// [`Self::memory_reviewer_handoff_target`] for a run that starts, or that awaited its answer when a route takes it up
-    /// again. A fact set of a session whose route names its person is handed to no review of the project. A run stores no
+    /// again. A fact set of a session whose route names its person is handed to no review of the project, and neither is one
+    /// of a session with no name once the project has a person: what it is made of can be hers, as in a fork. A run stores no
     /// name, so one that is taken up again goes by the route that does so. One that has reserved its review job keeps the
     /// target whatever the route names: without it the run would store no summary until that job's deadline.
     fn starting_handoff_target(
@@ -7819,8 +7820,15 @@ impl HandlerCore {
         store: &MemoryStore,
         binding: &SessionBinding,
     ) -> Option<memory_reviewer::handoff::HandoffTarget> {
-        let unnamed = binding.principal.is_none();
-        unnamed.then(|| self.memory_reviewer_handoff_target(store, binding))?
+        let is_nobodys = binding.principal.is_none() && {
+            let was_named = {
+                let bindings = self.bindings.lock().expect("bindings mutex");
+                bindings.named_until.of(&binding.session).is_some()
+            };
+            let kernel = self.kernel.kernel_store().ok();
+            !was_named && !has_people(Some(store), kernel.as_deref(), &binding.kernel_project)
+        };
+        is_nobodys.then(|| self.memory_reviewer_handoff_target(store, binding))?
     }
 
     /// Why no new summary is made now, as `no_fire` names it: no model is named, or the user's own file says no or cannot
