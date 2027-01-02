@@ -607,7 +607,7 @@ const server: Plugin = async (ctx) => {
         const isListed = names.length === 0 || namesTool(names, tool);
         return !!eidnara && loadedPluginConfig.withholdsResults && isListed;
     };
-    const handed = new Map<unknown, Given>();
+    const handed = new Map<string, Given>();
     /** The template of a command where the configuration or OpenCode's list of commands has it. That of an MCP prompt is in neither. */
     const templateOf = async (command: string): Promise<string | undefined> => {
         try {

@@ -122,10 +122,11 @@ it.each([
     expect(part).toEqual({ type: "text", text: "Say so" });
 });
 
-// Rejects a command of a subagent that is kept whole in either session, and a mark that the second of two subagents with
-// the same text lacks.
+// Rejects a command of a subagent that is kept whole in either session, a mark that the second of two subagents with the same
+// text lacks or that is lost where another plugin puts words around that text, and one for each text behind a command that
+// left none.
 it("the command of a subagent is marked in both sessions", () => {
-    const handed = new Map<unknown, Given>();
+    const handed = new Map<string, Given>();
     const prompt = `Sum up ${LEDGER} and so`;
     const part = { type: "subtask", prompt, agent: "general", description: "" };
     markGivenInCommand([part], "Sum up !`a` and $ARGUMENTS", "so", false, both, handed);
@@ -137,6 +138,11 @@ it("the command of a subagent is marked in both sessions", () => {
         expect(record.tools).toEqual(["bash"]);
         expect(inText(prompt, record)).toBe(LEDGER);
     }
+    const around = { type: "text", text: `so ${prompt}` };
+    markGivenParts([around], both, handed);
+    expect(given(around)).toEqual({ "eidnara-given": { tools: ["bash"] } });
+    const empty = { type: "subtask", prompt: "" };
+    markGivenInCommand([empty], "!`a`", "", false, both, handed);
     const other = { type: "text", text: "Sum up" };
     markGivenParts([other], both, handed);
     expect(given(other)).toBeUndefined();

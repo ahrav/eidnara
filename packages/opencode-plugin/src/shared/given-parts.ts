@@ -66,19 +66,20 @@ const placed = (text: string, start: number, end: number): Given["at"] => [
  * was read of an MCP resource, which is each text of OpenCode's own behind its line on one. A resource can hold such a line
  * too, so a later one ends nothing. In the prompt of `/eidnara-aug` it is all behind the name of the first file that an
  * editor put into it, and what was found for that prompt. The first message of a subagent takes what its command left in
- * `handed` under its text. Answers whether words of the person's can go with it.
+ * `handed` under its text, and goes whole where another plugin has put words around that. Answers whether words of the
+ * person's can go with it.
  */
 export function markGivenParts(
     parts: Iterable<unknown>,
     takes: Takes,
-    handed: ReadonlyMap<unknown, Given>,
+    handed: ReadonlyMap<string, Given>,
 ): boolean {
     let [isBehind, isDoubtful] = [false, false];
     for (const part of parts) {
         if (!isRecord(part)) continue;
         const text = part.type === "text" ? String(part.text) : undefined;
-        const given = handed.get(text);
-        if (given) mark(part, given);
+        const [prompt, given] = [...handed].find(([prompt]) => text?.includes(prompt)) ?? [];
+        if (given) mark(part, prompt === text ? given : { tools: given.tools });
         if (!takes("read")) continue;
         const line = isRecord(part.metadata) ? part.metadata[TYPED_RECORD] : undefined;
         const from = /^\/eidnara-aug\b/.test(String(line)) ? attachedFrom(text ?? "") : undefined;
@@ -105,7 +106,7 @@ export function markGivenInCommand(
     typed: string,
     isEditors: boolean,
     takes: Takes,
-    handed: Map<unknown, Given>,
+    handed: Map<string, Given>,
 ): Given | undefined {
     const from = isEditors && takes("read") ? attachedFrom(typed) : undefined;
     const attached = from === undefined ? "" : typed.slice(from);
@@ -138,10 +139,11 @@ export function markGivenInCommand(
         if (!isRecord(part) || part.synthetic) continue;
         const isHanded = part.type === "subtask";
         if (!isHanded && part.type !== "text") continue;
-        const given = givenIn(String(isHanded ? part.prompt : part.text));
+        const text = String(isHanded ? part.prompt : part.text);
+        const given = givenIn(text);
         mark(part, isHanded ? { tools } : given);
-        if (isHanded) handed.set(part.prompt, given);
-        if (handed.size > MAX_HANDED) handed.delete(handed.keys().next().value);
+        if (isHanded && text) handed.set(text, given);
+        if (handed.size > MAX_HANDED) handed.delete(String(handed.keys().next().value));
         return given;
     }
     return undefined;
