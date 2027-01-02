@@ -2330,15 +2330,12 @@ fn tells_the_runs_end(err: &HistorySummarizerProducerError) -> bool {
 
 /// What a run says of its chunk whose first wait met its limit, where `err` is what the second look gave. One that does not tell the run's end leaves what the first wait has shown. A pause does tell why there is no answer, and it is no matter of the length.
 fn fault_behind_a_limit(err: &HistorySummarizerProducerError) -> Option<ChunkFault> {
-    chunk_fault(err).or_else(|| (!tells_why(err)).then_some(ChunkFault::Overran))
-}
-
-fn tells_why(err: &HistorySummarizerProducerError) -> bool {
     let is_paused = matches!(
         without_cleanup(err),
         HistorySummarizerProducerError::RunPaused { .. }
     );
-    is_paused || tells_the_runs_end(err)
+    let is_told = is_paused || tells_the_runs_end(err);
+    chunk_fault(err).or_else(|| (!is_told).then_some(ChunkFault::Overran))
 }
 
 /// The models of a firing that gave no summary, up to [`MODEL_FAILURES_CAPACITY`]. Each keeps its place in the chain from the attempt on, since the name in the record can be redacted or cut and finds no model again.
@@ -3143,19 +3140,16 @@ where
                     return looked;
                 }
             }
-            // The run's time has passed, in the wait, in the write of the row, or ahead of its name, as where its send was repeated. It can have ended all the same: its answer, a refusal among them, stands at the host then and is read however long that takes. One that is at work is at its limit, whatever it fails with from here on, and has a last second only where its name came late.
-            let is_over = matches!(producer.status(id).await, Ok(RunState::Terminal));
-            let looked = if is_over {
-                producer.await_output(id).await
-            } else if named_at >= ends_at {
-                within_bound(limit, now() + LATE_LOOK, producer.await_output(id)).await
-            } else {
-                Err(at_its_bound(limit))
-            };
-            looked.map_err(|err| match is_over && tells_why(&err) {
-                true => err,
-                false => at_its_bound(limit),
-            })
+            // The run's time has passed, in the wait, in the write of the row, or ahead of its name, as where its send was repeated. It can have ended all the same: its answer, a refusal among them, stands at the host then, is read however long that takes, and means what it means without a limit.
+            if matches!(producer.status(id).await, Ok(RunState::Terminal)) {
+                return producer.await_output(id).await;
+            }
+            // One that is at work is at its limit, whatever ends this look, and has a last second only where its name came late.
+            if named_at < ends_at {
+                return Err(at_its_bound(limit));
+            }
+            let looked = within_bound(limit, now() + LATE_LOOK, producer.await_output(id)).await;
+            looked.map_err(|_| at_its_bound(limit))
         };
         let mut awaited = tokio::select! { biased;
             () = retirement(request.retired) => {
