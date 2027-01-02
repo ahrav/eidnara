@@ -4921,6 +4921,36 @@ describe("an answer with a placeholder in the place of the history", () => {
             }
     });
 
+    // An earlier build composed the user's profile ahead of the history and its later lines into m1. Rejects a plugin that
+    // takes out the memory block alone.
+    it.each([
+        ["the opening", ["<user-profile>\n- Speaks Danish.\n</user-profile>\n\n", ""]],
+        ["what came since", ["", "<new-user-profile>\n- Speaks Danish.\n</new-user-profile>\n"]],
+    ])("puts nothing that it served last there where %s holds a profile and the daemon answered for a route without memory", async (_, [
+        profile,
+        later,
+    ]) => {
+        const m0 = `${profile}<session-history>\nsummary\n</session-history>\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>`;
+        const told = answer(
+            [m0, `<session-history-since>\n${later}</session-history-since>`],
+            FIRST,
+        );
+        const withTextAhead = (value: unknown, text: string) => ({ ...(value as object), text });
+        for (const [reply, answered] of [
+            [unread, { kind: "declined", servedLastApplied: true }],
+            [answer([PLACEHOLDER]), { kind: "applied", isWithoutHistory: true }],
+        ] as const) {
+            const { send, say, texts } = talk(6, [told, told, reply]);
+            for (const count of [6, 7]) {
+                say(count);
+                expect((await send({ withTextAhead })).kind).toBe("applied");
+            }
+            say(11);
+            expect(await send({ withTextAhead })).toMatchObject(answered);
+            expect(texts().join().includes("Danish")).toBe(reply === unread);
+        }
+    });
+
     it("goes out without the history where the whole is too long, until it is shorter or the history is back", async () => {
         const { send, say, sent, passes } = talk(11, [
             // Another pass would take away the summary of the run that the daemon follows.

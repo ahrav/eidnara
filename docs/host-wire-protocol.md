@@ -3813,13 +3813,16 @@ project's facts itself, without the `NAMED_FILES` element. Where memory is off
 already, m0 was composed with neither block, and the switch leaves it as it is. A
 pass that has to defer that rebuild serves none of the three: with memory on it
 serves the stored m0 without its `<project-memory>` block, and a document that
-was edited since reaches it with the rebuild. Where the stored m0 or m1 still
-names a memory block or a profile then, as one that an earlier build composed with
-a profile does and one that holds a document or a system message that quotes such
-a tag, it serves an m0 that is composed for that answer, and of m1 the notes. This
+was edited since reaches it with the rebuild. In three cases it serves an m0 that is
+composed for that answer, and of m1 the notes: where the stored m0 may be another
+project's (Section 7.10.4); where the system messages in it are not those that the answer
+leaves to it, since a fold behind it covered one more or a revert took one back; and
+where the stored m0 or m1 still opens a memory block or a profile, as one that an
+earlier build composed with a profile does and one with a system message that quotes
+such a tag. This
 build composes no user-profile block and no such delta under true either, where a
-stored m0 or m1 can still carry what an earlier build composed; the first pass
-that finds such an m0 and memory or its automatic injection off rebuilds it. While Eidnara holds
+stored m0 or m1 can still carry what an earlier build composed; with memory or its
+automatic injection off, the first pass that may rebuild such an m0 does. While Eidnara holds
 the fold authority of a session marked `is_subagent`, that session is served the
 `<project-memory>` block alone, as its first message, with no document, profile,
 history, or second message beside it. The block is composed on the first pass that

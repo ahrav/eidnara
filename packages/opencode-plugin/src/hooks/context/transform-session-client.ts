@@ -2289,6 +2289,9 @@ export function createTransformSessionClient(
                     return false;
                 }
                 if (isWithoutMemory && !cutMemory(source, served)) return false;
+                // An opening of an earlier build can hold the user's profile too, which the same switches take away.
+                const holdsProfile = (text: string) => /<(?:new-)?user-profile>/.test(text);
+                if (state.outlastsMemory && textsAhead(served).some(holdsProfile)) return false;
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;
