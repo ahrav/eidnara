@@ -69,6 +69,8 @@ interface Cell {
     readonly rounds: number;
     /** The daemon is started anew ahead of each of them. */
     readonly restartEach: boolean;
+    /** With a number above 0, the model serves again that long behind the typing of the correction, while its session is open. */
+    readonly healMs: number;
 }
 
 const OBSERVE_MS = Number(process.env.READING_OBSERVE_MS ?? 30_000);
@@ -472,6 +474,11 @@ async function walk(cell: Cell, fixtureBin: string, name: string): Promise<objec
         await open("session 2");
         record.session2_first_block = block(await say(QUESTION));
         fault = cell.fault;
+        if (cell.healMs > 0)
+            setTimeout(() => {
+                fault = "none";
+                note("provider", "serves readings for memory again");
+            }, cell.healMs).unref();
         t0 = Date.now();
         await say(CORRECTION);
         note("she", "the correction's turn has ended");
@@ -590,6 +597,7 @@ function parse(arg: string): Cell {
         gapMs: 1_000 * Number(rest.find((word) => word.startsWith("gap="))?.slice(4) ?? 6),
         rounds: Number(rest.find((word) => word.startsWith("rounds="))?.slice(7) ?? 0),
         restartEach: rest.includes("rr"),
+        healMs: 1_000 * Number(rest.find((word) => word.startsWith("heal="))?.slice(5) ?? 0),
     };
 }
 
