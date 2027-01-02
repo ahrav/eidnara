@@ -114,7 +114,7 @@ describe("eidnara projects", () => {
                 "An empty directory at that path, with no link on the way to it, reaches these memories again; where a folder above that path holds a `.git`, it needs an empty `.git` of its own for Pi and for a host with tool access. Making it can need rights that you do not have, as under another person's home.",
                 "/work/moved-from/queue  directory: gone  memories stored: 1  waiting: 3 (Pi)",
                 "An empty directory at that path, with no link on the way to it, reaches these memories again; where a folder above that path holds a `.git`, it needs an empty `.git` of its own for Pi and for a host with tool access. Making it can need rights that you do not have, as under another person's home.",
-                "While that directory is gone, no session that you open elsewhere on this machine sends what waits here. `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none. A message that a model has read already stays until a session of its project saves the memory or drops it with `/eidnara-memory-mark drop-waiting read`, or its session or the memory of its project is deleted.",
+                "While that directory is gone, no session that you open elsewhere on this machine sends what waits here. `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none. It leaves a message that a model has read already: a session of its project can save the memory, or drop the message with `/eidnara-memory-mark drop-waiting read`.",
                 "/work/repo  directory: here  memories stored: 4  waiting: none",
                 "/work/repo/folder  directory: here  memories stored: 1  waiting: none",
                 "/work/repo-b  directory: here  memories stored: 0  waiting: 2 (Pi), 1 (OpenCode), 7 (other)",
@@ -163,7 +163,7 @@ describe("eidnara projects", () => {
         const waits =
             "While that directory is gone, no session that you open elsewhere on this machine sends what waits here.";
         const drop =
-            " `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none. A message that a model has read already stays until a session of its project saves the memory or drops it with `/eidnara-memory-mark drop-waiting read`, or its session or the memory of its project is deleted.";
+            " `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none. It leaves a message that a model has read already: a session of its project can save the memory, or drop the message with `/eidnara-memory-mark drop-waiting read`.";
         for (const [memories, waiting, counts, advice] of [
             [0, {}, "memories stored: 0  waiting: none", []],
             [2, {}, "memories stored: 2  waiting: none", [again]],

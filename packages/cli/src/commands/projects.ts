@@ -34,7 +34,7 @@ const GONE_WAITING =
     "While that directory is gone, no session that you open elsewhere on this machine sends what waits here.";
 /** Only the harnesses that have the command are named with it. */
 const DROP =
-    " `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none. A message that a model has read already stays until a session of its project saves the memory or drops it with `/eidnara-memory-mark drop-waiting read`, or its session or the memory of its project is deleted.";
+    " `/eidnara-memory-mark drop-waiting all`, typed in a session of the harness named, drops what still waits to be read for memory in every project of that harness under the same `principal`, or none. It leaves a message that a model has read already: a session of its project can save the memory, or drop the message with `/eidnara-memory-mark drop-waiting read`.";
 
 function projectLines(project: StoredProject): string[] {
     const { digest, path, directory, memories, waiting } = project;
