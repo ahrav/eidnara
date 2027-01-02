@@ -10466,15 +10466,22 @@ impl HandlerCore {
             .filter(|message| final_end.is_some_and(|end| message.ordinal <= end))
             .count();
         // The mark stands on the blocks of the model's own answers too, so a result is told by its kind, and a shell line that
-        // the person ran by the codec's mark of its output. A to-do pair that a harness plays back without its
-        // synthetic mark has no number, ordinal 0, and is no result among the compacted messages.
+        // the person ran, or a file that they gave, by the codec's mark of it. A message with such files counts once, as Pi puts
+        // all into one text. A to-do pair that a harness plays back without its synthetic mark has no number, ordinal 0, and is
+        // no result among the compacted messages.
         let numbered = initial_end.unwrap_or(0) + 1..=final_end.unwrap_or(0);
+        let mut counted = None;
         let withheld_results = projection
             .blocks
             .iter()
-            .filter(|block| block.kind_tag == "tool_result" || block.wire.shell_output.is_some())
             .filter(|block| block.transient && !block.synthetic)
             .filter(|block| numbered.contains(&block.ordinal))
+            .filter(|block| {
+                block.kind_tag == "tool_result"
+                    || block.wire.shell_output.is_some()
+                    || (block.wire.given_file.is_some()
+                        && counted.replace(block.ordinal) != Some(block.ordinal))
+            })
             .count();
         // Appends take sequences above the newest, so its rise counts the rows created.
         let history_segments_created = usize::try_from(
@@ -56007,12 +56014,68 @@ mod tests {
         assert_eq!(
             shown["model_usage"]["session"],
             json!([{
-                "kind": "summary", "calls": 1, "unreported": 0, "refused": 0,
+                "kind": "summary", "model": "test/model", "calls": 1, "unreported": 0, "refused": 0,
                 "input": 31, "output": 17, "cache_read": 5, "cache_write": 2
             }])
         );
         assert!(shown["model_usage"].get("project").is_none());
         assert_eq!(status().await["model_usage"], shown["model_usage"]);
+        host.end().await;
+    }
+
+    /// A summary that fell back counts in two rows: the chain's first model, whose answer the parser refused, and its
+    /// second, whose answer was kept, each with the report of its own run. Fails for a firing that counts each attempt
+    /// under the chain's first model, which gives one row with two calls, and for one that counts a run's report in the
+    /// row of the other model.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_summary_that_fell_back_counts_in_the_row_of_each_model_that_was_asked() {
+        use crate::history_summarizer_producer::host_tests::TestHost;
+        use host_runtime::model_execution::{backend::BackendRequest, usage::TokenUsage};
+
+        let first = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
+        let second = json!({"input": 43, "output": 19, "cache_read": 7, "cache_write": 3});
+        let reports = [first.clone(), second.clone()].map(|report| TokenUsage::from_wire(&report));
+        let report = move |request: &BackendRequest| reports[usize::from(request.model != "first")];
+        let host = TestHost::reporting(report, |request| match request.model.as_str() {
+            "first" => "no summary".to_owned(),
+            _ => history_summarizer_output_for_prompt(&request.prompt),
+        })
+        .await;
+        let config = DaemonConfig {
+            model_chain: vec!["test/first".into(), "test/model".into()],
+            ..default_test_config()
+        };
+        let (handler, _store, _dir, project) = handler_with_factory(
+            host.producer_factory(),
+            config,
+            Arc::new(MissingSessionResolver),
+            "opencode",
+        );
+        let route = test_route(7);
+        handler.bind_route(
+            route,
+            SessionBinding {
+                credential_fingerprints: BTreeMap::new(),
+                provider_addresses: StatedAddresses::default(),
+                ..binding_with_harness(project.to_str().unwrap(), "opencode", "ses")
+            },
+        );
+        cache_wrapup_messages(&handler, wrapup_messages(20, 40));
+        let ask = async |request: Value| tool_body(handler.dispatch_value(route, request).await);
+        let wrapup = ask(json!({"method": "session.wrapup", "session_id": "ses", "keep": 5})).await;
+        assert_eq!(wrapup["disposition"], "completed", "{wrapup}");
+        let shown = ask(json!({"method": "session.status", "session_id": "ses"})).await;
+        let row = |model: &str, refused: u64, report: &Value| {
+            let mut row = json!({"kind": "summary", "model": model, "calls": 1, "unreported": 0, "refused": refused});
+            row.as_object_mut()
+                .unwrap()
+                .extend(report.as_object().unwrap().clone());
+            row
+        };
+        assert_eq!(
+            shown["model_usage"]["session"],
+            json!([row("test/first", 1, &first), row("test/model", 0, &second)])
+        );
         host.end().await;
     }
 
