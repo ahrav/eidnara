@@ -594,6 +594,16 @@ const SESSION_HISTORY_OPEN: &str = "<session-history>\nA model made these summar
 pub(crate) const HISTORY_NOTE: &str = SESSION_HISTORY_OPEN.split_at("<session-history>\n".len()).1;
 const SESSION_HISTORY_CLOSE: &str = "\n</session-history>";
 
+/// `text` of the message `mid`, with white space for [`HISTORY_NOTE`] where a history that Pi keeps opens with it: that is no content.
+pub(crate) fn without_note(mid: &str, text: &str) -> String {
+    let opens = ["<session-history>\n", "<new-history_segments>\n"].iter();
+    let opens = opens.filter(|_| mid.starts_with("eidnara:compactionSummary:"));
+    let blank = " ".repeat(HISTORY_NOTE.len());
+    opens.fold(text.to_owned(), |text, open| {
+        text.replace(&format!("{open}{HISTORY_NOTE}"), &format!("{open}{blank}"))
+    })
+}
+
 /// [`render_m0`] with the count of its first `<session-history>` block under a counter that
 /// [counts joins exactly](TokenCount::counts_joins_exactly), when that block is the rendered
 /// history: no earlier section opens the tag and the body never closes it. The history body
@@ -684,8 +694,9 @@ pub fn render_new_history_segments(
     if bodies.is_empty() {
         return String::new();
     }
-    let has_note = m0.contains(SESSION_HISTORY_OPEN);
-    let note = if has_note { "" } else { HISTORY_NOTE };
+    // A system message ahead of the history can quote its opening. What follows the tag is escaped.
+    let (_, own) = m0.rsplit_once("<session-history>\n").unwrap_or_default();
+    let note = own.strip_prefix(HISTORY_NOTE).map_or(HISTORY_NOTE, |_| "");
     format!(
         "<new-history_segments>\n{note}{}\n</new-history_segments>",
         bodies.join("\n\n")

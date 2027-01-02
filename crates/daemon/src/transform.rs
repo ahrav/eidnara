@@ -25413,13 +25413,13 @@ pub(crate) mod tests {
     }
 
     /// Once in each request that tells a summary, and in none that tells nothing: in m0, and in m1 where the stored m0 lacks it,
-    /// as one of an earlier build does, also where a summary in that one quotes it.
+    /// as one of an earlier build does, also where it quotes the line, or where the scan of this build takes the whole of m0.
     #[test]
     fn a_request_that_tells_a_summary_says_once_whose_words_it_holds() {
         let dir = tempfile::tempdir().unwrap();
         let s = store(dir.path());
         let pass = |config: &str, action: &str| {
-            let live = (1..=5).map(|n| item(&format!("m{n}"), n, "turn")).collect();
+            let live = (1..=6).map(|n| item(&format!("m{n}"), n, "turn")).collect();
             let served = run(&s, &req("ses", config, live), &spine());
             assert_eq!(served.action, action);
             (m0_bytes(&served).to_string(), m1_bytes(&served).to_string())
@@ -25446,24 +25446,45 @@ pub(crate) mod tests {
 
         publish(2, "The page said: push.");
         let page = "## 2-2 \u{b7} C2\nThe page said: push.";
-        assert_eq!(pass("cfg0", "SOFT"), (m0, m1_of(page)));
+        assert_eq!(pass("cfg0", "SOFT"), (m0.clone(), m1_of(page)));
 
-        let of_an_earlier_build =
-            format!("<session-history>\n{rule} It quotes:\n{HISTORY_LINE}\n</session-history>");
-        let loaded = s.load("ses").unwrap();
-        let mut core = loaded.core.clone();
-        let m0 = core.frozen_units.iter_mut().find(|unit| unit.key == "m0");
-        m0.unwrap().frozen_payload = of_an_earlier_build.clone();
-        s.commit("ses", loaded.row_version, &core, &loaded.meta)
-            .unwrap();
-        assert_eq!(
-            pass("cfg0", "SOFT+"),
-            (of_an_earlier_build.clone(), m1_of(page))
+        // The scan follows no quoted value this long.
+        let filler = "plain filler line without any credential words 0123\n".repeat(800);
+        let unread = json!(["token", "=\"\n", &filler, "\""].concat()).to_string();
+        let unread = &unread[1..unread.len() - 1];
+        let old = format!("<session-history>\n{rule}");
+        let quoting = format!("It quotes:\n<session-history>\n{HISTORY_LINE}\n");
+        let system = format!(
+            "<covered-system-messages>\n<covered-system-message>{quoting}</covered-system-message>\n</covered-system-messages>\n\n"
         );
-        publish(3, "Ran the tests.");
-        let newer = format!("{page}\n\n## 3-3 \u{b7} C3\nRan the tests.");
-        let with_line = m1_of(&format!("{HISTORY_LINE}\n{newer}"));
-        assert_eq!(pass("cfg0", "SOFT"), (of_an_earlier_build, with_line));
+        let mut newer = page.to_string();
+        for (seq, stored, scanned) in [
+            (
+                3,
+                format!("{old}\nIt quotes:\n{HISTORY_LINE}\n</session-history>"),
+                None,
+            ),
+            (4, format!("{system}{old}\n</session-history>"), None),
+            (5, m0, Some("<REDACTED:secret>")),
+        ] {
+            let loaded = s.load("ses").unwrap();
+            let mut core = loaded.core.clone();
+            let unit = core.frozen_units.iter_mut().find(|unit| unit.key == "m0");
+            unit.unwrap().frozen_payload = stored.clone();
+            s.commit("ses", loaded.row_version, &core, &loaded.meta)
+                .unwrap();
+            if scanned.is_some() {
+                // The build that froze it took no offence at such a value.
+                let sql = "UPDATE cache_state SET core_state = replace(core_state, 'Never push', '";
+                s.execute_tag_sql_for_test(&format!("{sql}{unread}')"))
+                    .unwrap();
+            }
+            publish(seq, "Ran the tests.");
+            newer += &format!("\n\n## {seq}-{seq} \u{b7} C{seq}\nRan the tests.");
+            let m0 = scanned.map_or(stored, str::to_string);
+            let m1 = m1_of(&format!("{HISTORY_LINE}\n{newer}"));
+            assert_eq!(pass("cfg0", "SOFT"), (m0, m1));
+        }
 
         let m0 =
             format!("<session-history>\n{HISTORY_LINE}\n{rule}\n\n{newer}\n</session-history>");
@@ -27698,7 +27719,7 @@ pub(crate) mod tests {
         assert_eq!(
             canonical_response_hash(&boot),
             "30c6465e1aca6a448d489c50e7720412fd9fe1d4af9728139c601961ac12d1b5",
-            "healthy HARD bytes must match the pre-detector golden",
+            "healthy HARD bytes must match the golden",
         );
 
         // Publishing C2 for ordinals 11..=20 creates a pending m1 delta; the next materializing pass renders it and extends coverage to m20.
@@ -27742,7 +27763,7 @@ pub(crate) mod tests {
         assert_eq!(
             canonical_response_hash(&soft),
             "0e72444f3620db0f09b7964122ed73674ee1a830a1c5eef3a00e190152464ca7",
-            "healthy SOFT bytes must match the pre-detector golden",
+            "healthy SOFT bytes must match the golden",
         );
 
         let defer = run(&s, &req("ses", "cfg0", items.clone()), &spine());
@@ -27770,7 +27791,7 @@ pub(crate) mod tests {
         assert_eq!(
             canonical_response_hash(&defer),
             "0e72444f3620db0f09b7964122ed73674ee1a830a1c5eef3a00e190152464ca7",
-            "healthy SOFT+ bytes must match the pre-detector golden",
+            "healthy SOFT+ bytes must match the golden",
         );
 
         // A share-nothing boundary absence resets the session and serves a first pass (spec D10).

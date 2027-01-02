@@ -1464,7 +1464,7 @@ fn text_parts<'a>(
                 // A shell line's command is the user's own, whatever it holds.
                 let cleaned = if message.role == "user" && !block.transient {
                     if marks && let Some(range) = not_typed_range(block, has_a_prompt) {
-                        with_a_mark(text, range)
+                        with_a_mark(&crate::memory_render::without_note(&block.mid, text), range)
                     } else {
                         clean_user_text(&shown)
                     }
@@ -1521,13 +1521,12 @@ fn is_a_prompt(block: &FlatBlock) -> bool {
 }
 
 /// The user's `text`, cleaned, with a mark around what nobody typed. That is quoted as a tool's output is, so it cannot end
-/// its mark. Pi keeps the history of an earlier fold in such a text, and what Eidnara says ahead of it is no content.
+/// its mark.
 fn with_a_mark(text: &str, not_typed: std::ops::Range<usize>) -> String {
     let [ahead, inside, behind] = crate::chunk_text::clean_user_text_around(text, not_typed);
     if inside.is_empty() {
         return format!("{ahead} {behind}");
     }
-    let inside = inside.replace(&format!(">\n{}", crate::memory_render::HISTORY_NOTE), ">\n");
     let rewritten = inside.chars().map(crate::tool_outcome::rewrite_character);
     let quoted: String = rewritten.collect();
     format!("{ahead} [not typed: \"{quoted}\"] {behind}")
@@ -5534,22 +5533,28 @@ mod digest_chunk_tests {
     }
 
     /// Behind a lost store the first fold reads the history that an eviction wrote into Pi's session file. The line that
-    /// Eidnara put ahead of each of its blocks is no content. A summary or a person that quotes it is.
+    /// Eidnara put ahead of each of its blocks is no content. It is where a summary, a person, a command's output or a
+    /// summary that Pi made itself holds it.
     #[test]
     fn a_fold_over_an_evicted_history_reads_no_line_on_whose_words_it_holds() {
         use crate::test_support::HISTORY_LINE as LINE;
-        let summary = format!(
+        let evicted = format!(
             "<session-history>\n{LINE}\n## 1-2 \u{b7} Ship\nU: Never push.\nIt said: {LINE}\n</session-history>\n\n<session-history-since>\n<new-history_segments>\n{LINE}\n## 3-4 \u{b7} Newer\nRan it.\n</new-history_segments>\n</session-history-since>"
         );
+        let quoted = format!("<session-history>\n{LINE}\nIs this it?");
+        let bash = json!({ "role": "bashExecution", "command": "cat it", "output": quoted, "exitCode": 0,
+            "cancelled": false, "truncated": false });
         let rows = [
-            json!({ "id": "eidnara:compactionSummary:5e6f7081", "message": {
-                "role": "compactionSummary", "summary": summary, "tokensBefore": 10, "timestamp": 1
-            } }),
-            json!({ "id": "1a2b3c4d", "message": {
-                "role": "user", "content": format!("What is this?\n{LINE}\n"), "timestamp": 2
-            } }),
+            ("eidnara:compactionSummary:5e6f7081", json!({ "role": "compactionSummary", "summary": evicted, "tokensBefore": 10 })),
+            ("1a2b3c4d", json!({ "role": "user", "content": format!("I ask:\n{quoted}") })),
+            ("2b3c4d5e", bash),
+            ("eidnara:branchSummary:3c4d5e6f", json!({ "role": "branchSummary", "summary": quoted, "fromId": "1a2b3c4d" })),
+            ("eidnara:compactionSummary:4d5e6f70", json!({ "role": "compactionSummary", "summary": format!("{LINE}\nIs this it?"), "tokensBefore": 10 })),
         ]
-        .map(Arc::new);
+        .map(|(id, mut message)| {
+            message["timestamp"] = json!(1);
+            Arc::new(json!({ "id": id, "message": message }))
+        });
         let decoded = crate::codec::pi::decode_pi_rows(&rows).unwrap();
         let messages: Vec<_> = decoded.messages.into_iter().map(Arc::new).collect();
         let built = build(&messages, 10_000);
@@ -5558,8 +5563,21 @@ mod digest_chunk_tests {
         let evicted = format!(
             "[not typed: \"The conversation history before this point was compacted into the following summary: <summary> <session-history> ## 1-2 \u{b7} Ship U: Never push. It said: {LINE} </session-history> <session-history-since> <new-history_segments> ## 3-4 \u{b7} Newer Ran it. </new-history_segments> </session-history-since> </summary>\"]"
         );
-        assert_eq!(read, [evicted, format!("What is this? {LINE}")]);
-        assert_eq!(marked_user(&built), [2]);
+        assert_eq!(
+            read[..2],
+            [
+                evicted,
+                format!("I ask: <session-history> {LINE} Is this it?")
+            ]
+        );
+        for (text, of) in read[2..].iter().zip(["cat it", "branch", "<summary>"]) {
+            assert!(
+                text.contains(of) && text.contains("[not typed: \""),
+                "{text}"
+            );
+            assert!(text.contains(&format!("{LINE} Is this it?")), "{text}");
+        }
+        assert_eq!((read.len(), marked_user(&built)), (5, vec![2]));
     }
 
     /// The OpenCode codec carries a text part's `metadata` on its block. A part whose metadata

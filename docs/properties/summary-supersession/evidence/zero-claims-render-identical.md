@@ -31,7 +31,8 @@ corrections were added. The legacy branch calls `without_marks` and not
 `## ` behind one of the six other line ends, renders its earlier bytes at the
 same tier. The history's budget counts the shown text of all rows and demotes the
 oldest first, so an indent or a changed sign in one row can move another row to a
-sparser tier.
+sparser tier. `HISTORY_NOTE` does the same under a small budget, since the decay
+retry measures the block with it.
 
 `crates/daemon/src/m1_compose.rs::render_memory_updates` returns an empty
 string when the rows carry no claims, and `compose_m1` passes that to the

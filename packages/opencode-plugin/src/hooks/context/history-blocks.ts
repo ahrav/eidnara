@@ -6,7 +6,7 @@ const UNREAD_SUMMARY = /^## [^\n]*\n&lt;REDACTED:\w+&gt;(?:\n\[corrections: [\s\
 
 /** Whether `summaries`, the inside of a block, holds nothing but summaries whose scan gave up. */
 const areUnread = (summaries: string): boolean =>
-    // The lines ahead of the first heading are the daemon's. It indents a line like a heading inside a summary.
+    // The daemon indents a line like a heading inside a summary.
     summaries
         .slice(summaries.search(/^## /m))
         .split(/\n+(?=## )/)
@@ -86,5 +86,5 @@ export function summariesSince(m1: string): string | undefined {
     if (end < 0) return undefined;
     if (end === from) return "";
     const inside = m1.slice(from + `<${tag}>\n`.length, end - `\n</${tag}>\n`.length);
-    return areUnread(inside) ? undefined : `${m1.slice(0, end)}${last}`;
+    return !/^## /m.test(inside) || areUnread(inside) ? undefined : `${m1.slice(0, end)}${last}`;
 }
