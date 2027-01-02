@@ -1,4 +1,20 @@
 #!/usr/bin/env node
+/**
+ * Installs Eidnara on a machine as a person does who reads the README, and then uses it as a person does. Each command
+ * comes from the README's own text, and each step prints the command, what came, and how long it took.
+ *
+ * It needs Linux with glibc, a user that need not be root, and `bash`, `tar`, `gzip`, `sha256sum` and `script` (util-linux).
+ * It works in a home directory of its own, with a Node.js of its own, and reads and changes nothing of yours. Make one
+ * file of it in `packages/e2e-tests`, which plain Node.js runs:
+ *
+ *     bun build release-checks/prove-install.ts --target node --outfile prove-install.mjs
+ *     node prove-install.mjs --release eidnara-2026.12.29
+ *
+ * The model is a script on the loopback that answers as Bedrock does. `--real-model` takes a real one, with the keys of
+ * your own shell, and then the run goes by what stands on the screen. npm asks a registry on the loopback, which hands
+ * the questions on and keeps the names. The status is 0 where each step came out as it should, and the last lines name
+ * each step that did not. The home keeps the report and each screen.
+ */
 import { createHash } from "node:crypto";
 import {
     createReadStream,
