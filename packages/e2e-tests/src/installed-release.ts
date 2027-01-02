@@ -2,6 +2,7 @@
  * What the checks of an installed release share: its packages, the daemon that a harness starts from them, and a proxy
  * that writes down which model provider any process of a case asks for.
  */
+
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { createServer, connect as dial, type Server, type Socket } from "node:net";
 import { dirname, join } from "node:path";
@@ -9,6 +10,7 @@ import { HostClient } from "@eidnara/opencode/shared/host-client";
 import { waitFor } from "./harness-primitives";
 import type { RequestMatcher } from "./mock-provider/server";
 import { createIsolatedEnv } from "./opencode-runner/spawn";
+import { PAYLOAD_PACKAGE } from "./payload-package";
 import { missingPayloadFiles, PayloadHost } from "./rust-runner/payload-host";
 import { git } from "./source-corpus/materialize";
 
@@ -98,7 +100,7 @@ export function installAt(directory: string): ReleasePackages {
         .map((root) => join(root, "@eidnara"))
         .find((path) => existsSync(join(path, "opencode")));
     if (scope === undefined) throw new Error(`no @eidnara/opencode is installed in ${directory}`);
-    const payloadDir = join(scope, "host-linux-x64-gnu");
+    const payloadDir = join(scope, PAYLOAD_PACKAGE);
     const missing = missingPayloadFiles(payloadDir);
     if (missing.length > 0) throw new Error(`${payloadDir} lacks ${missing.join(", ")}`);
     return {

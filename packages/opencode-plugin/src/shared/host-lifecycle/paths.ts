@@ -11,6 +11,7 @@ import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { getTestBackstopDataRoot, needsTestBackstop, storageSubtreePath } from "../data-path";
 import { hasParentPathComponent } from "../path-spelling";
+import { lockedPlatform } from "../platform";
 import { isHeldStrictly, othersCanRename } from "../safe-ancestor";
 import { shellQuote } from "../shell-quote";
 import type { StagingFault } from "./bootstrap";
@@ -283,7 +284,8 @@ export function fetchedPiPath(dataRoot: string): string {
 export function fetchedPiRoots(directory: string): { "pi-install": string; runtime: string } {
     return {
         "pi-install": directory,
-        runtime: path.join(directory, "node_modules", "node-linux-x64", "bin"),
+        // Without a package for this machine the path is that of no directory of npm's.
+        runtime: path.join(directory, "node_modules", lockedPlatform()?.node_package ?? "", "bin"),
     };
 }
 
