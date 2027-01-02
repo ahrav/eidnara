@@ -1183,7 +1183,7 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
             let kind = error.kind();
             format!("the erase was applied, and its line was not printed: {kind}")
         })?;
-        Ok((step_behind(&answer), of_sessions(&answer)))
+        Ok((step_behind(&answer), of_sessions(&answer, ERASED_EARLIER)))
     })();
     let (status, line) = match done {
         Ok((None, unsearched)) => (0, format!("{ERASE_DONE}{unsearched}")),
@@ -1203,11 +1203,12 @@ const ERASED_EARLIER: &str = ". This memory was erased by an earlier release. Th
 /// What follows where the answer says something of the sessions that this command does not know.
 const UNKNOWN_HISTORY: &str = ". The line above says something of this project's sessions, as its session_history, that this command does not know.";
 
-/// What the command says behind the line of an erase, where the answer tells of the project's sessions.
-fn of_sessions(answer: &serde_json::Value) -> &'static str {
+/// What the command says behind the line of an erase, where the answer tells of the project's sessions: `earlier` where an
+/// earlier release erased a memory.
+fn of_sessions(answer: &serde_json::Value, earlier: &'static str) -> &'static str {
     match answer.get("session_history") {
         None => "",
-        Some(said) if said == "not_searched" => ERASED_EARLIER,
+        Some(said) if said == "not_searched" => earlier,
         Some(_) => UNKNOWN_HISTORY,
     }
 }
@@ -1248,17 +1249,13 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
             MemoryAct::Restore => ("the workspace is open again", 0, RESTORED),
         };
         // A delete's line is the answer's member `erase`, whose cause names the next step.
-        let (step, unsearched) = match &line {
+        let (step, of_sessions) = match &line {
             portable_gateway::Settled::Erase(erase) => {
-                let unsearched = erase["session_history"] == "not_searched";
-                (step_behind(erase), unsearched)
+                (step_behind(erase), of_sessions(erase, ONE_ERASED_EARLIER))
             }
-            _ => (None, false),
+            _ => (None, ""),
         };
-        let said = match unsearched {
-            true => format!("{said}{ONE_ERASED_EARLIER}"),
-            false => said.to_owned(),
-        };
+        let said = format!("{said}{of_sessions}");
         print_line(&line).map_err(|error| {
             let kind = error.kind();
             format!("{begun}, and its line was not printed: {kind}")
@@ -4195,7 +4192,7 @@ mod tests {
             assert_eq!(step_behind(&answer), Some(step), "{cause}");
         }
         let done = serde_json::json!({"state": "done", "joined": []});
-        assert_eq!(of_sessions(&done), "");
+        assert_eq!(of_sessions(&done, ERASED_EARLIER), "");
         // A later build can say more of the sessions than this one knows, and no command says the contrary of it.
         for (said, line) in [
             ("not_searched", ERASED_EARLIER),
@@ -4203,7 +4200,7 @@ mod tests {
         ] {
             let answer =
                 serde_json::json!({"state": "done", "joined": [], "session_history": said});
-            assert_eq!(of_sessions(&answer), line, "{said}");
+            assert_eq!(of_sessions(&answer, ERASED_EARLIER), line, "{said}");
         }
         assert_eq!(step_behind(&done), None);
     }

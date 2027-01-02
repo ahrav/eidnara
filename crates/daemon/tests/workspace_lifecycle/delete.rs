@@ -1556,6 +1556,15 @@ async fn the_command_deletes_a_mapped_project_whose_memory_is_off() {
     drop(reader);
     assert_eq!(delete_in(&root, &args), (0, done(), DONE.to_owned()));
     assert_gone(&root, &texts);
+    // An erase of an earlier release stored nowhere what to look for, and the command says so.
+    let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
+    let stored = "DELETE FROM facade_mutation_ledger WHERE tool='erase_cut'";
+    assert_eq!(memory.execute(stored, []), Ok(1));
+    let (status, line, said) = delete_in(&root, &args);
+    let unsearched = json!({"state": "done", "joined": [], "session_history": "not_searched"});
+    assert_eq!((status, line), (0, unsearched), "{said}");
+    let told = ". A memory of this project was erased by an earlier release. The sessions of this project were not searched for it, and a copy of its text can remain there until you delete them.\n";
+    assert_eq!(said, DONE.trim_end().to_owned() + told);
 
     std::fs::remove_file(&tier).unwrap();
     put(&daemon, &checkout, "kept", vec![insert("kept", "kept")]).await;
