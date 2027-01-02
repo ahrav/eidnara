@@ -20,6 +20,7 @@ import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import { detectConflicts, resolveCompactionForBoot } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
+import { NEW_STORE_TITLE } from "../shared/notice-limit";
 import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
 import { formatWindowDerivationLine, noWindowLine } from "../shared/window-geometry";
@@ -86,6 +87,7 @@ function showToast(api, input) {
     return false;
   }
   api.ui.toast({
+    title: input.title,
     message: input.message,
     variant: input.variant,
     duration
@@ -1457,6 +1459,7 @@ const tui = async (api, _options, _meta) => {
       const p = n.payload;
       const message = String(p.message ?? "");
       const shown = showToast(api, {
+        title: p.title === `⚠️ ${NEW_STORE_TITLE}` ? p.title : undefined,
         message,
         variant: p.variant ?? "info",
         durationOverrideMs: typeof p.duration === "number" && Number.isFinite(p.duration) ? p.duration : undefined

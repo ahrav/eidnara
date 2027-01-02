@@ -1271,7 +1271,7 @@ fn changes_of(
     let budget = &limit();
     let (tip, mut changes) = chains_then(
         (store, project, lists),
-        ids,
+        (ids, false),
         kernel.chain_memo(),
         budget,
         |preview, chains| {
