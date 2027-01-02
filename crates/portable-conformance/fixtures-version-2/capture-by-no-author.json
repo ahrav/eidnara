@@ -6,14 +6,14 @@
     {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that each of these leaves served alone", "writer": "assistant", "lineage": "own"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "before", "expect": {"count": 1, "includes": ["own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
-    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "said_at_ms": 9007199254740991, "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
-    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": ["user", "tool"], "said_at_ms": 9007199254740991, "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
-    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "system", "said_at_ms": 9007199254740991, "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
-    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-whole-kite", "by": "user", "said_at_ms": 9007199254740991, "text": "delta flies"}, {"id": "a-kite", "by": "system", "said_at_ms": 9007199254740991, "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
-    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "system", "said_at_ms": 9007199254740991, "text": "delta is the word for a paper kite"}, {"id": "a-whole-kite", "by": "user", "said_at_ms": 9007199254740991, "text": "delta flies"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": ["user", "tool"], "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "system", "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-whole-kite", "by": "user", "text": "delta flies"}, {"id": "a-kite", "by": "system", "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "system", "text": "delta is the word for a paper kite"}, {"id": "a-whole-kite", "by": "user", "text": "delta flies"}]}}, "expect": {"refused": "malformed_request"}}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}},
-    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 9007199254740991, "text": "delta is the word for a paper kite"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}]}}, "expect": "accepted"}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "work"}}
   ]
 }

@@ -554,6 +554,11 @@ pub(crate) enum Chain {
         /// which the head's row must then hold.
         head_revision: i64,
         head_live: bool,
+        /// Whether the lookup, asked for it as Read asks, read that the surface serves no row of the live head: Read then
+        /// answers `missing` from the lookup alone. The daemon leaves the member out for every other head and for a
+        /// lookup that does not ask, as a Find's, so its absence says nothing of the surface.
+        #[serde(default)]
+        head_hidden: bool,
         /// The head's caution as the lookup read it at the tip, decoded into a word of the contract's label, from which
         /// [`Payload::label`] takes the answer's label; absent for a head with no caution. Reading an absent member as no
         /// caution assumes a daemon of the gateway's own build, whose
@@ -1762,7 +1767,7 @@ async fn keys<D: Daemon>(
         .map(|(_, memory)| memory.object_id.as_str())
         .collect();
     let mut left = budget.left();
-    let chains = lookup(daemon, source, budget, &ids).await?;
+    let chains = lookup(daemon, source, budget, &ids, false).await?;
     *longest = left.saturating_sub(budget.left()).max(*longest);
     let Some(mut chains) = chains else {
         return Ok((Vec::new(), Some(budget.gap()), 0));
@@ -1781,7 +1786,7 @@ async fn keys<D: Daemon>(
             break;
         }
         let asked: Vec<&str> = again.iter().map(|&position| ids[position]).collect();
-        let Some(answers) = lookup(daemon, source, budget, &asked).await? else {
+        let Some(answers) = lookup(daemon, source, budget, &asked, false).await? else {
             retry_gap = Some(budget.gap());
             break;
         };
@@ -1857,17 +1862,22 @@ type Confirmed = (Vec<Keyed>, Option<Gap>, u64);
 
 /// The entries of one `kernel.chain` for `ids`, while the budget lasts: `None` when no time is left, the call
 /// outlasts it, the daemon answers it with an error, or the answer does not hold one entry for each id.
+/// With `asked` the lookup asks each entry for `head_hidden`, as Read does and a Find does not.
 pub(crate) async fn lookup<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
     budget: &Budget<'_>,
     ids: &[&str],
+    asked: bool,
 ) -> Result<Option<Vec<Chain>>, Lost> {
     let left = budget.left();
     if left.is_zero() {
         return Ok(None);
     }
-    let answer = daemon.chain(source.route, ids, left).await;
+    let answer = match asked {
+        true => daemon.chain_saying_hidden(source.route, ids, left).await,
+        false => daemon.chain(source.route, ids, left).await,
+    };
     let chains = decoded(budget, source.is_own, answer, |answer: &Chains| {
         answer.state.kind == AVAILABLE && answer.chains.len() == ids.len()
     })?;

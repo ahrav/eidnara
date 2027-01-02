@@ -21,12 +21,12 @@ use serde_json::error::Category;
 use crate::answer::MemoryContent;
 use crate::json::{Reader, text};
 use crate::{
-    DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, KEY_BYTES, LIMIT,
-    MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES,
-    MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES,
-    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_SAID_AT_MS, MAX_WORK_OUTPUT_BYTES,
-    MAX_WRITE_CONTENT_BYTES, NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES,
-    WORK_ID_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
+    Addition, DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, KEY_BYTES,
+    LIMIT, MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES,
+    MAX_DIRECTORY_BYTES, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES,
+    MAX_QUERY_BYTES, MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_SAID_AT_MS,
+    MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES, NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES,
+    WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
@@ -144,11 +144,10 @@ pub struct FindRequest {
     pub limit: u32,
     pub deadline_ms: u32,
     /// Records of a source the host owns, ranked against the query and kept nowhere. `None`, the absent member, is
-    /// no candidates under version 1. Under version 2 it offers no record to search, and a source that takes candidates,
-    /// which the Find names and the binding serves, reports `unavailable`; an empty list is the host's word that it has
-    /// no record to rank. A provider refuses a present member, an empty list among them, with `malformed_request` where
-    /// an entry names a source its capabilities do not list with `candidates: true` or where none of `sources` is listed
-    /// so; the decoder holds no capabilities and leaves that check to the provider.
+    /// no candidates, as an empty list is: the source has nothing to rank and reports `complete` where it is searched in
+    /// time, so a host whose own look-up of its records failed names other sources alone or sends no Find. A provider refuses a present member, an empty list among
+    /// them, with `malformed_request` where an entry names a source its capabilities do not list with `candidates: true` or
+    /// where none of `sources` is listed so; the decoder holds no capabilities and leaves that check to the provider.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -201,7 +200,7 @@ pub struct ReachRequest {
 #[serde(deny_unknown_fields)]
 pub struct ReachSource {
     /// The alias: a source name other than `memory` and `host_records`, which no other entry holds. A provider answers
-    /// `denied` for one that begins `host_`.
+    /// `denied` for `host_references`, which is none.
     pub source: String,
     pub workspace: String,
     #[serde(
@@ -352,11 +351,18 @@ pub struct Part {
     /// of the `offer` if that is earlier, is not behind the last change of the user's settings, the time at which capture came
     /// on again, the workspace's last restore and the host session's last deletion, and the provider would keep the part, it
     /// takes in no part of the `offer`. A provider may also go by it for which of two statements of the user was made later.
-    pub said_at_ms: u64,
+    /// Version 3 defines it, and each part under a binding of that version states it ([`CaptureRequest::unfit`]).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub said_at_ms: Option<u64>,
     pub text: String,
-    /// The source of the binding that the text comes from; with none the part is kept as content of `memory` is, but that a
-    /// provider refuses one of `assistant` on a binding that has answered `reached`. Whatever a part of `assistant` states here,
-    /// it is refused where the user has named a tool whose results the provider keeps nowhere. Where a part of `assistant` or of `tool`
+    /// The source of the binding that the text comes from, which version 3 defines; with none the part is kept as content of
+    /// `memory` is, but that a provider refuses one of `assistant` on a binding that has answered `reached`. Whatever a part of
+    /// `assistant` states here, it is refused where the user has named a tool whose results the provider keeps nowhere. Where a
+    /// part of `assistant` or of `tool`
     /// gives or restates text that the host session read through an alias, or the host cannot rule that out, the host names
     /// that alias or leaves the part out, under every binding of that session and behind an `end` of the alias too. A
     /// provider judges the source that a part names and not where its text came from: it takes in no part that names a
@@ -583,6 +589,8 @@ pub struct Malformed {
 ///   `candidates: true`, before it weighs the handle;
 /// - each [`Request::Reach`], [`Request::End`], [`Request::Write`] and [`Request::Capture`], where it serves version 1
 ///   alone; where it serves version 2 too, one on a version 1 binding is `denied`;
+/// - a [`Request::Write`] or a [`Request::Capture`] that does not fit the version of its binding, by
+///   [`WriteRequest::unfit`] and [`CaptureRequest::unfit`];
 /// - a `reach` two of whose source names reach one memory, behind the checks that answer `denied`, as
 ///   [`ReachRequest`] states.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
@@ -691,9 +699,11 @@ pub enum Rule {
     /// The line is JSON of another outer form than one object with the one member `bind`, `find`, `read`, `reach`, `end`,
     /// `write` or `capture`, whose value is an object.
     NoOperation,
-    /// An object holds a member its table does not list.
+    /// An object holds a member its table does not list, or, which a provider finds behind the decoder, a part of an
+    /// `offer` holds a `source` or a `said_at_ms` under version 1 or 2.
     UnknownMember,
-    /// An object lacks a member its table requires.
+    /// An object lacks a member its table requires, or, which a provider finds behind the decoder, a part of an `offer`
+    /// states no `said_at_ms` under version 3.
     MissingMember,
     /// An object holds a member twice.
     RepeatedMember,
@@ -703,8 +713,9 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
     /// `host_records`, an entry of `reach` that repeats another's source, a `write` or a `capture` that holds no form or
-    /// more than one, a `write` whose `category` is white space alone, a `retire` of `host_references` with no `order` or of
-    /// another source with one,
+    /// more than one, a `retire` with an `order` of
+    /// another source than `host_references`, or, behind the decoder, one of that source with none and a `write` whose
+    /// `category` is white space alone under version 3,
     /// a `result` that holds neither `output` nor `outcome`
     /// or both, or an `outcome` that is no word of the contract,
     /// a part of an `offer` whose `by` is no word of the contract or whose `id` another holds, and, which
@@ -712,7 +723,8 @@ pub enum Rule {
     /// and the principal of a Bind of version 2 that holds a NUL.
     OutOfRange,
     /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
-    /// know the build, so a provider finds this fault behind it. A gateway's tool mode names a `refer` of a tool caller so.
+    /// know the build, so a provider finds this fault behind it. A `refer` under version 1 or 2 is named so,
+    /// and so is one of a tool caller in a gateway's tool mode.
     NotServed,
 }
 
@@ -1092,6 +1104,34 @@ impl WriteRequest {
     }
 }
 
+impl WriteRequest {
+    /// The fault of a decoded `write` that holds what a binding of `version` does not define, or lacks what it asks for, which
+    /// a provider refuses with `malformed_request`: each member that is an [`Addition`] of a later version, and where
+    /// `version` has the rule a `retire` of [`HOST_REFERENCES_SOURCE`] without `order` and a `category` of white space alone.
+    #[must_use]
+    pub fn unfit(&self, version: u32) -> Option<Fault> {
+        let has_references = Addition::References.is_in(version);
+        let is_blank = |content: &MemoryContent| {
+            Addition::CategoryOfText.is_in(version) && content.category.trim().is_empty()
+        };
+        match &self.form {
+            WriteForm::Put(put) if is_blank(&put.content) => {
+                Some(Fault::of(Rule::OutOfRange, Some("put")))
+            }
+            WriteForm::Correct(correct) if is_blank(&correct.content) => {
+                Some(Fault::of(Rule::OutOfRange, Some("correct")))
+            }
+            WriteForm::Refer(_) if !has_references => Some(Fault::REFER_NOT_SERVED),
+            WriteForm::Retire(retire) => {
+                let takes_order = has_references && self.source == HOST_REFERENCES_SOURCE;
+                let fits = retire.order.is_some() == takes_order;
+                (!fits).then_some(Fault::of(Rule::OutOfRange, Some("retire")))
+            }
+            _ => None,
+        }
+    }
+}
+
 impl WriteForm {
     /// The form's member on the line.
     fn word(&self) -> &'static str {
@@ -1123,7 +1163,7 @@ impl WriteForm {
             }
             Self::Retire(retire) => {
                 pair_ok(&retire.key, retire.revision)
-                    && retire.order.is_some() == (source == HOST_REFERENCES_SOURCE)
+                    && (retire.order.is_none() || source == HOST_REFERENCES_SOURCE)
                     && retire.order.is_none_or(|order| order <= MAX_REVISION)
             }
             Self::Refer(refer) => {
@@ -1138,6 +1178,30 @@ impl WriteForm {
 }
 
 impl CaptureRequest {
+    /// The fault of a decoded `capture` that holds what a binding of `version` does not define, or lacks what it asks for, which
+    /// a provider refuses with `malformed_request`: each member that is an [`Addition`] of a later version, and where
+    /// `version` has it a part without [`Part::said_at_ms`].
+    #[must_use]
+    pub fn unfit(&self, version: u32) -> Option<Fault> {
+        let CaptureForm::Offer(OfferForm { parts }) = &self.form else {
+            return None;
+        };
+        let has_times = Addition::SaidAt.is_in(version);
+        let is_unknown = |part: &Part| {
+            part.source.is_some() && !Addition::PartSource.is_in(version)
+                || part.said_at_ms.is_some() && !has_times
+        };
+        let is_lacking = |part: &Part| part.said_at_ms.is_none() && has_times;
+        let rule = if parts.iter().any(is_unknown) {
+            Rule::UnknownMember
+        } else if parts.iter().any(is_lacking) {
+            Rule::MissingMember
+        } else {
+            return None;
+        };
+        Some(Fault::of(rule, None))
+    }
+
     fn out_of_range(&self) -> Option<&'static str> {
         if !bytes_within(&self.handle, HANDLE_BYTES) {
             Some("handle")
@@ -1178,7 +1242,7 @@ impl CaptureForm {
             && (parts.iter()).all(|part| {
                 bytes_within(&part.id, PART_ID_BYTES)
                     && ids.insert(&part.id)
-                    && part.said_at_ms <= MAX_SAID_AT_MS
+                    && part.said_at_ms.is_none_or(|said| said <= MAX_SAID_AT_MS)
                     && !part.text.is_empty()
                     && part.source.as_deref().is_none_or(word_ok)
             })
@@ -1186,12 +1250,10 @@ impl CaptureForm {
     }
 }
 
-/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty, and a category is more than white
-/// space.
+/// Whether the three texts lie within a `write`'s bounds. A rationale may be empty.
 fn content_ok(content: &MemoryContent) -> bool {
     let texts = [&content.category, &content.summary, &content.rationale];
     bytes_within(&content.category, WRITE_CATEGORY_BYTES)
-        && !content.category.trim().is_empty()
         && !content.summary.is_empty()
         && texts.into_iter().map(String::len).sum::<usize>() <= MAX_WRITE_CONTENT_BYTES
 }
@@ -1263,8 +1325,8 @@ pub(crate) fn word_ok(word: &str) -> bool {
 }
 
 /// A source name that the ranges step takes in an entry of a `reach` or in an `end`: any but `memory` and `host_records`.
-/// Another that begins `host_` passes here: a `reach` that names it is denied behind this step, as
-/// [`has_host_prefix`](crate::has_host_prefix) states, and an `end` of it is answered as one of any other source.
+/// [`HOST_REFERENCES_SOURCE`] passes here, though it is no alias: a `reach` that names it is denied behind this step, and an
+/// `end` of it is answered as one of any other source.
 fn alias_ok(source: &str) -> bool {
     word_ok(source) && source != "memory" && source != HOST_RECORDS_SOURCE
 }

@@ -154,19 +154,19 @@ fn ahead(of: &str) -> Vec<Value> {
                 json!({"correct": {"memory": "in-a", "summary": "delta", "rationale": "again"}});
             return [ahead("writes"), vec![corrected]].concat();
         }
-        "1 or 3" => return on(&[1, 3], "find end write"),
+        "1 or 4" => return on(&[1, 4], "find end write"),
         "writes, version 1" => return on(&[1], "find read write"),
         "writes, shown" => return on(&[1, 2], "find write"),
-        "writes, undecided" => return on(&[2, 3], "find write"),
+        "writes, undecided" => return on(&[2, 4], "find write"),
         "version 1" => return on(&[1], "find read reach"),
         "undecided" => return on(&[1, 2], "find read reach"),
         "undecided, shown" => {
             let shows = bind("h", &[2], "find", json!({"bound": {}}));
             return [vec![shows], on(&[1, 2], "find read reach")].concat();
         }
-        "2 of 3" => {
-            let refused = bind("h", &[3], "find", json!({"refused": "unsupported_version"}));
-            return [vec![refused], on(&[2, 3], "find read reach")].concat();
+        "2 of 4" => {
+            let refused = bind("h", &[4], "find", json!({"refused": "unsupported_version"}));
+            return [vec![refused], on(&[2, 4], "find read reach")].concat();
         }
         "version 1 of 2" => {
             let bound = json!({"bound": {"version": 1}});
@@ -473,7 +473,7 @@ fn the_calls_around_a_reach_expect_only_what_the_map_of_their_binding_allows() {
         ),
         (("undecided, shown", find("north", searched)), shut),
         (("undecided, shown", read("north", "in-b", "content")), shut),
-        (("2 of 3", read("north", "in-b", "content")), shut),
+        (("2 of 4", read("north", "in-b", "content")), shut),
         (
             (
                 "nothing",
@@ -579,7 +579,7 @@ fn expect_of(word: &str, memory: &str) -> Value {
 /// An `offer` of one part on `g`.
 fn offer(expect: Value) -> Value {
     json!({"capture": {"gateway": "g", "deadline_ms": 1000,
-        "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 7, "text": "delta"}]}}, "expect": expect}})
+        "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta"}]}}, "expect": expect}})
 }
 
 /// The adapter in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
@@ -693,7 +693,7 @@ fn an_end_expects_only_a_word_that_some_build_answers_it_with() {
         ("mapped", "north", "denied"),
         ("nothing", "", either),
         ("ends, version 1", "north", either),
-        ("1 or 3", "north", either),
+        ("1 or 4", "north", either),
     ];
     for (of, source, words) in rows {
         let words: Vec<&str> = words.split(' ').collect();
@@ -732,7 +732,7 @@ fn an_end_shows_which_versions_the_build_serves() {
     assert!(passes(ScriptedProvider::both_versions(), shown));
     // Of versions 2 and 3 a build may bind either, so no word of an `end` is known until the Bind states its version.
     let of = |bound: Value, word| {
-        let mut bind = bind("g", &[2, 3], "find end", json!({ "bound": bound }));
+        let mut bind = bind("g", &[2, 4], "find end", json!({ "bound": bound }));
         bind["bind"]["sources"] = json!(["memory"]);
         case(vec![bind, end("", word)]).check()
     };
@@ -914,7 +914,7 @@ fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
         ("writes", "memory", &first, 1000, of_pair),
         ("writes, corrected", "memory", &first, 1000, of_moved),
         ("writes, lost, sent", "memory", &put, 1000, ""),
-        ("1 or 3", "memory", &put, 1000, "denied"),
+        ("1 or 4", "memory", &put, 1000, "denied"),
         ("writes", "memory", &put, 0, "malformed_request"),
         ("writes, mapped", "north", &correct, 1000, "denied"),
         ("bound", "memory", &put, 1000, "denied"),
@@ -1288,7 +1288,7 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
     let of_a = json!({"workspace": {"name": "of-a", "directory": "a", "existing_project": true}});
     let bind = on_h("workspace", "of-a".into());
     let named_a = vec![first(), of_a, bind, again_on("h", written("new"))];
-    let mut undecided = on_h("versions", json!([2, 3]));
+    let mut undecided = on_h("versions", json!([2, 4]));
     undecided["bind"]["sources"] = json!(["memory"]);
     let mut joined = read("memory", "in-a", "content");
     joined.push(joined[0].clone());
@@ -1634,17 +1634,19 @@ fn a_lapse_ends_the_one_lease_that_stands_where_no_gateway_is_bound() {
 }
 
 /// What an `offer` may expect follows from its binding and the sources of its parts, behind the loss of the store
-/// too: an alias, or a source that Bind did not list, is `denied`, and else `host_records` or `host_references` is refused.
-/// One that neither keeps out can be `denied` all the same for the user's settings, which no case states.
+/// too: an alias, or a source that Bind did not list, is `denied`, and else `host_records` or, under version 3,
+/// `host_references` is refused, which is an alias under version 2. One that neither keeps out can be `denied` all the same
+/// for the user's settings, which no case states.
 /// Each case that loads passes on the scripted provider, and a build that lists no such source is not served the one that
 /// expects the refusal.
 #[test]
 fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
     let refused = json!({"refused": "unsupported_use"});
+    let malformed = json!({"refused": "malformed_request"});
     let lost = json!({"store": "unavailable"});
     let [accepted, denied, unavailable] = ["accepted", "denied", "unavailable"].map(Value::from);
     let every = "memory host_records north host_references";
-    for (listed, words, sources, is_lost, answer) in [
+    let rows = [
         (every, "capture infer", "", false, &accepted),
         (every, "capture infer", "memory", false, &accepted),
         (every, "capture infer", "memory", true, &unavailable),
@@ -1674,14 +1676,21 @@ fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
         (every, "capture infer", "south", false, &denied),
         ("memory", "capture infer", "host_records", false, &denied),
         (every, "infer", "host_records", false, &denied),
-    ] {
-        for word in [&accepted, &denied, &refused, &unavailable] {
-            let mut bind = bind("g", &[2], words, json!({"bound": {}}));
+    ];
+    let of = |version: u32| rows.into_iter().map(move |row| (version, row));
+    for (version, (listed, words, sources, is_lost, answer)) in of(2).chain(of(3)) {
+        // Version 2 defines no `source` of a part, whatever it names and whatever the binding allows.
+        let holds_source = version == 2 && !sources.is_empty();
+        let answer = if holds_source { &malformed } else { answer };
+        for word in [&accepted, &denied, &refused, &unavailable, &malformed] {
+            let mut bind = bind("g", &[version], words, json!({"bound": {}}));
             bind["bind"]["sources"] = listed.split(' ').collect();
             let mut offer = offer(word.clone());
             let named = sources.split(' ').enumerate().map(|(n, source)| {
-                let mut part =
-                    json!({"id": n.to_string(), "by": "user", "said_at_ms": 7, "text": "t"});
+                let mut part = json!({"id": n.to_string(), "by": "user", "text": "t"});
+                if version == 3 {
+                    part["said_at_ms"] = json!(7);
+                }
                 if !source.is_empty() {
                     part["source"] = json!(source);
                 }
@@ -1690,7 +1699,7 @@ fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
             offer["capture"]["form"]["offer"]["parts"] = named.collect();
             let lost = is_lost.then(|| lost.clone());
             let case = case([vec![bind], Vec::from_iter(lost), vec![offer]].concat());
-            let at = format!("{listed}, {words}, {sources}, {is_lost}, {word}");
+            let at = format!("{version}: {listed}, {words}, {sources}, {is_lost}, {word}");
             // Ahead of the loss `unavailable` loads wherever the word turns on the store, and `denied` with it.
             let is_open = [&unavailable, &denied].contains(&word) && *answer == accepted;
             assert_eq!(case.check().is_ok(), word == answer || is_open, "{at}");
@@ -1700,7 +1709,9 @@ fn an_offer_expects_the_word_that_the_sources_of_its_parts_decide() {
             let provider = ScriptedProvider::optional_operations().with_write();
             assert!(passes(provider, case.clone()), "{at}");
             if *word == refused {
-                let mut without = ScriptedProvider::memory_only().with_capture();
+                let mut without = ScriptedProvider::memory_only()
+                    .with_capture()
+                    .with_version_3();
                 let report = run(&mut without, &[case], "without");
                 let source = sources.split(' ').find(|source| *source != "memory");
                 let source = source.expect("one is refused").to_owned();
@@ -2081,7 +2092,7 @@ fn a_capture_expects_only_a_word_that_some_build_answers_it_with() {
         (Vec::new(), false, "malformed_request"),
         (on(&[2], "find infer summarize"), true, "denied"),
         (on(&[1], "find capture infer"), true, "denied"),
-        (on(&[1, 3], "find capture infer"), true, "denied"),
+        (on(&[1, 4], "find capture infer"), true, "denied"),
         (alias, true, "denied"),
         (lacking, true, "denied"),
         (behind(&[end("", "ended")]), true, "denied"),
@@ -2101,7 +2112,7 @@ fn a_capture_expects_only_a_word_that_some_build_answers_it_with() {
         (behind(&[lost, offer(json!("unavailable"))]), true, ""),
         // Every answer but `malformed_request` shows version 2 served, as that of a `write` does.
         (on(&[1, 2], "find capture infer"), true, taken),
-        (on(&[2, 3], "find capture infer"), true, ""),
+        (on(&[2, 4], "find capture infer"), true, ""),
     ];
     for (number, (steps, is_whole, answers)) in rows.into_iter().enumerate() {
         let loses = steps.iter().any(|step| step.get("store").is_some());

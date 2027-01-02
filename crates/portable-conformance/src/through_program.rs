@@ -15,7 +15,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION_2, CaptureAnswer,
+    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION_3, CaptureAnswer,
     CaptureBody, CaptureOutcome, DEADLINE_MS, EndAnswer, EndRequest, FindAnswer, FindRequest,
     LeasedWork, MAX_LINE_BYTES, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest, Request,
     WriteAnswer, WriteRequest, decode_request,
@@ -174,7 +174,7 @@ impl Drop for Running {
     }
 }
 
-/// A provider that runs the cases of versions 1 and 2 of the contract through a client's program over the provider `P`:
+/// A provider that runs the cases of versions 1, 2 and 3 of the contract through a client's program over the provider `P`:
 /// each Bind, `reach`, `end`, `write`, `capture`, Find and Read of a case goes through the program.
 ///
 /// `ThroughProgram` wraps any provider and starts a client's program, in any language, once for each gateway a
@@ -185,7 +185,7 @@ impl Drop for Running {
 /// or, behind a case with no close of the gateway, the next `open` or [`ThroughProgram::into_inner`].
 /// The gateway command it hands the program is a relay, one shell line of two `cat` processes over a pair of named
 /// pipes made with `mkfifo` in a directory of the form's own inside its caller's, whose far end is the one of
-/// [`ThroughClient`](crate::ThroughClient) over the wrapped provider, but carries version 2 too. A Bind, a `reach` and an
+/// [`ThroughClient`](crate::ThroughClient) over the wrapped provider, but carries versions 2 and 3 too. A Bind, a `reach` and an
 /// `end` wait the wrapped provider's [`Provider::bind_wait`], and each other request its deadline, the client grace and
 /// 2 s. [`Provider::infer`] is no request of the contract and goes to the wrapped provider directly. A failure of the
 /// wrapped provider that ended the far end fails the first step to end behind it, the running one among them, whatever the
@@ -207,7 +207,7 @@ impl Drop for Running {
 /// [`Provider::bind_wait`] or longer and no answer came. One that the program hands on later than that, or not at all,
 /// fails as the program's. So does one that the wrapped provider answers outside a bound of the contract, since the
 /// program's client discards that answer; the run at the interface names the fault. What the form itself cannot do, such
-/// as a pipe it cannot make, is the provider's too. A Bind that the wrapped provider binds at an offered version past 2 is
+/// as a pipe it cannot make, is the provider's too. A Bind that the wrapped provider binds at an offered version past 3 is
 /// neither's: it fails with a text that opens "the suite's far end failed: ". A provider that never returns from a call
 /// holds the run, as it does with no program between.
 ///
@@ -390,7 +390,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
                 return;
             };
             let _ = opens.send(());
-            serve(&inner, &name, read, write, &far, &vary, CONTRACT_VERSION_2);
+            serve(&inner, &name, read, write, &far, &vary, CONTRACT_VERSION_3);
         };
         let spawned = thread::Builder::new().name("through-program".to_owned());
         let thread = (spawned.spawn(far_end)).map_err(|cause| failed("a thread", cause))?;

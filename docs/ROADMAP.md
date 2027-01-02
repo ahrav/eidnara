@@ -410,7 +410,7 @@ What stands:
   a host hands in what its session said, runs the model that reads it and hands the output back. What is kept is kept
   for the binding's principal alone. Where its model refused, was cancelled or failed, the host hands back the member
   `outcome` with that word in the output's place, and the build stores no record from that piece of work (#2195).
-- On `main`, on a version 2 binding that lists `write`, `find` and `host_references`, through a gateway outside the tool
+- On `main`, on a version 3 binding that lists `write`, `find` and `host_references`, through a gateway outside the tool
   mode: a host hands in a key, a revision and a few fields of a record of its own once, and a later Find under the same
   principal can name the record. The store is handed no more of the record than these.
 - On `main`: a user lists tools whose results are not to be kept. In Pi, a command that the user runs with `!` counts as

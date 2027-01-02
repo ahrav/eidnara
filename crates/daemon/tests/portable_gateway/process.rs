@@ -180,7 +180,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
         (
             "c-1",
             "offer",
-            json!({"parts": [{"id": part, "by": "user", "said_at_ms": 7, "text": said}]}),
+            json!({"parts": [{"id": part, "by": "user", "text": said}]}),
         ),
         ("c-2", "result", json!({"work_id": lease, "output": output})),
     ] {
@@ -1620,7 +1620,7 @@ fn a_bind_refused_for_another_reason_logs_no_cause_of_an_earlier_one() {
         [output.stdout, output.stderr].map(|bytes| String::from_utf8(bytes).unwrap());
     let refusals = [
         r#"{"request_id":"b-1","refusal":"daemon_unreachable"}"#,
-        r#"{"request_id":"b-2","refusal":"unsupported_version","versions":[1,2]}"#,
+        r#"{"request_id":"b-2","refusal":"unsupported_version","versions":[1,2,3]}"#,
         "",
     ];
     assert_eq!(answers, refusals.join("\n"));

@@ -16,7 +16,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::captures::{capture_of, offer_of, offer_said, outcome_of, result_of, work};
+use super::captures::{capture_of, offer_of, offer_said, outcome_of, result_of, untimed, work};
 use super::end::end_request;
 use super::find::find_request;
 use super::label::read_request;
@@ -116,14 +116,14 @@ fn failures(root: &Path) -> Vec<u32> {
     rows.unwrap().map(Result::unwrap).collect()
 }
 
-/// A Bind of version 2 for the workspace, the principal and the host session that `names` holds, which lists `memory`,
+/// A Bind of version 3 for the workspace, the principal and the host session that `names` holds, which lists `memory`,
 /// Find, Read, `capture` and `infer`.
 fn bind_of([workspace, principal, session]: [&str; 3]) -> BindRequest {
     let operations = ["find", "read", "capture", "infer"].map(str::to_owned);
     BindRequest {
         host_session: session.to_owned(),
         operations: operations.to_vec(),
-        ..bind_request("b-1", &[2], workspace, principal)
+        ..bind_request("b-1", &[3], workspace, principal)
     }
 }
 
@@ -210,7 +210,7 @@ fn quoting(work: &LeasedWork, quotes: &[(&str, &str)]) -> String {
     let part = |text: &str, by| Part {
         id: text.to_owned(),
         by,
-        said_at_ms: MAX_SAID_AT_MS,
+        said_at_ms: Some(MAX_SAID_AT_MS),
         text: text.to_owned(),
         source: None,
     };
@@ -333,9 +333,10 @@ async fn no_denied_capture_moves_the_queue_or_the_store() {
         gateway: daemon.gateway(),
         handle: host.handle.clone(),
     }];
-    for bind in [without("capture"), of_1, of_an_alias, without("infer")] {
+    for bind in [without("capture"), of_an_alias, without("infer")] {
         hosts.push(Host::on(daemon.gateway(), &bind).await);
     }
+    let of_version_1 = [Host::on(daemon.gateway(), &of_1).await];
     let denied = async |hosts: &[Host], forms: &[Value]| {
         for (case, host) in hosts.iter().enumerate() {
             for form in forms {
@@ -349,6 +350,7 @@ async fn no_denied_capture_moves_the_queue_or_the_store() {
     let further = offer_of(&[("a-lamp", "user", LAMP)]);
     let forms = [further.clone(), work()];
     denied(&hosts, &forms).await;
+    denied(&of_version_1, &[untimed(further.clone()), work()]).await;
     let users_file = user_tier(&daemon, Path::new(""));
     std::fs::create_dir_all(users_file.parent().unwrap()).unwrap();
     std::fs::write(&users_file, CAPTURE_OFF).unwrap();
@@ -361,6 +363,7 @@ async fn no_denied_capture_moves_the_queue_or_the_store() {
     let output = extraction_of(&leased, &[KITE]);
     let result = [result_of(&leased.work_id, &output)];
     denied(&hosts, &result).await;
+    denied(&of_version_1, &result).await;
     let tip = daemon.tip().await;
     assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
     assert_ne!(daemon.tip().await, tip);

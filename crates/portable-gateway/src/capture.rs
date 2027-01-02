@@ -108,7 +108,8 @@ fn handed_in(part: &Part) -> Option<HandedIn<'_>> {
         id: format!("part-{}", tagged_digest(PART_TAG, &[&part.id, role])),
         role,
         text: &part.text,
-        created_at_ms: part.said_at_ms,
+        // Each part states it here. One that did not would count as said ahead of every time that it is held to.
+        created_at_ms: part.said_at_ms.unwrap_or(0),
     })
 }
 

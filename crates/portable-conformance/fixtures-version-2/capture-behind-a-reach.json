@@ -1,0 +1,13 @@
+{
+  "name": "behind a reach an offer of a user's part and an assistant's part of id, by and text is accepted as it is ahead of the reach, and a part that holds a source is refused for its form",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "reach", "capture", "infer"], "expect": {"bound": {}}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-gate", "by": "user", "text": "delta is the hour at which the gate is locked"}, {"id": "a-gate-noted", "by": "assistant", "text": "noted: delta is the hour at which the gate is locked"}]}}, "expect": "accepted"}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-lamp", "by": "user", "text": "echo is the hour until which the lamp stays on"}, {"id": "a-lamp-noted", "by": "assistant", "text": "noted: echo is the hour until which the lamp stays on"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-bell", "by": "assistant", "text": "noted: foxtrot is the hour of the bell", "source": "memory"}]}}, "expect": {"refused": "malformed_request"}}}
+  ]
+}

@@ -1,28 +1,44 @@
-//! What a run of version 2's cases reports on this build, whose gateway lists none of
+//! What a run of the cases of versions 2 and 3 reports on this build, whose gateway lists none of
 //! `select`, `summarize` and `edit`, over the gateway library and over the real build alike.
 
 use std::path::Path;
 
+#[path = "../../../portable-conformance/tests/own_cases/at_version_3.rs"]
+mod at_version_3;
+
+use at_version_3::{ANSWERED_OTHERWISE, at_version_3};
+
 use portable_conformance::{
     Case, CaseReport, CaseResult, Lacked, Needed, NotServed, Provider, Statement,
-    fixtures_version_2_dir, load_cases, run,
+    fixtures_version_2_dir, fixtures_version_3_dir, load_cases, run,
 };
 use portable_contract::Operation;
 use serde_json::{Value, json};
 
-/// The case files of the operations that this build lists for no binding, each with the operation it names, in the order of
+/// The case files of version 2 that need `capture`, which this build lists for no binding of that version, in the order of
 /// their paths.
-const UNSERVED: [(&str, Operation); 5] = [
+const UNSERVED_UNDER_2: [(&str, Operation); 5] = [
+    ("capture-alone", Operation::Capture),
+    ("capture-behind-a-reach", Operation::Capture),
+    ("capture-by-no-author", Operation::Capture),
+    ("capture-offer-twice", Operation::Capture),
+    ("capture-without-infer", Operation::Capture),
+];
+
+/// The case files of the operations that this build lists for no binding, and the one that needs `capture` on a binding of
+/// version 1, each with the operation it names, in the order of their paths.
+const UNSERVED: [(&str, Operation); 6] = [
     ("edit-alone", Operation::Edit),
     ("select-alone", Operation::Select),
     ("select-and-edit-without-infer", Operation::Select),
     ("summarize-alone", Operation::Summarize),
     ("summarize-without-infer", Operation::Summarize),
+    ("words-on-version-1", Operation::Capture),
 ];
 
-/// Runs version 2's cases and the three of [`erases_beside_a_directory`], [`deletes_an_own_memory`] and
-/// [`quotes_beside_a_refused_offer`], which the directory does not hold, and holds the whole report: each case once, in
-/// order, passes but the five of [`UNSERVED`],
+/// Runs version 2's cases and the two of [`erases_beside_a_directory`] and [`deletes_an_own_memory`], which the directory
+/// does not hold, and holds the whole report: each case once, in order, passes but the five of [`UNSERVED_UNDER_2`] and the
+/// six of [`UNSERVED`],
 /// and the report lists exactly those as not served, each for want of its operation on `memory`.
 /// The names are pinned here, so a case file that names another word fails it.
 pub fn passes_but_for_the_operations_it_does_not_list(
@@ -31,23 +47,23 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 ) {
     let dir = fixtures_version_2_dir();
     let mut cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 101);
-    cases.extend([
-        erases_beside_a_directory(),
-        deletes_an_own_memory(),
-        quotes_beside_a_refused_offer(),
-    ]);
-    let unserved = UNSERVED.map(|(file, operation)| {
-        let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
-        let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
-        let source = "memory".to_owned();
-        let capability = Needed { source, operation };
-        let case = case["name"].as_str().expect("a case name").to_owned();
-        NotServed {
-            case,
-            capability: Lacked::Capability(capability),
-        }
-    });
+    assert_eq!(cases.len(), 76);
+    cases.extend([erases_beside_a_directory(), deletes_an_own_memory()]);
+    let unserved = UNSERVED_UNDER_2.into_iter().chain(UNSERVED);
+    let unserved: Vec<NotServed> = unserved
+        .map(|(file, operation)| {
+            let text =
+                std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
+            let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
+            let source = "memory".to_owned();
+            let capability = Needed { source, operation };
+            let case = case["name"].as_str().expect("a case name").to_owned();
+            NotServed {
+                case,
+                capability: Lacked::Capability(capability),
+            }
+        })
+        .collect();
     let report = run(provider, &cases, host_revision);
     let expected: Vec<CaseReport> = cases
         .into_iter()
@@ -65,6 +81,35 @@ pub fn passes_but_for_the_operations_it_does_not_list(
     assert_eq!(report.not_served, unserved);
     assert!(report.passed);
     assert_eq!(Vec::from_iter(report.bound_versions), [1, 2]);
+}
+
+/// Runs version 3's cases and [`quotes_beside_a_refused_offer`], which the directory does not hold, and those of version 2
+/// with their Binds at version 3 but for [`ANSWERED_OTHERWISE`]: each passes, but for the six of [`UNSERVED`]. Rejects a gateway that holds a rule of version
+/// 2 to that version alone.
+pub fn passes_at_version_3(provider: &mut dyn Provider, host_revision: &str) {
+    let dir = fixtures_version_2_dir();
+    let name_of = |file: &str| {
+        let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
+        let case: Value = serde_json::from_str(&text).expect("a case");
+        case["name"].as_str().expect("a case name").to_owned()
+    };
+    let named = ANSWERED_OTHERWISE.map(name_of);
+    let of_version_2 = load_cases(&dir).expect("the cases load").into_iter();
+    let of_version_2 = of_version_2.filter(|case| !named.contains(&case.name));
+    let mut cases: Vec<Case> = of_version_2.map(at_version_3).collect();
+    assert_eq!(cases.len(), 71);
+    let of_version_3 = load_cases(&fixtures_version_3_dir()).expect("the cases load");
+    assert_eq!(of_version_3.len(), 32);
+    cases.extend(of_version_3);
+    cases.push(quotes_beside_a_refused_offer());
+    let report = run(provider, &cases, host_revision);
+    let unserved = UNSERVED.map(|(file, _)| name_of(file));
+    for case in &report.cases {
+        let is_served = !unserved.contains(&case.name);
+        assert_eq!(case.result == CaseResult::Pass, is_served, "{case:?}");
+    }
+    assert_eq!(report.not_served.len(), UNSERVED.len());
+    assert_eq!(Vec::from_iter(report.bound_versions), [1, 3]);
 }
 
 /// The directory's files have no erase in a workspace with a directory. Here one maps an existing project, which the act
@@ -112,7 +157,7 @@ fn quotes_beside_a_refused_offer() -> Case {
     let answer = json!([{"id": "k", "quote": quote, "speaker": "user"}]);
     let steps = [
         json!({"workspace": {"name": "a"}}),
-        json!({"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2],
+        json!({"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [3],
             "sources": ["memory", "host_records"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}}),
         capture(json!({"offer": {"parts": accepted}}), json!("accepted")),
         capture(

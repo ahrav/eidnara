@@ -44,6 +44,15 @@ pub(super) fn offer_said(parts: &[((&str, &str, &str), u64)]) -> Value {
     json!({"offer": {"parts": parts.iter().map(part).collect::<Vec<_>>()}})
 }
 
+/// The same form as versions 1 and 2 have it: no part of an `offer` states a time.
+pub(super) fn untimed(mut form: Value) -> Value {
+    let parts = form.get_mut("offer").map(|offer| &mut offer["parts"]);
+    for part in parts.and_then(Value::as_array_mut).into_iter().flatten() {
+        part.as_object_mut().unwrap().remove("said_at_ms");
+    }
+    form
+}
+
 pub(super) fn work() -> Value {
     json!({"work": {}})
 }
@@ -88,6 +97,7 @@ fn noted<const N: usize>(words: [&str; N]) -> Vec<Value> {
 /// A gateway on the double whose binding has `capture`.
 async fn capturing(double: &Workspaces) -> Bound {
     let mut bind = bind_of("ws-own", &[]);
+    bind.versions = vec![3];
     let words = ["capture", "infer"].map(str::to_owned);
     bind.operations.extend(words);
     Bound::new(double, &bind).await
@@ -103,9 +113,10 @@ async fn answered(bound: &Bound, form: Value) -> Value {
 }
 
 /// Each form is `denied` alike before Bind, under a handle of no binding and on each binding that lacks one of what a
-/// `capture` needs: version 2, `capture`, `infer`, `memory` among Bind's sources. None calls the daemon. The same forms on a
-/// binding that has all four each take a step, which is the control of the calls. The log holds the word of each answer and
-/// nothing of a part, a lease or an output, served or denied.
+/// `capture` needs: version 3, `capture`, `infer`, `memory` among Bind's sources. None calls the daemon. The same forms on a
+/// binding that has all four each take a step, which is the control of the calls. A part states its time but for those of
+/// versions 1 and 2, whose bindings refuse an `offer` with one that does as malformed, with no call. The log holds the word
+/// of each answer and nothing of a part, a lease or an output, served or denied.
 #[tokio::test]
 async fn a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call() {
     let double = Workspaces::default();
@@ -114,15 +125,21 @@ async fn a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call() {
         work(),
         result_of(LEASE, "a marked output"),
     ];
-    let lines = |handle: &str| {
-        let line = |form: &Value| json!({"capture": capture_of(handle, form.clone())});
-        let lines = forms.iter().map(|form| line(form).to_string() + "\n");
+    let line =
+        |handle: &str, form: Value| json!({"capture": capture_of(handle, form)}).to_string() + "\n";
+    let lines = |handle: &str, case: &str| {
+        let has_times = !["version 1", "version 2"].contains(&case);
+        let form = |form: &Value| match has_times {
+            true => form.clone(),
+            false => untimed(form.clone()),
+        };
+        let lines = forms.iter().map(|of| line(handle, form(of)));
         lines.collect::<String>()
     };
     let denied = async |gateway: &mut Gateway<Workspaces>, handle: &str, case: &str| {
         let before = double.store().seam_calls;
         let (mut output, mut log) = (Vec::new(), Vec::new());
-        let input = lines(handle);
+        let input = lines(handle, case);
         let served = serve(gateway, input.as_bytes(), &mut output, &mut log).await;
         assert_eq!(served.unwrap(), Served::Ended);
         let denied = json!({"request_id": "c-1", "outcome": "denied"});
@@ -136,12 +153,13 @@ async fn a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call() {
     denied(&mut unbound, "h", "before Bind").await;
 
     let all = ["capture", "infer"];
-    let cases: [(&str, u32, &[&str], &[&str]); 5] = [
+    let cases: [(&str, u32, &[&str], &[&str]); 6] = [
         ("version 1", 1, &["memory"], &all),
-        ("no `capture`", 2, &["memory"], &["infer"]),
-        ("no `infer`", 2, &["memory"], &["capture"]),
-        ("no `memory`", 2, &["host_records"], &all),
-        ("an alias in the place of `memory`", 2, &["notes"], &all),
+        ("version 2", 2, &["memory"], &all),
+        ("no `capture`", 3, &["memory"], &["infer"]),
+        ("no `infer`", 3, &["memory"], &["capture"]),
+        ("no `memory`", 3, &["host_records"], &all),
+        ("an alias in the place of `memory`", 3, &["notes"], &all),
     ];
     for (case, version, sources, words) in cases {
         let mut bind = bind_of("ws-own", &[]);
@@ -152,6 +170,18 @@ async fn a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call() {
         let mut bound = Bound::new(&double, &bind).await;
         let handle = bound.handle.clone();
         denied(&mut bound.gateway, &handle, case).await;
+        if version < 3 {
+            let before = double.store().seam_calls;
+            let (timed, mut output, mut log) =
+                (line(&handle, forms[0].clone()), Vec::new(), Vec::new());
+            let served = serve(&mut bound.gateway, timed.as_bytes(), &mut output, &mut log).await;
+            assert_eq!(served.unwrap(), Served::Ended);
+            let refused = json!({"request_id": "c-1", "refusal": "malformed_request"});
+            assert_eq!(json_lines(output), [refused], "{case}");
+            let fault = &json_lines(log)[0]["fault"];
+            assert_eq!(*fault, json!({"what": "unknown_member"}), "{case}");
+            assert_eq!(double.store().seam_calls, before, "{case}");
+        }
         if sources == ["notes"] {
             let reached = bound.reach(&[("notes", "w-notes")]).await;
             assert_eq!(reached, json!({"outcome": "reached"}));
@@ -167,7 +197,7 @@ async fn a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call() {
     let states = ["accepted", "ready", "processed"];
     let states = states.map(|state| Ok(json!({ "state": state })));
     double.store().step_answers.extend(states);
-    let input = lines(&bound.handle);
+    let input = lines(&bound.handle, "a binding that has all four");
     let (mut output, mut log) = (Vec::new(), Vec::new());
     let served = serve(&mut bound.gateway, input.as_bytes(), &mut output, &mut log).await;
     assert_eq!(served.unwrap(), Served::Ended);
@@ -459,6 +489,7 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
     let host = ScriptedHost::start();
     let mut gateway = Gateway::new(host.config());
     let mut bind = bind_of("ws-own", &[]);
+    bind.versions = vec![3];
     bind.operations
         .extend(["capture", "infer"].map(str::to_owned));
     let handle = handle_of(&gateway.bind(&bind).await);
@@ -526,6 +557,7 @@ async fn the_source_of_a_part_is_decided_with_no_call() {
     let double = Workspaces::default();
     let words = ["capture", "infer"].map(str::to_owned);
     let mut bind = bind_of("ws-own", &["notes", "team", "host_references"]);
+    bind.versions = vec![3];
     bind.operations.extend(words);
     let mut listing = Bound::new(&double, &bind).await;
     let reached = listing.reach(&[("notes", "w-notes")]).await;

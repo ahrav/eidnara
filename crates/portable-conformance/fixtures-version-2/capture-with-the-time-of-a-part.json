@@ -1,0 +1,10 @@
+{
+  "name": "under version 2 an offer with a part that states when it was said is refused for its form, alone and beside a part of id, by and text, and that one alone is denied where Bind listed no capture",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "infer"], "expect": {"bound": {}}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 9007199254740991, "text": "delta is the word for a paper kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "said_at_ms": 0, "text": "delta is the word for a paper kite"}, {"id": "a-lamp", "by": "user", "text": "gamma is the word for a paper lamp"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-lamp", "by": "user", "text": "gamma is the word for a paper lamp"}]}}, "expect": "denied"}}
+  ]
+}

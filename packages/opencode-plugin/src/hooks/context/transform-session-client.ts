@@ -41,6 +41,7 @@ import {
 } from "./invocation-budget";
 import {
     answersLater,
+    gotNoAnswer,
     isModuleTransportGenerationChangedResult,
     isNotUp,
     type Later,
@@ -916,8 +917,8 @@ export class PassDeclined extends Error {
     readonly logLevel: "debug" | "warn";
     /** What {@link answersLater} says of the daemon that did not answer, or that the time was over ahead of its first call. */
     later: Later | "unasked" | undefined;
-    /** Whether the daemon had the call that failed. */
-    wasSent = false;
+    /** What the call that failed ended with, also one that the end of a wait cut off. */
+    behind: unknown;
     constructor(
         sessionId: string,
         readonly reason: PassDeclineReason,
@@ -1224,6 +1225,10 @@ export function refusedNotice(
     return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
 }
 
+/** An answer of the daemon to this one call, which says nothing of a daemon that is not up. */
+const isRefusal = (error: unknown): boolean =>
+    isHostCallError(error) && error.kind === "terminal" && answersLater(error) === undefined;
+
 /** Why a request was refused, where the next one of its session can be refused for the same. */
 function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
     // What other sessions hold at the moment passes by.
@@ -1261,13 +1266,29 @@ function refusedOnceMore(
     return { cause, count, newest, isTold: count >= REFUSALS_TOLD[cause] };
 }
 
-/** Shown once in a session whose pass was declined with `isNotUp`. */
+/** Shown once in each outage of a session whose pass was declined with `isNotUp`. */
 export const NOT_UP_NOTICE =
     "This request went out without the project's memory: Eidnara's daemon is not up yet.";
 
-/** Shown once behind {@link NOT_UP_NOTICE}, at the session's first request that has the memory block. */
+/** Shown once behind {@link NOT_UP_NOTICE} or its form for the last output, at the first request that has the memory block. */
 export const UP_AGAIN_NOTICE =
     "Eidnara's daemon is up: this request carries the project's memory again.";
+
+/** Shown once in each outage of a session whose pass was declined with `noAnswer`, where the harness's own messages went out. */
+export const NO_ANSWER_NOTICE =
+    "This request went out without the project's memory: Eidnara's daemon gave no answer.";
+
+/** The same where the last output went out once more. */
+export const NO_ANSWER_LAST_FORM_NOTICE =
+    "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon gave no answer.";
+
+/** Shown once behind either of them, at the first request that the daemon serves, with a memory block or without one. */
+export const ANSWERS_AGAIN_NOTICE =
+    "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.";
+
+/** {@link NOT_UP_NOTICE} where the last output went out once more. */
+export const NOT_UP_LAST_FORM_NOTICE =
+    "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon is not up yet.";
 
 /** What the gate read of a request that it declined, for {@link overLimitNotice}. */
 export interface OverLimit {
@@ -1303,6 +1324,8 @@ export type TransformPassOutcome =
           /** The pass declined or failed; `servedLastApplied` names a fail-open publication. */
           readonly kind: "declined";
           readonly servedLastApplied: boolean;
+          /** The last output that went out once more holds the project's memory of then. */
+          readonly hasMemoryBlock?: true;
           /** What was served so has a placeholder in the place of the history. */
           readonly isWithoutHistory?: true;
           /** What Eidnara adds does not fit the model's window. */
@@ -1313,16 +1336,21 @@ export type TransformPassOutcome =
           readonly sessionUnresolved?: string;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
-           * known to have a summary, and nothing was said of it but `isNotUp`.
+           * known to have a summary, and nothing was said of it but `isNotUp` or `noAnswer`.
            */
           readonly isBareAgain?: true;
           /** The session's requests are refused for this, and the next one will be as well. */
           readonly refusedFor?: RefusalCause;
           /**
-           * The harness's own messages were left as they are, since the daemon is not up yet. A plugin that says so says
-           * neither `overLimit` nor `isBareAgain` of the pass.
+           * The daemon is not up yet, whatever went out. A plugin that says so says neither `overLimit` nor `isBareAgain`
+           * of the pass.
            */
           readonly isNotUp?: true;
+          /**
+           * The last run of the pass got no answer, whatever went out. It stands in the place of `isNotUp`, and a plugin that
+           * says so says nothing else of what the request lacks.
+           */
+          readonly noAnswer?: true;
       };
 
 export interface TransformSessionClient {
@@ -1805,20 +1833,23 @@ export function createTransformSessionClient(
          * bring that count over the limit.
          */
         const isKnownTooLong = Boolean(rerun?.absent?.isTooLong || rerun?.ahead?.from);
-        /** Why a pass that waited was ended. */
-        const endOfWait = (): PassDeclined =>
-            new PassDeclined(
+        /** Why a pass that waited was ended, behind the call that failed with `cut` where one was under way. */
+        const endOfWait = (cut?: unknown): PassDeclined => {
+            const end = new PassDeclined(
                 sessionId,
                 source.turn?.aborted ? "stopped" : rerun?.ahead ? "summary_late" : "answer_late",
             );
+            end.behind = cut;
+            return end;
+        };
         // Clearing a session replaces its state object; supersession, clearing, and ordinal invalidation abort the capture lease.
-        const assertCurrentPass = (): void => {
+        const assertCurrentPass = (cut?: unknown): void => {
             if (states.get(sessionId) !== state) throw new PassDeclined(sessionId, "cleared");
             if (lease.signal.aborted) throw new PassDeclined(sessionId, "superseded");
             source.assertCurrent?.();
             // The time is read as well, since a timer does not fire within a long synchronous step.
             const isOver = signal.aborted || performance.now() >= (waitsUntil ?? Infinity);
-            if (isOver && !isLate) throw endOfWait();
+            if (isOver && !isLate) throw endOfWait(cut);
         };
         let hasTold: SummaryWait | undefined;
         /** The log has it too, for a harness that runs without a screen. */
@@ -2188,6 +2219,7 @@ export function createTransformSessionClient(
          * With `isWithoutMemory` the project's memory of that time stays out of it. It is judged at the size that it had,
          * so it goes out only where the whole of it would.
          */
+        let servesMemory = false;
         const serveLastApplied = (isWithoutMemory = false): boolean => {
             const failOpen = failOpenSource;
             const applied = failOpen?.previous.applied;
@@ -2263,6 +2295,7 @@ export function createTransformSessionClient(
                     );
                     return false;
                 }
+                servesMemory = textsAhead(served).some(endsInMemory);
                 if (judged) noteServed(judged, applied.boundary);
                 const endId = source.requestTokensAt ? source.idOf(members.at(-1)) : undefined;
                 if (endId !== undefined) servedAs = { endId, bytes: textBytesOf(served) };
@@ -2457,7 +2490,7 @@ export function createTransformSessionClient(
                         timeoutMs: remainingMs,
                     });
                 } catch (error) {
-                    assertCurrentPass();
+                    assertCurrentPass(error);
                     // The daemon refuses the session to this route, so the pass ends as one that it refuses.
                     if (isHostCallError(error) && error.code === "session_unresolved") throw error;
                     const failed = new PassDeclined(
@@ -2467,7 +2500,7 @@ export function createTransformSessionClient(
                         "warn",
                     );
                     failed.later = answersLater(error);
-                    failed.wasSent = wasSent(error);
+                    failed.behind = error;
                     throw failed;
                 }
                 assertCurrentPass();
@@ -3299,10 +3332,7 @@ export function createTransformSessionClient(
                 // A pass that was stopped or overtaken says nothing of its request.
                 const isOver = signal.aborted || source.turn?.aborted === true;
                 if (asksWhole(state.unanswered) && !isOver) {
-                    const isRefused =
-                        isHostCallError(caught) &&
-                        caught.kind === "terminal" &&
-                        answersLater(caught) === undefined;
+                    const isRefused = isRefusal(caught);
                     if (doesNotFit(caught) || (isRefused && state.unanswered === "refused"))
                         state.unanswered = "walk";
                     else if (isRefused) state.unanswered = "refused";
@@ -3332,7 +3362,7 @@ export function createTransformSessionClient(
                 caught instanceof CaptureBudgetExceeded
                     ? new PassDeclined(sessionId, "capture_bytes", caught.message)
                     : !(caught instanceof PassDeclined) && signal.aborted && !lease.signal.aborted
-                      ? endOfWait()
+                      ? endOfWait(caught)
                       : caught;
             const reason = error instanceof PassDeclined ? error.reason : undefined;
             isLate ||= reason === "summary_late" || reason === "answer_late";
@@ -3390,6 +3420,7 @@ export function createTransformSessionClient(
             deliveries.outcome = {
                 kind: "declined",
                 servedLastApplied: servedFrom === "last_applied",
+                ...(servesMemory ? { hasMemoryBlock: true as const } : {}),
                 ...(servedFrom === "last_applied" &&
                 failOpenSource?.previous.applied?.isWithoutHistory
                     ? { isWithoutHistory: true as const }
@@ -3464,10 +3495,15 @@ export function createTransformSessionClient(
             }
             // A request that never goes out and a summary call of the harness are none of the row.
             if (!isOver && !source.summarizes) {
-                const wasMet = error instanceof PassDeclined ? error.wasSent : wasSent(error);
+                const met = refusal instanceof PassDeclined ? refusal : undefined;
+                const end = met ? met.behind : refusal;
                 // A try that the end of the wait cut off says what a daemon without an answer says, where the wait told of one.
-                const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : later;
-                if (isWhole && !wasMet && isNotUp(options.moduleClient, sessionId, said))
+                const isInVain = reason === "answer_late" && rerun?.absent?.isTold;
+                const said = isInVain ? "absent" : met ? met.later : answersLater(refusal);
+                const isMet = wasSent(end) || isRefusal(end) || answersLater(end) === "failed";
+                if (gotNoAnswer(end))
+                    deliveries.outcome = { ...deliveries.outcome, noAnswer: true };
+                else if (!isMet && isNotUp(options.moduleClient, sessionId, said))
                     deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
                 const isQuiet =
                     !isTooLong &&
@@ -3489,10 +3525,11 @@ export function createTransformSessionClient(
                 }
             }
             // Only an answer of the daemon ends the row of refusals. A turn that is over, a summary call of the harness and a
-            // failure that refuses nothing, as of a daemon that is not up, leave it as it was.
+            // failure that refuses nothing, as of a daemon that is not up or gave no answer, leave it as it was.
             const isOfSession = !isOver && !source.summarizes;
-            const cause =
-                isOfSession && !deliveries.outcome.isNotUp ? refusalCause(caught) : undefined;
+            const { isNotUp: isAway, noAnswer } = deliveries.outcome;
+            const isCounted = isOfSession && !isAway && !noAnswer;
+            const cause = isCounted ? refusalCause(ended && !isCut ? refusal : caught) : undefined;
             if (cause) {
                 const half = sentMembers.find((member) => holdsHalfOfAPair(JSON.stringify(member)));
                 const last = state.refused;
@@ -3501,7 +3538,7 @@ export function createTransformSessionClient(
                 if (row.isTold && !(last?.isTold && last.cause === row.cause)) {
                     const what = half
                         ? `message ${source.idOf(half)} holds half of a surrogate pair`
-                        : String((error as Error).message);
+                        : String((refusal as Error).message);
                     sessionLog.warn(sessionId, `each request of the session is refused: ${what}`);
                 }
             }

@@ -1,0 +1,16 @@
+{
+  "name": "version 2 defines no refer and no order of a retire, so a write that holds one is refused, and a retire of an alias named host_references is denied, mapped or not",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "in-b", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "a memory of the alias", "writer": "assistant", "lineage": "in-b"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "host_references"], "operations": ["find", "write", "reach"], "expect": {"bound": {"version": 2}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 1000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": {"refused": "malformed_request"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 1000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": {"refused": "malformed_request"}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-third-lamp", "deadline_ms": 1000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 7}}, "order": 1}}, "expect": {"refused": "malformed_request"}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-fourth-lamp", "deadline_ms": 1000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 7}}}}, "expect": "denied"}},
+    {"reach": {"gateway": "g", "sources": [{"source": "host_references", "workspace": "b"}], "expect": "reached"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-fifth-lamp", "deadline_ms": 1000, "form": {"retire": {"key": {"latest": "in-b"}}}, "expect": "denied"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references", "memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["in-b"], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

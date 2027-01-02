@@ -419,11 +419,12 @@ fn a_write_of_two_forms_or_of_none_is_refused() {
     faults(&none, "out_of_range", None);
 }
 
-/// A `write_id` is required of a `write` of `host_references` too, where it tells nothing, and a `retire` names its `order`
-/// there and for no other source, whose `retire` may not hold a `null` either. Rejects a decoder that reads a missing
-/// `order` as 0, and one that passes over an `order` which the source gives no meaning.
+/// A `write_id` is required of a `write` of `host_references` too, where it tells nothing, and a `retire` may name its
+/// `order` there and for no other source, whose `retire` may not hold a `null` either. Rejects a decoder that passes over
+/// an `order` which the source gives no meaning. Whether a `retire` has to name one turns on the binding's version, which
+/// the decoder does not know.
 #[test]
-fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
+fn a_write_of_a_reference_names_its_write_id_and_a_retire_may_name_its_order() {
     let [.., retire, refer] = write_forms();
     let of =
         |source: &str, form: &str| write(form).replace(r#""memory""#, &format!(r#""{source}""#));
@@ -440,9 +441,7 @@ fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
         refused_with_id(&without);
         faults(&without, "missing_member", Some("write_id"));
     }
-    let unordered = of("host_references", &retire);
-    refused_with_id(&unordered);
-    faults(&unordered, "out_of_range", Some("retire"));
+    decoded(&of("host_references", &retire));
     for source in ["memory", "host_records", "team"] {
         decoded(&of(source, &retire));
         let line = of(source, &ordered("0"));
@@ -455,6 +454,88 @@ fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
         }
     }
     decoded(&of("host_references", &ordered("9007199254740991")));
+}
+
+/// Version 3 alone defines a `refer` and the `order` of a `retire`, and there a `retire` of `host_references` holds one: a
+/// well-formed `write` that holds what its binding's version does not define, or lacks what it asks for, has a fault of the
+/// form. Under version 2 the name is an alias, whose `retire` has none. Rejects a check by the source or by the form
+/// alone, and one that takes a later version for version 3.
+#[test]
+fn a_write_fits_the_version_that_defines_its_form() {
+    let [put, correct, retire, refer] = write_forms();
+    let ordered = retire.replace(r#""revision":0"#, r#""revision":0,"order":0"#);
+    let of = |source: &str, form: &str| {
+        let line = write(form).replace(r#""memory""#, &format!(r#""{source}""#));
+        let Ok(Request::Write(request)) = decode_request(line.as_bytes()) else {
+            panic!("{line}");
+        };
+        request
+    };
+    let references = "host_references";
+    for (source, form, fits) in [
+        ("memory", &put, [true; 4]),
+        ("memory", &correct, [true; 4]),
+        ("memory", &retire, [true; 4]),
+        ("team", &retire, [true; 4]),
+        (references, &retire, [true, true, false, true]),
+        (references, &ordered, [false, false, true, false]),
+        (references, &refer, [false, false, true, false]),
+        ("memory", &refer, [false, false, true, false]),
+    ] {
+        let request = of(source, form);
+        let member = if *form == refer { "refer" } else { "retire" };
+        for (version, fits) in (1..).zip(fits) {
+            let fault = request.unfit(version);
+            assert_eq!(fault.is_none(), fits, "{version}: {source}, {form}");
+            let fault = serde_json::to_value(fault).expect("a fault");
+            let named = (!fits).then_some(member);
+            assert_eq!(
+                fault["member"].as_str(),
+                named,
+                "{version}: {source}, {form}"
+            );
+        }
+    }
+}
+
+/// Version 3 alone defines the `source` and the `said_at_ms` of a part, and there each part states the second: under
+/// another one an `offer` with a part that holds either has the fault of a member that no table lists, as the release's
+/// decoder gave it, and under version 3 one with a part that states no time that of a missing member, wherever the part
+/// stands. The other forms fit each version. Rejects a check of the first part or of the last alone, and one that takes a
+/// later version for version 3.
+#[test]
+fn an_offer_fits_the_version_that_defines_the_members_of_its_parts() {
+    let (unknown, missing) = (Some("unknown_member"), Some("missing_member"));
+    let (time, source) = (r#","said_at_ms":7"#, r#","source":"memory""#);
+    let both = format!("{time}{source}");
+    let offer = |parts: [&str; 2]| {
+        let part =
+            |(id, rest): (&str, &str)| format!(r#"{{"id":"{id}","by":"user","text":"t"{rest}}}"#);
+        let parts = ["a", "b"].into_iter().zip(parts).map(part);
+        let parts = parts.collect::<Vec<_>>().join(",");
+        format!(r#""offer":{{"parts":[{parts}]}}"#)
+    };
+    for (form, faults) in [
+        (offer(["", ""]), [None, None, missing, None]),
+        (offer([time, time]), [unknown, unknown, None, unknown]),
+        (offer([time, ""]), [unknown, unknown, missing, unknown]),
+        (offer(["", time]), [unknown, unknown, missing, unknown]),
+        (offer(["", source]), [unknown, unknown, missing, unknown]),
+        (offer([source, ""]), [unknown, unknown, missing, unknown]),
+        (offer([time, &both]), [unknown, unknown, None, unknown]),
+        (r#""work":{}"#.to_owned(), [None; 4]),
+    ] {
+        let line =
+            format!(r#"{{"capture":{{"request_id":"c","handle":"h","deadline_ms":10,{form}}}}}"#);
+        let Ok(Request::Capture(request)) = decode_request(line.as_bytes()) else {
+            panic!("{line}");
+        };
+        for (version, expected) in (1..).zip(faults) {
+            let fault = serde_json::to_value(request.unfit(version)).expect("a fault");
+            let expected = expected.map(|what| json!({ "what": what }));
+            assert_eq!(fault, json!(expected), "{version}: {line}");
+        }
+    }
 }
 
 /// No member of a `write`, of a form or of its content names an authority: each of these, in each of the three objects,
@@ -567,7 +648,8 @@ fn each_value_of_a_write_is_held_to_its_bound() {
         ] {
             holds(with(category, summary, rationale), is_inside);
         }
-        for (category, is_inside) in [
+        // A category of white space alone is within the bounds, and version 3 alone refuses it.
+        for (category, names_something) in [
             (" ", false),
             (r"\t\n", false),
             ("\u{3000}", false),
@@ -576,8 +658,19 @@ fn each_value_of_a_write_is_held_to_its_bound() {
             (" x ", true),
         ] {
             let named = format!(r#""category":"{category}""#);
-            let form = form.replace(r#""category":"DECISION""#, &named);
-            holds(write(&form), is_inside);
+            let line = write(&form.replace(r#""category":"DECISION""#, &named));
+            let Ok(Request::Write(request)) = decode_request(line.as_bytes()) else {
+                panic!("{line}");
+            };
+            let member = if form == &put { "put" } else { "correct" };
+            for version in 1..=4 {
+                let fault = serde_json::to_value(request.unfit(version)).expect("a fault");
+                let expected = match version == 3 && !names_something {
+                    true => json!({"what": "out_of_range", "member": member}),
+                    false => json!(null),
+                };
+                assert_eq!(fault, expected, "{version}: {line}");
+            }
         }
     }
 }
@@ -756,12 +849,12 @@ fn handles_and_source_names_are_bounded_in_each_request_that_holds_one() {
 }
 
 /// Rejects a decoder that reads one author as another, that sorts the parts, that takes an id for a text, that gives each
-/// part the time of one or that keeps no
-/// `source` of a part or gives one to a part that states none.
+/// part the time of one, that supplies a time where a part states none, or that keeps no `source` of a part or gives one to
+/// a part that states none.
 #[test]
 fn an_offer_decodes_to_its_parts_in_their_order_and_encodes_back() {
     let line = offer(
-        r#"{"id":"b","by":"tool","said_at_ms":9007199254740991,"text":"one","source":"team"},{"id":"a","by":"user","said_at_ms":0,"text":"two"},{"id":"c","by":"assistant","said_at_ms":7,"text":"one","source":"memory"}"#,
+        r#"{"id":"b","by":"tool","said_at_ms":9007199254740991,"text":"one","source":"team"},{"id":"a","by":"user","said_at_ms":0,"text":"two"},{"id":"c","by":"assistant","said_at_ms":7,"text":"one","source":"memory"},{"id":"d","by":"user","text":"two"}"#,
     );
     let part = |id: &str, by, said_at_ms, text: &str, source: Option<&str>| Part {
         id: id.to_owned(),
@@ -774,12 +867,13 @@ fn an_offer_decodes_to_its_parts_in_their_order_and_encodes_back() {
         part(
             "b",
             Author::Tool,
-            9_007_199_254_740_991,
+            Some(9_007_199_254_740_991),
             "one",
             Some("team"),
         ),
-        part("a", Author::User, 0, "two", None),
-        part("c", Author::Assistant, 7, "one", Some("memory")),
+        part("a", Author::User, Some(0), "two", None),
+        part("c", Author::Assistant, Some(7), "one", Some("memory")),
+        part("d", Author::User, None, "two", None),
     ];
     let request = Request::Capture(CaptureRequest {
         request_id: "r-1".to_owned(),
@@ -985,13 +1079,12 @@ fn a_part_of_no_author_of_two_or_of_an_undefined_word_is_refused() {
     }
 }
 
-/// Every part states when it was said, as a whole number of milliseconds from 0 to 2^53 - 1. Rejects a decoder that supplies
-/// a time where a part states none, one that reads a date or a text as one, and a bound off by one.
+/// A part that states when it was said gives a whole number of milliseconds from 0 to 2^53 - 1. Rejects a decoder that reads
+/// a date or a text as one, and a bound off by one.
 #[test]
-fn a_part_that_states_no_time_that_it_was_said_is_refused() {
+fn a_part_whose_time_is_no_whole_number_in_its_bounds_is_refused() {
     let of_offer = Some("offer");
     for (said, what, member) in [
-        ("", "missing_member", None),
         (r#""said_at_ms":null,"#, "wrong_type", of_offer),
         (r#""said_at_ms":"7","#, "wrong_type", of_offer),
         (

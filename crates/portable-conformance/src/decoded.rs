@@ -1,10 +1,10 @@
 //! The answer line of a program or of a gateway, held to what its decoding keeps.
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, CONTRACT_VERSION_2, CaptureAnswer, CaptureBody, Coverage,
-    EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody, Gap, ReachAnswer, ReachBody,
-    ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Scope, UnsupportedReason,
-    WriteAnswer, WriteBody, decode_answer,
+    Answer, BindAnswer, BindBody, CaptureAnswer, CaptureBody, Coverage, EndAnswer, EndBody,
+    EndOutcome, FindAnswer, FindBody, Gap, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer,
+    ReadBody, ReadOutcome, Refusal, Scope, UnsupportedReason, WriteAnswer, WriteBody,
+    decode_answer, has_rules_of_2,
 };
 use serde::Serialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
@@ -47,7 +47,10 @@ pub(crate) fn compared<A: Answer + Serialize + StandIn>(
         kept = serde_json::to_value(&answer);
     }
     let kept = kept.unwrap_or_default();
-    let classed = kept["version"] == CONTRACT_VERSION_2;
+    let version = kept["version"]
+        .as_u64()
+        .and_then(|it| u32::try_from(it).ok());
+    let classed = version.is_some_and(has_rules_of_2);
     let place = (serde_json::from_slice(line).ok()).and_then(|line| dropped(line, &kept, classed));
     let equal = serde_json::from_slice::<Value>(line).is_ok_and(|read| read == kept);
     if encodes && equal && place.is_none() {
