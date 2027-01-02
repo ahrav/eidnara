@@ -21,7 +21,7 @@ const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 pub(super) const NAMES: [&str; 31] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
     "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23", "1.24", "1.25",
-    "1.26", "1.28", "1.29", "1.30", "1.33", "1.34",
+    "1.26", "1.28", "1.29", "1.30", "1.35", "1.36",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -359,68 +359,77 @@ async fn offered_twice(site: &Site, table: &mut Table) {
     );
 }
 
-/// Rows 1.33 and 1.34, on the module `model_execution`, to which no plugin and no gateway opens a route. A run is
-/// alice's, whose route began it. The answers to each second route's four calls and to her own later route are held
-/// together, so one failure shows them all. A build that finds a session by its root, harness and name alone fails at
-/// the first subscription, and one whose delete alone does so fails at what alice reads behind the deletes.
+/// Rows 1.35 and 1.36, on the module `model_execution`, to which no plugin and no gateway opens a route. A run is
+/// alice's, whose route began it. The answers to each second route's calls and to her own later route are held together,
+/// so one failure shows them all. A build that finds a session by its root, harness and name alone fails at the first
+/// subscription, and one whose delete alone does so fails at what alice reads behind the deletes. The route that names
+/// nobody goes first, so its ended session stands while the ones that name somebody ask.
 ///
-/// A real build's daemon has no runner here and refuses each send, hers too, so there the rows hold that refusal and show
-/// nothing of a run.
+/// A real build's daemon has no runner here and refuses each send, hers too. The rows hold that refusal there and show
+/// nothing of a run, so the case's record gives neither as `same`.
 async fn model_runs(site: &Site, table: &mut Table) {
     let project = site.project("wharf-app");
     let prompt = "Name the tide that alice waits for.";
     let alice = ModelRoute::open(site, &project, "run-1", Some("alice")).await;
     let begun = alice.call(send_body(prompt)).await;
     let units = alice.units().await;
-    let (run, its_own, hers, note) = if real_build() {
+    let (run, its_own, hers, ended) = if real_build() {
         let none = ["host.harness_unavailable", "host.run_missing"];
         assert_eq!([&begun, &units], none);
-        let note = "; this daemon has no runner, so each send, alice's too, is refused and the row shows nothing of a run";
-        (json!("no-run"), none[0], "missing", note)
+        (json!("no-run"), none[0], "missing", none[1])
     } else {
         let kinds: Vec<_> = (units.as_array().expect("her run's units").iter())
             .map(|item| &item["unit"]["type"])
             .collect();
         assert_eq!(kinds, ["run_started", "assistant_message", "run_finished"]);
-        (begun["run_id"].clone(), "a run of its own", "completed", "")
+        let run = begun["run_id"].clone();
+        (run, "a run of its own", "completed", "host.session_deleted")
     };
+    let status = |state: &str| json!({"run_id": run, "state": state});
 
     let own = ModelRoute::open(site, &project, "run-2", Some("bob")).await;
-    let answered = [own.units().await, own.state(&run).await];
-    assert_eq!(answered, ["host.run_missing", "missing"], "probe 1.34");
+    let answered = [own.units().await, own.status(&run).await];
+    let missing = [json!("host.run_missing"), status("missing")];
+    assert_eq!(answered, missing, "probe 1.36");
     table.same(
-        "1.34",
-        "alice's route to `model_execution` sends a prompt for a run; bob's, at the same project root under a session name of its own, \
-         subscribes and asks for the status of her run",
-        &format!("`run_missing`, `missing`{note}"),
+        "1.36",
+        "alice's route to `model_execution` sends a prompt for a run; bob's, at the same project root under a session name of \
+         its own, subscribes and asks for the status of her run",
+        "`run_missing`, `missing`",
         "nothing of her run",
     );
 
     let mut answered = Vec::new();
-    for person in [Some("bob"), None] {
+    for person in [None, Some("bob"), Some("Alice")] {
         let second = ModelRoute::open(site, &project, "run-1", person).await;
         let read = second.units().await;
-        let state = second.state(&run).await;
+        let state = second.status(&run).await;
         let mut sent = second.call(send_body(prompt)).await;
         if sent["run_id"].is_string() && sent["run_id"] != run {
-            sent = json!(its_own);
+            sent = json!("a run of its own");
         }
         let deleted = second.call(json!({"method": "session.delete"})).await;
-        answered.push(json!([person, [read, state, sent, deleted]]));
+        answered.push(json!([
+            person,
+            [read, state, sent, deleted, second.units().await]
+        ]));
     }
     let later = ModelRoute::open(site, &project, "run-1", Some("alice")).await;
-    answered.push(json!([later.units().await, later.state(&run).await]));
-    let apart = json!(["host.run_missing", "missing", its_own, {"ok": true}]);
-    let expected = json!([["bob", apart], [null, apart], [units, hers]]);
-    assert_eq!(json!(answered), expected, "probe 1.33");
+    let (read, state) = (later.units().await, later.status(&run).await);
+    answered.push(json!([read, state, later.call(send_body(prompt)).await]));
+    let [read, state] = missing;
+    let apart = json!([read, state, its_own, {"ok": true}, ended]);
+    let hers = json!([units, status(hers), begun]);
+    let expected = json!([[null, apart], ["bob", apart], ["Alice", apart], hers]);
+    assert_eq!(json!(answered), expected, "probe 1.35");
     table.same(
-        "1.33",
-        "alice's route to `model_execution` sends a prompt for a run; under her project root, harness and session name a route that \
-         names bob and then one that names nobody each subscribe, ask for the status of her run, send her prompt and \
-         send `session.delete`",
+        "1.35",
+        "alice's route to `model_execution` sends a prompt for a run; under her project root, harness and session name routes \
+         that name nobody, bob and `Alice` in turn each subscribe, ask for the status of her run, send her prompt, send \
+         `session.delete` and subscribe again",
         &format!(
-            "each is answered `run_missing` and `missing`, its send with {its_own}, and its delete is served; a later route \
-             of alice's reads what she read first, and `{hers}` of her run{note}"
+            "each is answered `run_missing` and `missing`, its send with {its_own}, its delete is served and ends its own \
+             session alone; a later route of alice's reads what she read first and is answered her prompt as at first"
         ),
         "nothing of her run, which stands",
     );
@@ -451,14 +460,14 @@ impl<'a> ModelRoute<'a> {
         answer.unwrap_or_else(|error| json!(error.code()))
     }
 
-    /// The state that `run.status` answers for `run`, or the code of its refusal.
-    async fn state(&self, run: &Value) -> Value {
+    /// The whole answer of `run.status` for `run`, or the code of its refusal.
+    async fn status(&self, run: &Value) -> Value {
         let status = json!({"method": "run.status", "params": {"run_id": run}});
-        let answer = self.call(status).await;
-        answer.get("state").cloned().unwrap_or(answer)
+        self.call(status).await
     }
 
-    /// The units that a subscription is sent until its run ends, or the code of its refusal.
+    /// The units that a subscription is sent until its run ends, or the code of its refusal, behind the units where some
+    /// came ahead of it.
     async fn units(&self) -> Value {
         let body = json!({"method": "session.subscribe", "params": {"from": "start"}});
         let options = RequestOptions {
@@ -475,7 +484,8 @@ impl<'a> ModelRoute<'a> {
                     units.push(serde_json::from_slice(&item.body).expect("a JSON unit"));
                 }
                 Ok(None) => return Value::Array(units),
-                Err(error) => return json!(error.code()),
+                Err(error) if units.is_empty() => return json!(error.code()),
+                Err(error) => return json!([units, error.code()]),
             }
         }
     }

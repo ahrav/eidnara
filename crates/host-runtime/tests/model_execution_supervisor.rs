@@ -152,7 +152,13 @@ async fn an_encoded_terminal_can_be_adopted_after_settlement_once() {
             ),
             _ => assert!(terminal.pointer("/unit/usage").is_none()),
         }
-        assert!(supervisor.claim_usage(&key("another"), &run).is_none());
+        let named = SessionKey {
+            principal: Some("bob".to_owned()),
+            ..key("owned")
+        };
+        for foreign in [&key("another"), &named] {
+            assert!(supervisor.claim_usage(foreign, &run).is_none());
+        }
         assert_eq!(send(&supervisor, "owned", "one request"), run);
         let receipt = supervisor.claim_usage(&key("owned"), &run).unwrap();
         assert_eq!(receipt.observation(), Some(observation));
@@ -559,6 +565,9 @@ async fn status_and_cancel_are_scoped_to_the_bound_session() {
         Ok("missing"),
         "a person must not observe a run that began in nobody's name"
     );
+    // A key that reaches a log line or an error's text shows the length of the name alone.
+    let shown = format!("{named:?}");
+    assert!(shown.contains("principal_len: Some(3)") && !shown.contains("bob"));
 
     // Cancelling an unknown run is a no-op, so the owning run remains running.
     for foreign in [&key("s-attacker"), &named] {
@@ -566,6 +575,8 @@ async fn status_and_cancel_are_scoped_to_the_bound_session() {
             .cancel(foreign, &victim)
             .await
             .expect("foreign cancel is a no-op");
+        let deleted = supervisor.delete(foreign).await;
+        deleted.expect("foreign delete is a no-op");
     }
     assert_eq!(
         supervisor.status(&key("s-victim"), &victim),
@@ -601,7 +612,8 @@ async fn a_session_is_charged_for_its_principal() {
         supervisor.send(&session, request, &body).expect("admits");
         before - available()
     };
-    assert_eq!(charged(Some("bob")), charged(None) + 3 * 3);
+    // 128 letters of two bytes each, the longest name that a bind takes, and three copies of it.
+    assert_eq!(charged(Some(&"é".repeat(128))), charged(None) + 768);
     supervisor.shutdown().await;
 }
 

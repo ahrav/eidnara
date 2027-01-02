@@ -9,8 +9,8 @@
 //! Probes 1.8 to 1.18, 1.23 to 1.25, 1.28 to 1.30, 5.6, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.37, 6.39, 6.40, 6.42, 6.51, 6.52 and 6.57
 //! read through a route of the test's own daemon client, as a plugin reads, and 5.17 through one of a client in a process
 //! of its own. Probes 1.19 to 1.22 read no message through
-//! their routes, but the answers to their own calls. In 1.33 and 1.34 that client opens routes to the module
-//! `model_execution`, as no plugin does, and reads a run's units. Probes 5.10, 5.11 and 5.13 to 5.15 read through the contract crate's
+//! their routes, but the answers to their own calls. In 1.35 and 1.36 the test's own daemon client opens routes to
+//! the module `model_execution`, as no plugin does, and subscribes to a run. Probes 5.10, 5.11 and 5.13 to 5.15 read through the contract crate's
 //! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
 //! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.25, 1.28 to 1.30,
 //! 5.3, 5.6, 5.7, 5.8, 5.9, 5.12, 5.14, 5.17, 6.2, 6.3, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.29, 6.33 to 6.36, 6.39 to
@@ -90,8 +90,10 @@
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
-//! the same rows, but for what 1.22 and 1.29 add where they sent an erase again, and for 1.33
-//! and 1.34, for which a real build's daemon has no runner, so that each send is refused there and no run begins; each probe runs on both: each daemon reads the user configuration that the probe writes at its site. A
+//! the same rows, but for what 1.22 and 1.29 add where they sent an erase again, and for 1.35
+//! and 1.36, for which a real build's daemon has no runner, so that each send is refused there and no run begins: the
+//! two hold those answers and show nothing of a run, which the table says as `not shown` and the record as `not_run`;
+//! each probe runs on both: each daemon reads the user configuration that the probe writes at its site. A
 //! real build's daemon also publishes source
 //! descriptors of the memories it serves, with copies of their text,
 //! which the fixture daemon does

@@ -1262,8 +1262,7 @@ pub struct HistorySummarizerDurableState {
     pub producer_session_id: Option<String>,
     #[serde(default)]
     pub producer_run_id: Option<String>,
-    /// The harness the producer run was started under. ModelExecution scopes a run's
-    /// identity by `(project_root, harness, session, principal)`, and the daemon names no principal, so recovery must
+    /// The harness the producer run was started under. It is part of the run's identity, so recovery must
     /// reattach with THIS harness rather than whatever the resuming route is
     /// bound to: after a cross-harness handoff the current binding would
     /// resolve to `missing` and abandon-then-refire a run the original
