@@ -897,6 +897,8 @@ isolation requires, less those that the run's tables mark `ruled`: a sentence of
 each, in that it leaves the matter to the host or to the deployment, says what every build answers, or says where a
 text stays; the run names those in which a party outside the case is served or told, or a text stays. Run it with:
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
+It needs [`cargo-nextest`](https://nexte.st) in the version that `.config/nextest.toml` names as `required` or a
+newer one. This target takes no host of yours; run the case files of the conformance suite through your client instead.
 
 The data root is the `XDG_DATA_HOME` of each launch: one that leaves it out is served by the default root with no
 refusal, so write the variable into every launch line, and read `data_root` in the log line of the first bound Bind, or
@@ -915,7 +917,8 @@ gets the answer that isolation requires or that a sentence of the contract settl
 then two memories, one under each root. Within one data root the contract knows no organization: two hosts that bind
 one workspace id and map no project, or that map one project, which is the path of its root, reach one memory, and a
 harness's session id and an object id are names of the whole store. So the names that two organizations choose must
-differ there.
+differ there. So must a `principal`: a note kept for one is served to each session and each version 2 binding that
+reaches the same memory under the same name, whichever organization it acts for.
 
 A project that both map has one `.eidnara/eidnara.jsonc`, and what it turns off is off for both, for each gateway bound
 and each session started from then on. Every user of the machine can read a launch line of the tool mode, with its
@@ -1393,7 +1396,11 @@ to it: the example sends the Find again without it, at most twice, and says `par
 from the last Find's full list. The example needs a gateway that takes a host's records: the one in the package of
 the release `eidnara-2026.12.29` or of a newer one, or one built from this checkout's source. The example
 `reference_writer` puts, corrects, retires or reads one memory of a workspace, and needs a gateway built from this
-checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where your configuration names a `principal`, the rules kept under it are read only with that name and
+checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where a unit file or a
+crontab line starts `resumed_task` again, give it what its first start had: the state file, the directory and
+`eidnara-host` by their absolute paths, `--principal` where it was given, and the daemon's data root: `XDG_DATA_HOME`
+where it was started with one, and else the same `HOME`. `resumed_task` sends a Bind that finds no daemon ready again
+up to eight times. Where your configuration names a `principal`, the rules kept under it are read only with that name and
 with version 2 among the Bind's `versions`. So is what a host's `capture` stored, by the `principal` of its Bind. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
@@ -2577,6 +2584,8 @@ An answer that Eidnara first sees when its result has left the conversation can 
 Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`, and a memory can come from the lines of a file behind about the first 80 KiB of your message. A rule that you type behind a file of more than 16 KiB reaches `eidnara_search` at most, as in any message of that length.
 Of several files that you give to Pi at once Eidnara otherwise keeps the first name alone, and one size for all, and a picture in the same message counts as one of them. An empty file leaves nothing in the message, and its answer is kept. A message that you type in Pi in the form that Pi gives a file is read as a given file: `<file name="/…">` as its first line and a later line that is `</file>` alone, or text behind that opening on the first line and a line that ends with `</file>`. For memory alone that opening is enough in a message of more than about 80 KiB, where no such end is in sight. A message that you type in an editor is read so too where its first line is a path or a URI alone in brackets.
 In OpenCode it keeps a digest of a file that you paste into the prompt or send with `opencode run --attach` and that OpenCode passes on as it is and not as text, such as a picture, a PDF or a recording, and the model's answer to it. Whatever the list names, it keeps what a shell command between backquotes behind `!` in the text of a slash command prints, and what a resource of an MCP server holds that you name with `@` in OpenCode's prompt. It keeps as well what you attach from an editor to a message that opens with a slash.
+While you list a tool, or your list cannot be read, you are told of the shell's output, of the MCP resource and of a file beside Pi's piped input as a rule once in a session each, with what you can do: OpenCode shows a notice in its terminal and writes it to Eidnara's log, and Pi writes it to the error output of the run. A session that goes on in a new process is told again.
+Of a slash command that a skill or a prompt of an MCP server brings, OpenCode's notice looks at the words that you type behind it alone.
 
 While a tool is listed, Eidnara stores no to-do list from the request that carries it (`todo_state.set` answers `ok` and
 stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for

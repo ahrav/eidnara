@@ -19,6 +19,7 @@ import { reduceTakenAwayBy } from "./hooks/context/eidnara-reduce-availability";
 import { getEventSession } from "./hooks/context/event-payloads";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
+    addBoundedSession,
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
     recordSession,
@@ -78,7 +79,7 @@ import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
-import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
+import { isTuiConnected, liveNotification, notifySession } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellOnce, tellSummarizerOff } from "./shared/summarizer-off-notice";
@@ -206,6 +207,16 @@ function routeToast(message: string): TuiToast {
         duration: LONG_NOTICE_DURATION_MS,
     };
 }
+
+/** OpenCode 1.19.6 runs what the first matches in a command's text, and writes the second ahead of what it read of an MCP resource. */
+const SHELL_LINE = /!`[^`]+`/;
+const READS_RESOURCE = "Reading MCP resource: ";
+/** What a person is told of each: she gave it beside a listed tool, and `retention.transient_tools` does not reach it. */
+const KEPT_TITLE = "⚠️ Eidnara keeps this text";
+const SHELL_LINE_KEPT =
+    "`retention.transient_tools` does not reach what a shell line between backquotes behind `!` in a command's text prints: it stands in your message, and Eidnara keeps it. To keep it out, take the line out of the command and have the agent run it with a tool that you list.";
+const RESOURCE_KEPT =
+    "`retention.transient_tools` does not reach what a resource of an MCP server holds that you name with `@`: it stands in your message, and Eidnara keeps it. To keep it out, have the agent fetch it with a tool that you list, where the server has one.";
 
 function desktopServerUrl(ctx: Parameters<Plugin>[0]): string | undefined {
     const serverUrl = (ctx as Record<string, unknown>).serverUrl;
@@ -500,6 +511,33 @@ const server: Plugin = async (ctx) => {
         const show = () => tellSummarizerOff(offNotice.shown, showSummarizerOff);
         void inTurn(ctx.client, { isAhead: true, holds: () => true }, show);
     };
+    /** OpenCode's configuration as its `config` hook was handed it: a command's template is read there as it runs. */
+    let hostConfig: Parameters<NonNullable<Hooks["config"]>>[0] | undefined;
+    const toldKept = new Set<string>();
+    const loggedKept = new Set<string>();
+    /** Says `message` where `isGiven`, while the list names a tool or cannot be read: once in the log, and in the session's
+     * terminal until one has taken it. It holds nothing of what was given, and a notice that fails holds no prompt back. */
+    const tellKept = (sessionId: string, message: string, isGiven: () => unknown): void => {
+        try {
+            const told = `${sessionId} ${message}`;
+            const isOff = !eidnara || !loadedPluginConfig.withholdsResults;
+            if (isOff || toldKept.has(told) || !isGiven()) return;
+            addBoundedSession(toldKept, told);
+            if (!loggedKept.has(told)) log.warn(`[eidnara] ${message}`);
+            addBoundedSession(loggedKept, told);
+            const lasts = { variant: "warning", duration: LONG_NOTICE_DURATION_MS } as const;
+            const toast = { title: KEPT_TITLE, message, ...lasts };
+            // A terminal without Eidnara's part names no session, and OpenCode's own toast reaches it.
+            const show = () =>
+                (notifySession("toast", toast, sessionId) && holdScreen(toast.duration)) ||
+                (!isTuiConnected() && showHostToast(ctx.client, toast));
+            // One that no terminal took is tried again at the next such message.
+            void inTurn(ctx.client, atItsTurn, show).then((took) => took || toldKept.delete(told));
+        } catch {
+            // Nothing of what was thrown is logged: it can quote what was given.
+            log.warn("[eidnara] a notice of what the list does not reach was not shown");
+        }
+    };
 
     const printedNotice = eidnara ? toolOutputNotice(pluginConfig) : undefined;
     if (printedNotice !== undefined) log(`[eidnara] ${printedNotice}`);
@@ -642,12 +680,21 @@ const server: Plugin = async (ctx) => {
                 showHostToast(ctx.client, { ...off, message });
                 stopHandledCommand(input.command, `${off.title}\n\n${message}`);
             }
+            tellKept(input.sessionID, SHELL_LINE_KEPT, () => {
+                // One of Eidnara's own commands takes the typed words as they stand, so what a line in them printed is lost.
+                if (Object.hasOwn(getEidnaraBuiltinCommands(), input.command)) return false;
+                const template = hostConfig?.command?.[input.command]?.template;
+                return SHELL_LINE.test(`${template} ${input.arguments}`);
+            });
             await eidnara?.["command.execute.before"]?.(input, output);
         },
         "chat.message": async (input, output) => {
             notifyHomeDirectory();
             notifySummarizerOff();
             notifyToolOutput();
+            const isRead = (part: (typeof output.parts)[number]) =>
+                part.type === "text" && part.synthetic && part.text.startsWith(READS_RESOURCE);
+            tellKept(input.sessionID, RESOURCE_KEPT, () => output.parts.some(isRead));
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {
@@ -660,6 +707,7 @@ const server: Plugin = async (ctx) => {
             await eidnara?.["experimental.text.complete"]?.(input, output);
         },
         config: async (config) => {
+            hostConfig = config;
             try {
                 if (pluginConfig.enabled !== true) {
                     return;
