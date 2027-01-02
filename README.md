@@ -2246,8 +2246,7 @@ neither holds it, the erase ends it, and once the erase prints `done` it can no 
 start is not refused, but whose requests the daemon refuses, goes on sending the block that it has, with the erased
 words in it, until you close OpenCode or leave that session. While the daemon is away, stopped or still starting, an
 open OpenCode session can do the same until the daemon has answered it once. That holds as well for a rule that you
-corrected or marked, and for the memory of a project that you deleted. Only where the daemon's answer says that its
-store could not be written or is damaged does a request go out without that block.
+corrected or marked, and for the memory of a project that you deleted.
 A session that typed the text or was shown it keeps it in
 its stored history; on OpenCode deleting that session with Eidnara's plugin loaded
 and your configuration file in order removes that history, once OpenCode runs with Eidnara on again over the same data
