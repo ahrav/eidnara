@@ -2106,6 +2106,35 @@ describe("renderMemoryList", () => {
         );
     });
 
+    test("lists a memory that stands behind more rows of a host's references than one read holds", async () => {
+        // One read is eight rows here. Two rules stand, and a host then hands in eight references for the same
+        // person: rows of the domain `host-references`, which no list shows. The wrong list takes its memories from
+        // one page and says that the newest rows hold none.
+        const h = harness();
+        h.kernel.readRowCap = 8;
+        h.capture(1, "User stated: Always run clippy.", false);
+        h.capture(2, "User stated: Use tabs.", false);
+        for (let n = 0; n < 8; n += 1) {
+            h.kernel.seedDecision({
+                object_id: `hrp_${n}`,
+                projectRoot: PROJECT,
+                domain_id: "host-references",
+                decision_kind: "host_reference",
+                summary: `tickets/${n}`,
+                rationale: '[1,["ticket"]]',
+                source_kind: "host_reference",
+                source_id: `reference-${n}`,
+            });
+        }
+        const text = await h.list();
+        expect(text).toStartWith("2 memories of /repo/project, page 1 of 1.");
+        expect(text).toContain(id(1));
+        expect(text).toContain(id(2));
+        expect(await h.list("list tabs")).toStartWith(
+            '1 of 2 memories of /repo/project with "tabs".',
+        );
+    });
+
     test("answers with the state when the daemon is away, also where memory is off", async () => {
         const title = "Eidnara Memory: Unavailable";
         for (const away of [harness(), harness(false)]) {
