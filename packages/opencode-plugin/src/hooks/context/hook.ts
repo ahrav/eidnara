@@ -299,6 +299,10 @@ function resolveSessionId(messages: readonly MessageLike[]): string | undefined 
     return typeof sessionId === "string" && sessionId.length > 0 ? sessionId : undefined;
 }
 
+/** The session whose request the transform is handed. */
+export const requestSessionId = (output: unknown): string | undefined =>
+    resolveSessionId(readOwnDataProperty(output, "messages") as MessageLike[]);
+
 /** The id of a message as OpenCode's `session.messages` lists it. */
 function storedId(message: unknown): unknown {
     return (message as { info?: { id?: unknown } } | null)?.info?.id;
@@ -1672,6 +1676,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const keepsFailingNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     /** The sessions whose summaries keep failing, by the daemon's latest word on each. */
     const keepsFailing = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
+    /** The sessions whose last pass the daemon did not answer. */
+    const unanswered = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     /** The latest request without its history: where that ends, and the prompt that the model has from then on. */
@@ -1922,9 +1928,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** The sessions that are told of a refusal now. One that comes meanwhile is left to the next. */
     const tellingOfRefusal = new Set<string>();
     /** Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured. */
+    const isLeftToOpenCode = (sessionId: string): boolean =>
+        deps.liveSessionState?.isAutoUnset === true && !summarizes(sessionId);
     const isNeverToldOfRefusals = (sessionId: string): boolean =>
         isCompactionOff() ||
-        (deps.liveSessionState?.isAutoUnset === true && !summarizes(sessionId)) ||
+        // It had its answer for another session, and compacts nothing.
+        (isLeftToOpenCode(sessionId) && !refusals.isLeft(sessionId)) ||
         isDeleted(sessionId) ||
         subagentSessions.has(sessionId);
     /** The session's own status, by the read that `/eidnara-flush` makes; `undefined` where it does not come. */
@@ -1966,7 +1975,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // A notice that OpenCode did not take is tried again at the next refusal.
         if (isTaken && !isDeleted(sessionId)) refusalNoticed.set(sessionId, namesCompact);
     };
-    const noticeRefusedForLength = (sessionId: string): void => {
+    const noticeRefusedForLength = (sessionId: string, isNew: boolean): void => {
+        if (!isNew && !isLeftToOpenCode(sessionId)) return;
         const last = refusalNoticed.get(sessionId);
         if (last || tellingOfRefusal.has(sessionId) || isNeverToldOfRefusals(sessionId)) return;
         tellingOfRefusal.add(sessionId);
@@ -2092,6 +2102,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const isTold = without?.noAnswer
             ? noticeOwn(answerNoticed, sessionId, noAnswerNotice)
             : without?.isNotUp && noticeOwn(memoryNoticed, sessionId, notUpNotice);
+        if (outcome.kind === "applied") unanswered.delete(sessionId);
+        else unanswered.set(sessionId, true);
         // A daemon that refused the pass is no matter of a request that has its last answer once more.
         if (outcome.kind === "applied" || (outcome.servedLastApplied && !outcome.refusedFor)) {
             declined.delete(sessionId);
@@ -2195,6 +2207,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             keepsFailingNoticed.delete(sessionId);
             keepsFailingNoticedElsewhere.delete(sessionId);
             keepsFailing.delete(sessionId);
+            unanswered.delete(sessionId);
             noHistoryNoticed.delete(sessionId);
             noHistoryNoticedElsewhere.delete(sessionId);
             noHistory.delete(sessionId);
@@ -2338,14 +2351,17 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Whether Eidnara makes the summaries of the session: so until a pass says otherwise. OpenCode makes those of a subagent. */
     const summarizes = (sessionId: string): boolean => {
         if (subagentSessions.has(sessionId) || deps.liveSessionState?.isUnserved?.()) return false;
+        // No pass runs over a session whose deletion the daemon has yet to confirm.
+        if (deletedSessions.has(sessionId)) return false;
         const pass = rustTransform.getState(sessionId);
         if (pass.nativeAuthority || pass.isUnfoldedByFile) return false;
         // Its tries fail one behind the other, or Eidnara reads no window for its model.
         const model = liveModelBySession.get(sessionId);
         if (keepsFailing.has(sessionId) || getSdkWindowUnderFloor(modelLimits, model)) return false;
-        // Its requests go out as OpenCode made them. Those of a folded session may yet have their summary back.
-        const isBare = declined.peek(sessionId) !== undefined;
-        return !isBare || (pass.hasFolded === true && !deps.liveSessionState?.foldsNothing?.());
+        // Its requests go out as OpenCode made them, or with its last answer once more. Those of a folded session may yet
+        // have a new summary.
+        const isFolded = pass.hasFolded === true && !deps.liveSessionState?.foldsNothing?.();
+        return !unanswered.has(sessionId) || isFolded;
     };
     const hooks = {
         "experimental.chat.messages.transform": messagesTransform,

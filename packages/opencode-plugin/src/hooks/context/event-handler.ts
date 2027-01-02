@@ -65,8 +65,8 @@ export interface EventHandlerDeps {
      */
     onRequestOver?: (sessionId: string, answered: boolean, rowId?: string) => void;
     refusals?: Refusals;
-    /** The provider refused the session's latest request as too long. */
-    onRefusedForLength?: (sessionId: string) => void;
+    /** The provider refused the session's latest request as too long. Where that `isNew` no more, its message tells of it as well. */
+    onRefusedForLength?: (sessionId: string, isNew: boolean) => void;
     /** No compaction of the session is under way. */
     onCompactionOver?: (sessionId: string) => void;
     /** The session's turn is over, or the user stopped it. */
@@ -161,7 +161,8 @@ function invalidateOnOverflow(
     const isCopy =
         typeof sessionCreatedAt === "number" && (info?.createdAt ?? Infinity) < sessionCreatedAt;
     if (!refused || info?.summary || isCopy) return;
-    if (deps.refusals?.refuse(sessionId, info?.messageID)) deps.onRefusedForLength?.(sessionId);
+    const isNew = deps.refusals?.refuse(sessionId, info?.messageID);
+    if (isNew || info?.messageID) deps.onRefusedForLength?.(sessionId, isNew === true);
 }
 
 /**

@@ -145,7 +145,10 @@ export function detectConflicts(
     if (dcpFound) {
         conflicts.dcpPlugin = true;
         reasons.push(DCP_CONFLICT_REASON);
-        if (!checkDcpPlugin(directory))
+        if (
+            !checkDcpPlugin(directory) ||
+            checkDcpPlugin(directory, readInlineConfig()?.plugin ?? [])
+        )
             unresolved.push("opencode-dcp is loaded by a configuration that setup does not edit");
     }
 

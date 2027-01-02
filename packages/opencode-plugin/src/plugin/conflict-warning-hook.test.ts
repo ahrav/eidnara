@@ -248,6 +248,47 @@ describe.if(platform() === "linux")(
             }
         });
 
+        // Rejects a second look whose cause nobody hears of, and two warnings where the first one still waits.
+        it("a warning that follows one of the same start takes its place", async () => {
+            const directory = seedDesktopSession();
+            const deletedUrls: string[] = [];
+            const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+                input: string,
+            ) => {
+                deletedUrls.push(String(input));
+                return new Response("{}", { status: 200 });
+            }) as unknown as typeof fetch);
+            const second = {
+                ...CONFLICT,
+                disposition: "warn",
+                reasons: ["the second cause"],
+            } as const;
+            const first = { ...second, reasons: ["the first cause"] };
+            const url = "http://127.0.0.1:1";
+            try {
+                __ignoredNotificationTest.setMidTurnDetector(() => true);
+                const { client } = titledClient();
+                for (const [at, warning] of [first, second].entries())
+                    await sendConflictWarning(client, directory, warning as never, url, at > 0);
+                const [waits, ...others] = __ignoredNotificationTest.pendingTexts(SESSION_ID);
+                expect([waits?.includes("the second cause"), others]).toEqual([true, []]);
+
+                __ignoredNotificationTest.reset();
+                __ignoredNotificationTest.setMidTurnDetector(() => false);
+                const prompt = mock(async (_: unknown) => ({}));
+                const part = { type: "text", text: waits, ignored: true };
+                const stands = { info: { id: "msg_first", role: "user" }, parts: [part] };
+                const get = mock(async () => ({ title: REAL_TITLE }));
+                const messages = mock(async () => [stands]);
+                const shown = { session: { prompt, get, messages } };
+                await sendConflictWarning(shown, directory, second as never, url, true);
+                expect(deletedUrls).toEqual([`${url}/session/${SESSION_ID}/message/msg_first`]);
+                expect(JSON.stringify(prompt.mock.calls)).toContain("the second cause");
+            } finally {
+                fetchSpy.mockRestore();
+            }
+        });
+
         it("persists the conflict warning even when a TUI is connected", async () => {
             // cleanupConflictWarnings deletes the persisted warning row when
             // the conflict is resolved; a toast would leave nothing to clean

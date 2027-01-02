@@ -11178,10 +11178,20 @@ describe("eidnara hook", () => {
                 isUnserved: () => isUnserved,
             });
             const named = "The model refused a recent request as too long";
-            await unset.refuse("ses-refused-unserved", "m-1");
+            // OpenCode compacts and goes on, and no message of its holds the error.
+            const left = { sessionID: "ses-refused-unserved", error: refusal };
+            await unset.send("session.error", left);
             expect(unset.toasts).not.toHaveBeenCalled();
             expect(await unset.flush("ses-refused-unserved")).not.toContain(named);
             unset.toasts.mockClear();
+            // It had its answer for another session that it asked for at once, and gives up.
+            unset.liveSessionState.foldsNothing = () => true;
+            await unset.updated("ses-refused-unserved", "m-1", { error: refusal });
+            const way = { ...TOAST.body, message: REFUSED_UNFOLDED_ELSEWHERE_NOTICE };
+            expect(unset.toasts.mock.calls).toEqual([[{ body: way }]]);
+            expect(await unset.flush("ses-refused-unserved")).toContain(named);
+            unset.toasts.mockClear();
+            unset.liveSessionState.foldsNothing = () => false;
             isUnserved = false;
             await unset.refuse("ses-refused-served", "m-1");
             expect(unset.toasts.mock.calls).toEqual([[TOAST]]);
@@ -16660,6 +16670,9 @@ describe("rust-mode guidance fetch", () => {
                 }
                 expect(told()).toEqual([HELD, REFUSED_UNFOLDED_ELSEWHERE_NOTICE]);
                 expect(sent()).toEqual([`session.delete ${BACK}`]);
+                // Its requests go out as OpenCode made them, so OpenCode's own compaction is the one it has.
+                const { summarizes } = hook as unknown as { summarizes: (id: string) => boolean };
+                expect([BACK, "ses-other"].map(summarizes)).toEqual([false, true]);
             });
 
             // Rejects a note that is passed over while no file stands, a hold with no end, and one by the client's own notes.
