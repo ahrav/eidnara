@@ -71,7 +71,7 @@ export class Report {
     ): Promise<boolean> {
         if (this.isStopped) return false;
         if (this.before.includes(name)) {
-            this.steps.push({ name, state: "before" });
+            this.steps.push({ name, state: "before", why: "an earlier run of this home did it" });
             return true;
         }
         const stands = ["ok", "before"];
@@ -104,8 +104,8 @@ export class Report {
         }
     }
 
-    /** The last lines: each step's state, and 0 or 1 for the run. */
-    end(): number {
+    /** The last lines: each step's state, what the run was told to leave out, and 0 or 1 for the run. */
+    end(leftOut: readonly string[] = []): number {
         const minutes = ((Date.now() - this.began) / 60_000).toFixed(1);
         this.line();
         this.line(`The run took ${minutes} minutes.`);
@@ -118,6 +118,9 @@ export class Report {
                 ? "GREEN: each step came out as it should."
                 : `RED at ${red.map(({ name }) => name).join(", ")}.`,
         );
+        const not = [...(this.isStopped ? [`all behind ${this.until}`] : []), ...leftOut];
+        if (not.length > 0)
+            this.line(`NOT LOOKED AT, as this run was told: ${not.join(", and ")}.`);
         return red.length === 0 ? 0 : 1;
     }
 }

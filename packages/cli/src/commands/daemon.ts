@@ -61,7 +61,7 @@ export function platformLine(machine = defaultPlatformReaders): string {
         .join(" and ");
     const own = gate.ok
         ? `Platform ${gate.target} (${found}).`
-        : `This machine is ${machine.platform} ${machine.arch} (${found}), which Eidnara does not support: ${gate.detail}.`;
+        : `This machine is ${machine.platform} ${machine.arch} (${found}), which Eidnara does not support: ${gate.detail}. No daemon of Eidnara's starts on it, and without one memory is off.`;
     return `${own} Eidnara supports ${supported}.`;
 }
 

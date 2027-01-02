@@ -51,10 +51,26 @@ describe("the README's Install, as the proof types it", () => {
         const own = `eidnara-${row.package.slice("@eidnara/".length)}-0.1.0.tgz`;
         const { manifest } = readReadme(README, row.package);
         expect(tarballsOf(manifest).sort()).toEqual([...same, own].sort());
-        // Each name that the packages ask for by themselves is overridden, so that npm asks nobody else for it.
+        // npm installs a package that Eidnara's own packages do not name only as a dependency of this file. Each that they do
+        // name is overridden, so that npm asks nobody else for it: by itself, or on another machine by the small addon package.
+        const file = (name: string) => `file:T/eidnara-${name.slice("@eidnara/".length)}-0.1.0.tgz`;
+        const { dependencies, overrides } = JSON.parse(manifest);
+        const from = row.named_by_packages ? overrides : dependencies;
+        expect(from[row.package]).toBe(file(row.package));
         for (const { package: name, named_by_packages } of hostRelease.platforms.supported)
-            if (named_by_packages)
-                expect(Object.keys(JSON.parse(manifest).overrides)).toContain(name);
+            if (named_by_packages && name !== row.package)
+                expect(overrides[name]).toBe(file("@eidnara/shm-native"));
+    });
+
+    it("names the daemon's package of each platform in each paragraph that names one, and in no command one alone", () => {
+        const names = hostRelease.platforms.supported.map((row) => row.package);
+        const paragraphs = README.replace(/^```json\n[\s\S]*?^```$/gm, "").split(/\n\s*\n/);
+        const naming = paragraphs.filter((each) => names.some((name) => each.includes(name)));
+        expect(naming.length).toBeGreaterThan(3);
+        for (const each of naming) {
+            expect(names.filter((name) => !each.includes(name))).toEqual([]);
+            expect(each).not.toMatch(/node_modules\/@eidnara\/host-linux-(?!\*)/);
+        }
     });
 
     it("has a row for no other platform, and refuses a machine that has no file", () => {

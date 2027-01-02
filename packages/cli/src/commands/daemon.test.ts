@@ -1451,13 +1451,13 @@ describe("doctor's line on the platform", () => {
             "linux",
             "riscv64",
             "2.41",
-            "This machine is linux riscv64 (kernel 6.12.40, glibc 2.41), which Eidnara does not support: unsupported architecture.",
+            "This machine is linux riscv64 (kernel 6.12.40, glibc 2.41), which Eidnara does not support: unsupported architecture. No daemon of Eidnara's starts on it, and without one memory is off.",
         ],
         [
             "linux",
             "x64",
             null,
-            "This machine is linux x64 (kernel 6.12.40, no glibc), which Eidnara does not support: glibc version is unverifiable.",
+            "This machine is linux x64 (kernel 6.12.40, no glibc), which Eidnara does not support: glibc version is unverifiable. No daemon of Eidnara's starts on it, and without one memory is off.",
         ],
     ] as const)("names %s %s with glibc %s, and each platform with its floor", (platform, arch, glibc, own) => {
         const line = platformLine(machine(platform, arch, glibc));

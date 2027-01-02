@@ -248,7 +248,7 @@ async function takeNode(): Promise<void> {
             throw new Red(`${name} has the digest ${sum}, and nodejs.org names another`);
     }
     const into = join(homeDir, basename(archive).replace(/\.tar\.\w+$/, ""));
-    if (!existsSync(into)) await type(`tar -xf ${archive} -C ~`, "tar");
+    if (!existsSync(into)) await type(`tar -xf "${archive}" -C ~`, "tar");
     home.addToProfile("Node.js", `export PATH="${into}/bin:$PATH"`);
     const { status, output } = await home.run("node --version");
     const library = /error while loading shared libraries: (\S+):/.exec(output)?.[1];
@@ -347,7 +347,7 @@ const harness = (key: HarnessKey): Harness => {
           };
 };
 
-/** The id of the session of Pi whose file was written last. */
+/** The file of the session of Pi that was written last. */
 function newestPiSession(of: Harness): string | undefined {
     const sessions = join(homeDir, ".pi/agent/sessions");
     if (of.key !== "pi" || !existsSync(sessions)) return undefined;
@@ -357,7 +357,18 @@ function newestPiSession(of: Harness): string | undefined {
     const newest = files
         .map((name) => ({ name, at: statSync(join(sessions, name)).mtimeMs }))
         .sort((a, b) => b.at - a.at)[0];
-    return newest?.name.match(/_([\da-f-]{36})\.jsonl$/)?.[1];
+    return newest && join(sessions, newest.name);
+}
+
+/** Whether the newest summary in Pi's own file of the session is one that Pi made. The screen shows both kinds alike. */
+function isPisOwnSummary(of: Harness): boolean {
+    const file = newestPiSession(of);
+    if (file === undefined) return false;
+    const newest = readFileSync(file, "utf8")
+        .split("\n")
+        .filter((line) => line.startsWith('{"type":"compaction"'))
+        .at(-1);
+    return newest !== undefined && !newest.includes("<session-history>");
 }
 
 /** Words without the white space and the frame that a screen puts between them. */
@@ -496,7 +507,7 @@ class Session {
             throw new Red(`a session says that the store began anew: ${anew}`);
         const id =
             /opencode -s (ses_\w+)/.exec(this.terminal.screen.text())?.[1] ??
-            newestPiSession(this.of);
+            newestPiSession(this.of)?.match(/_([\da-f-]{36})\.jsonl$/)?.[1];
         if (id !== undefined && this.label === "long") (learned[this.of.key] ??= {}).session = id;
     }
     kill(): void {
@@ -716,7 +727,7 @@ async function readUntilSummarized(of: Harness, session: Session): Promise<void>
                 `nothing made room: behind ${n} chapters a request has ${tokens} tokens, and the model takes ${WINDOW}`,
             );
         const summary = model?.folded(1, dockOf(of.key, 1));
-        const byPi = model?.hasPisOwn() === true;
+        const byPi = model?.hasPisOwn() ?? isPisOwnSummary(of);
         if (
             summary === undefined &&
             !byPi &&
@@ -724,7 +735,7 @@ async function readUntilSummarized(of: Harness, session: Session): Promise<void>
         )
             continue;
         if (byPi) {
-            report.note("the request now has a summary that Pi made by itself");
+            report.note("the session now has a summary that Pi made by itself");
             if (!hasNoRunner)
                 throw new Red("Pi summarized the session by itself, and Eidnara did not");
             return;
@@ -866,7 +877,7 @@ async function takeMemory(from: string): Promise<void> {
     const own = join(dataRoot, "eidnara");
     if (!existsSync(own)) mkdirSync(own, { recursive: true, mode: 0o700 });
     await type(
-        `rm -rf ${join(own, "context")} && cp -a ${join(from, ".local/share/eidnara/context")} ${own}/`,
+        `rm -rf "${join(own, "context")}" && cp -a "${join(from, ".local/share/eidnara/context")}" "${own}/"`,
         "the copy of the memory",
     );
 }
@@ -932,7 +943,11 @@ async function main(): Promise<number> {
         await model?.stop();
         await registry.stop();
     }
-    const status = report.end();
+    const status = report.end(
+        (["pi", "opencode"] as const)
+            .filter((key) => !only.includes(key))
+            .map((key) => harness(key).name),
+    );
     const done = report.steps
         .filter(({ state }) => state === "ok" || state === "before")
         .map(({ name }) => name);
@@ -945,7 +960,7 @@ async function main(): Promise<number> {
     };
     writeFileSync(leftFile, JSON.stringify(now));
     report.line(
-        `The home is ${homeDir}, with this report and each screen. To remove it: rm -rf ${homeDir}`,
+        `The home is ${homeDir}, with this report and each screen. To remove it: rm -rf "${homeDir}"`,
     );
     return status;
 }
