@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
+use storage::{checkpoint_at_close, log_frames};
 
 use super::schema::{
     KERNEL_APPLICATION_ID, KERNEL_FORMAT_EPOCH, apply_kernel_schema, kernel_schema_digest,
@@ -304,7 +305,10 @@ impl KernelStore {
     /// the read of the store's header fails otherwise, or the engine
     /// reports that an I/O failure, a lack of memory or a lock stopped a check
     /// of the identity, that is no verdict on the store and answers
-    /// [`KernelError::Io`] or [`KernelError::Busy`]. A family that stands below its
+    /// [`KernelError::Io`] or [`KernelError::Busy`]. So does a log of which the
+    /// writer sees less than that check did, as where one frame read wrong: an
+    /// open refused ahead of its first write leaves the store, its log and its
+    /// record as they are. A family that stands below its
     /// record of acknowledged commits, as one whose log was lost does, is
     /// inconclusive, and so is one beside a record that cannot be read or that
     /// holds bytes and no whole position; an empty record reads as none.
@@ -456,6 +460,7 @@ impl KernelStore {
         if let Some(hook) = hook.as_mut() {
             hook(OpenPhase::BeforeDatabaseOpen);
         }
+        let mut classified_frames = -1;
         let mut writer = match header {
             HeaderState::Pristine => bootstrap(
                 &root_directory,
@@ -464,7 +469,8 @@ impl KernelStore {
                     .map(|hook| &mut **hook as &mut dyn FnMut(OpenPhase)),
             )?,
             HeaderState::Kernel => match classify_existing_family(&db_path, read_through)? {
-                OpenIdentity::Exact { highest_commit } => {
+                (OpenIdentity::Exact { highest_commit }, frames) => {
+                    classified_frames = frames;
                     if recorded? > Some(highest_commit.max(0)) {
                         // Ahead of the writer, whose close would move what is left of a damaged log into the store.
                         return Err(KernelError::Inconclusive);
@@ -489,7 +495,7 @@ impl KernelStore {
                     apply_preclassification_profile(&conn).map_err(map_unread_identity)?;
                     conn
                 }
-                OpenIdentity::Mismatch => return Err(KernelError::IdentityMismatch),
+                (OpenIdentity::Mismatch, _) => return Err(KernelError::IdentityMismatch),
             },
         };
         if let Some(hook) = hook.as_mut() {
@@ -507,6 +513,15 @@ impl KernelStore {
             &db_path,
             KernelError::Io,
         )?;
+
+        // The classification's connection is closed, so SQLite has read the log anew for the writer, and ends it at
+        // the first frame that reads wrong, with no error. A writer that sees less than the classification did would
+        // write over the frames behind. The store holds them, so this is a failed read and no verdict on it.
+        if recorded? > Some(Self::tip_on(&writer)?.max(0))
+            || log_frames(&writer).map_err(map_sqlite)? < classified_frames
+        {
+            return Err(KernelError::Io);
+        }
 
         activate_wal(&writer)?;
         // The lease directory is a mutable child of the root, so its epochs alone
@@ -1628,10 +1643,13 @@ pub fn kernel_baseline_digest() -> Result<&'static str, KernelError> {
 /// no read, and ahead of the connection, since closing a descriptor of the file drops this process's SQLite locks on
 /// it. A read that fails changes no answer: the check opens the path for itself and answers for the file it finds
 /// there.
+///
+/// Beside the identity stands the count of the log's frames that the check saw ([`log_frames`]), or -1 where the engine
+/// does not tell it, as of a log that this process may not write.
 fn classify_existing_family(
     path: &Path,
     read_ahead: impl FnOnce(&Path) -> std::io::Result<Sink>,
-) -> Result<OpenIdentity, KernelError> {
+) -> Result<(OpenIdentity, i64), KernelError> {
     let journal = suffix_path(path, "-journal");
     let irregular = |entry: &Path| fs::symlink_metadata(entry).is_ok_and(|found| !found.is_file());
     if irregular(&journal) {
@@ -1647,7 +1665,8 @@ fn classify_existing_family(
     if let Some(prepare) = BEFORE_CLASSIFICATION.take() {
         prepare(&conn);
     }
-    classify_open_kernel(&mut conn, expected_identity()?)
+    let identity = classify_open_kernel(&mut conn, expected_identity()?)?;
+    Ok((identity, log_frames(&conn).unwrap_or(-1)))
 }
 
 #[cfg(feature = "test-support")]
@@ -1698,8 +1717,8 @@ pub fn store_refused_by_its_record(root: &Path) -> Option<[PathBuf; 2]> {
         HeaderState::Pristine => 0,
         // No read ahead: this asks under no lease, and an open that failed at the check or behind it made the read.
         HeaderState::Kernel => match classify_existing_family(&store, |_| Ok(sink())).ok()? {
-            OpenIdentity::Exact { highest_commit } => highest_commit,
-            OpenIdentity::Mismatch => return None,
+            (OpenIdentity::Exact { highest_commit }, _) => highest_commit,
+            (OpenIdentity::Mismatch, _) => return None,
         },
     };
     let refused = recorded.map_or_else(
@@ -1890,13 +1909,17 @@ pub(super) fn checked_database_incarnation_id(
         .ok_or(KernelError::CorruptCanonicalRow)
 }
 
+/// Opens the writer of a store that stands. Until the fence is written through it its close moves no log, so a store
+/// that is refused ahead of that keeps its files as they are.
 pub(super) fn open_writer(path: &Path) -> rusqlite::Result<Connection> {
-    Connection::open_with_flags(
+    let writer = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE
             | OpenFlags::SQLITE_OPEN_CREATE
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
+    )?;
+    checkpoint_at_close(&writer, false)?;
+    Ok(writer)
 }
 
 /// Creates the database for a pristine root and applies the schema.
@@ -2014,7 +2037,8 @@ fn raise_writer_fence(conn: &mut Connection, epoch: u64) -> Result<(), KernelErr
     if raised != 1 {
         return Err(KernelError::Held);
     }
-    tx.commit().map_err(|_| KernelError::Io)
+    tx.commit().map_err(|_| KernelError::Io)?;
+    checkpoint_at_close(conn, true).map_err(|_| KernelError::Io)
 }
 
 /// Sets the durable fence to `epoch` regardless of what the database carried.
@@ -2036,7 +2060,8 @@ pub(super) fn stamp_writer_fence(conn: &mut Connection, epoch: u64) -> Result<()
     {
         return Err(KernelError::IdentityMismatch);
     }
-    tx.commit().map_err(|_| KernelError::Io)
+    tx.commit().map_err(|_| KernelError::Io)?;
+    checkpoint_at_close(conn, true).map_err(|_| KernelError::Io)
 }
 
 /// A pooled reader: query-only, with the kernel profile and [`READER_MMAP_BYTES`] of memory-mapped reads, opened
@@ -2495,7 +2520,7 @@ mod tests {
         };
         assert!(matches!(
             classify_existing_family(&store, failed),
-            Ok(OpenIdentity::Exact { .. })
+            Ok((OpenIdentity::Exact { .. }, _))
         ));
         assert!(read, "the classification made no read");
 

@@ -749,27 +749,155 @@ fn a_store_that_lost_an_acknowledged_commit_with_its_log_is_refused_and_a_whole_
     }
 }
 
+/// What the log of the test below holds: the keys of its commits, and the position of a write that adds no commit.
+fn commits_and_publication(root: &Path) -> (Vec<String>, i64) {
+    inspect(root, |conn| {
+        let sql = "SELECT operation_key FROM commit_log ORDER BY commit_seq";
+        let mut keys = conn.prepare(sql).unwrap();
+        let keys = keys.query_map([], |row| row.get(0)).unwrap();
+        let published =
+            "SELECT COALESCE(MAX(published_through_position),0) FROM outbox_publication";
+        let published = conn.query_row(published, [], |row| row.get(0));
+        (keys.map(Result::unwrap).collect(), published.unwrap())
+    })
+}
+
+/// One wrong read of the log inside an open costs that open alone. A process ended with its writes in the log, and the
+/// log's header or one of its frames reads as zeros from behind the comparison with the record to the end of the open,
+/// while SQLite reads the log for the writer, and truly again from then on. The open answers a failed read and leaves
+/// the store's file, its log and its record as they are; the next one holds each commit and the write behind them that
+/// adds none. Each read once more on a store whose process ended inside a checkpoint, which had moved the newest pages
+/// of `commit_log` and no other: with its log cut short that store holds the record's newest commit and not what the
+/// commit wrote. And each read of a commit once more beside a log of mode 0400, whose frames SQLite does not count for
+/// the comparison.
+///
+/// Rejects the open before this one, which wrote through the writer ahead of its comparison; a refused writer whose
+/// close moves the log; and a comparison of the newest commit alone, or of the count alone.
+#[test]
+fn a_log_that_reads_wrong_for_the_writer_costs_that_open_alone() {
+    use std::os::unix::fs::FileExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let written = dir.path().join("written");
+    let store = KernelStore::open(&written).unwrap();
+    for key in ["a", "b", "c"] {
+        commit_domain(&store, key).unwrap();
+    }
+    store.mark_outbox_published_through(1, 1).unwrap();
+    let whole = (["a", "b", "c"].map(String::from).to_vec(), 1);
+    let log = fs::read(wal_path(&written)).unwrap();
+    let transactions = log_transactions(&log);
+    let commits_end = transactions[transactions.len() - 2].end;
+    let page = u32::from_be_bytes(log[8..12].try_into().unwrap()) as usize;
+    let frames = (32..transactions.last().unwrap().end).step_by(24 + page);
+    let frames: Vec<_> = frames.map(|at| at..at + 24 + page).collect();
+    let commit_log_pages: Vec<u32> = inspect(&written, |conn| {
+        let sql = "SELECT rootpage FROM sqlite_schema WHERE tbl_name='commit_log' AND rootpage>0";
+        let mut pages = conn.prepare(sql).unwrap();
+        let pages = pages.query_map([], |row| row.get(0)).unwrap();
+        pages.map(Result::unwrap).collect()
+    });
+    let cut_checkpoint = |root: &Path| {
+        let file = fs::OpenOptions::new().write(true).open(core_path(root));
+        let file = file.unwrap();
+        for frame in &frames {
+            let number = u32::from_be_bytes(log[frame.start..][..4].try_into().unwrap());
+            if commit_log_pages.contains(&number) {
+                let at = u64::from(number - 1) * page as u64;
+                file.write_all_at(&log[frame.start + 24..frame.end], at)
+                    .unwrap();
+            }
+        }
+    };
+    let uncounted = |root: &Path| set_mode(&wal_path(root), 0o400);
+    let lays: [(&str, &dyn Fn(&Path), usize); 3] = [
+        ("whole", &|_| {}, log.len()),
+        ("in a checkpoint", &cut_checkpoint, log.len()),
+        ("uncounted", &uncounted, commits_end),
+    ];
+
+    let (mut reads, mut lost) = (0, Vec::new());
+    for (case, lay, end) in lays {
+        for read in std::iter::once(&(0..32)).chain(&frames) {
+            if read.end > end {
+                continue;
+            }
+            reads += 1;
+            let case = format!("{case}, zeros at {read:?}");
+            let root = dir.path().join(&case);
+            copy_family(&written, &root);
+            lay(&root);
+            let family = [core_path(&root), record_path(&root), wal_path(&root)];
+            let bytes = || {
+                family
+                    .each_ref()
+                    .map(|path| fs::read(path).unwrap_or_default())
+            };
+            let [file, record, _] = bytes();
+            let mut wrong = log.clone();
+            wrong[read.clone()].fill(0);
+            let opened = KernelStore::open_with_hook_for_test(&root, |phase| {
+                if phase == OpenPhase::BeforeFirstWrite {
+                    fs::write(wal_path(&root), &wrong).unwrap();
+                }
+            });
+            let opened = opened.map(drop);
+            let behind = bytes();
+            if opened != Err(KernelError::Io) || behind != [file, record, wrong] {
+                let left = behind[2].len();
+                lost.push(format!("{case}: {opened:?}, a log of {left} bytes"));
+                continue;
+            }
+            fs::write(wal_path(&root), &log).unwrap();
+            drop(KernelStore::open(&root).unwrap());
+            assert_eq!(commits_and_publication(&root), whole, "{case}");
+        }
+    }
+    let listed = lost.join("\n");
+    assert!(lost.is_empty(), "{} of {reads}:\n{listed}", lost.len());
+}
+
 /// A1: behind a close that follows a read on each pooled reader, `kernel.sqlite` alone holds every acknowledged
 /// commit, no log stands beside it, and the record names the last. A reader that has read nothing holds no lock, so
-/// without the reads a writer closed ahead of the readers would leave no log either.
+/// without the reads a writer closed ahead of the readers would leave no log either. So for the writer of a first open,
+/// of an open of a store that stands and of a restore: the two last hold their close off the log until they have
+/// raised the fence. Rejects one that goes on holding it off.
 #[test]
 fn a_clean_close_behind_a_read_leaves_every_commit_in_the_store_file_and_no_log() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = KernelStore::open(dir.path()).unwrap();
-    commit_domain(&store, "a").unwrap();
-    let committed = commit_domain(&store, "b").unwrap().commit_seq;
-    for _ in store.reader_mmap_sizes_for_test() {
-        assert_eq!(store.tip().unwrap(), committed);
+    for writer_of in [
+        "a first open",
+        "an open of a store that stands",
+        "a restore",
+    ] {
+        let (dir, backups) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut store = KernelStore::open(dir.path()).unwrap();
+        if writer_of == "an open of a store that stands" {
+            drop(store);
+            store = KernelStore::open(dir.path()).unwrap();
+        } else if writer_of == "a restore" {
+            set_mode(backups.path(), 0o700);
+            let request = kernel::BackupRequest {
+                destination_directory: backups.path().to_path_buf(),
+                deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
+                capture_pin_expires_at: None,
+            };
+            let backup = store.backup(request).unwrap().destination_path;
+            store.restore(&backup).unwrap();
+        }
+        commit_domain(&store, "a").unwrap();
+        let committed = commit_domain(&store, "b").unwrap().commit_seq;
+        for _ in store.reader_mmap_sizes_for_test() {
+            assert_eq!(store.tip().unwrap(), committed);
+        }
+        drop(store);
+        assert!(
+            !wal_path(dir.path()).exists(),
+            "a log stands behind the close of the writer of {writer_of}"
+        );
+        assert_eq!(recorded(dir.path()), committed, "{writer_of}");
+        let alone = tempfile::tempdir().unwrap();
+        fs::copy(core_path(dir.path()), core_path(alone.path())).unwrap();
+        assert_eq!(highest_commit(alone.path()), committed, "{writer_of}");
     }
-    drop(store);
-    assert!(
-        !wal_path(dir.path()).exists(),
-        "a log stands behind the close"
-    );
-    assert_eq!(recorded(dir.path()), committed);
-    let alone = tempfile::tempdir().unwrap();
-    fs::copy(core_path(dir.path()), core_path(alone.path())).unwrap();
-    assert_eq!(highest_commit(alone.path()), committed);
 }
 
 /// The open of an existing store reads its file through ahead of the page check, and no further than the pages that
@@ -2651,8 +2779,8 @@ fn a_root_left_in_the_dead_end_opens() {
     assert_eq!(highest_commit(&left), 1);
 }
 
-/// A store that is refused once its log is open, beside a sidecar that was read-only, loses no commit: the close of the
-/// refused writer moves the log into the store's file. The fence at its last epoch, itself in the log, refuses it.
+/// A store that is refused once its log is open, beside a sidecar that was read-only, loses no commit: the refused
+/// writer leaves the log as it is. The fence at its last epoch, itself in the log, refuses it.
 #[test]
 fn a_store_refused_behind_its_log_beside_a_read_only_sidecar_keeps_every_commit() {
     if rustix::process::geteuid().is_root() {
@@ -2675,13 +2803,17 @@ fn a_store_refused_behind_its_log_beside_a_read_only_sidecar_keeps_every_commit(
         drop(store);
         fs::write(family_path(&root, "-shm"), [0; 32_768]).unwrap();
         set_mode(&family_path(&root, suffix), 0o400);
+        let log = fs::read(wal_path(&root)).unwrap();
 
         assert_eq!(
             KernelStore::open(&root).unwrap_err(),
             KernelError::IdentityMismatch,
             "{suffix}"
         );
-        assert!(!wal_path(&root).exists(), "{suffix}: the log");
+        assert!(
+            fs::read(wal_path(&root)).unwrap() == log,
+            "{suffix}: the log"
+        );
         set_fence(&root, 41);
         drop(KernelStore::open(&root).unwrap());
         let commits: Vec<String> = inspect(&root, |conn| {

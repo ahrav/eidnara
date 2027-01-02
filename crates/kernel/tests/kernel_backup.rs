@@ -784,6 +784,45 @@ fn unrecoverable_restore_poisons_the_handle_then_reopen_rolls_the_family_back() 
     assert_eq!(insert_domain(&reopened, 3, Sensitivity::Normal), 3);
 }
 
+/// A restore that fails behind the displacement moves the live family back and opens it again. Where one frame of its
+/// log reads as zeros for that open, the family is refused ahead of a write, and the close of the refused writer leaves
+/// the log as it is: behind true reads the next open holds every commit. Rejects a refused writer whose close moves
+/// what it saw of the log into the store's file and removes the log.
+#[test]
+fn a_log_that_reads_wrong_on_a_restores_way_back_is_left_whole() {
+    let (root, destination) = (private_dir(), private_dir());
+    let store = KernelStore::open(root.path()).unwrap();
+    insert_domain(&store, 1, Sensitivity::Normal);
+    let backup = store.backup(request(destination.path())).unwrap();
+    insert_domain(&store, 2, Sensitivity::Normal);
+    let log = fs::read(root.path().join("kernel.sqlite-wal")).unwrap();
+    let mut wrong = log.clone();
+    wrong[32..32 + 24 + 4_096].fill(0);
+    let displaced = || {
+        let entries = destination_entries(root.path());
+        entries.into_iter().find(|entry| {
+            entry.is_dir() && entry.to_string_lossy().contains("kernel.sqlite.restore-")
+        })
+    };
+    let restored = store.restore_with_hook_for_test(&backup.destination_path, || {
+        fs::write(displaced().unwrap().join("kernel.sqlite-wal"), &wrong).unwrap();
+        let staged = destination_entries(root.path());
+        let staged = staged
+            .iter()
+            .find(|entry| entry.extension().is_some_and(|e| e == "tmp"));
+        fs::remove_file(staged.unwrap()).unwrap();
+    });
+    assert_eq!(restored, Err(KernelError::InvalidRestore));
+    drop(store);
+    let left = displaced().unwrap().join("kernel.sqlite-wal");
+    let behind = fs::read(&left).unwrap_or_default();
+    assert!(behind == wrong, "the log holds {} bytes", behind.len());
+
+    fs::write(&left, &log).unwrap();
+    let reopened = KernelStore::open(root.path()).unwrap();
+    assert_eq!(reopened.facts(1).unwrap().commit_seq, 2);
+}
+
 fn insert_domain_result(store: &KernelStore, index: i64) -> Result<i64, kernel::KernelError> {
     store
         .commit(intent(&format!("domain-{index}")), |envelope| {
