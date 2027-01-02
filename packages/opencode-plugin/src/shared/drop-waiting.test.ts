@@ -168,7 +168,8 @@ describe("drop-waiting", () => {
     });
 
     it("says in the question and in the receipt where the harness's sessions keep the words", async () => {
-        const inOpenCode = "until you delete the session in OpenCode.";
+        const inOpenCode =
+            "until you delete the session in OpenCode, where a deletion while Eidnara is off or taken out can be missed, or the store is removed.";
         const inPi =
             'until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".';
         for (const [harness, until, otherwise] of [

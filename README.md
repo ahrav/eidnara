@@ -1846,7 +1846,7 @@ this: its session file holds the newest summaries and keeps every message.
      deleted, and the log says so.
 
    Step 3 of [Taking Eidnara out](#taking-eidnara-out) says what to do about such a session. Where you changed your
-   `principal` or `host.connection_file` in that time, the deletion is made once the earlier one is back in your file. A
+   `principal`, `host.connection_file` or `OPENCODE_DB` in that time, the deletion is made once the earlier one is back. A
    session that is only in another database of OpenCode's, as one that `OPENCODE_DB` names, or only on another machine
    is not deleted by this. But take care with an older copy of OpenCode's database: where you put it at the file's path, as
    `cp` or an older snapshot of the disk does, and no session in it has an earlier time than its note, each session that

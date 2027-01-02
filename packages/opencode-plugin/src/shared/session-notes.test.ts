@@ -527,6 +527,192 @@ describe("a session that was not deleted", () => {
         expect(await atTheReturn()).toEqual([["ses_both", at("code")]]);
     });
 
+    const closes = (path: string) => {
+        chmodSync(path, 0o000);
+        return () => chmodSync(path, 0o700);
+    };
+
+    // Rejects a look that takes the other database for gone where it may not look for it.
+    test.skipIf(isRoot)(
+        "is left alone where the other database stands in a folder that is closed to it",
+        async () => {
+            mkdirSync(at("other"));
+            openCode(adds("ses_both"));
+            copyFileSync(database(), at("other", "copy.db"));
+            note(aProcess(), "ses_both");
+            sessionDb.closeReadOnlySessionDb();
+            process.env.OPENCODE_DB = at("other", "copy.db");
+            note(aProcess(), "ses_both");
+            delete process.env.OPENCODE_DB;
+            endProcess();
+            openCode(deletesSession("ses_both"));
+            const opens = closes(at("other"));
+            expect([await atTheReturn({ isOff: true }), filesIn("deletions")]).toEqual([[], []]);
+            opens();
+            rmSync(at("other"), { recursive: true });
+            expect(await atTheReturn()).toEqual([["ses_both", at("code")]]);
+        },
+    );
+
+    /** Finds a deletion while the daemon is off. */
+    async function found(): Promise<ReturnType<typeof aProcess>> {
+        openCode(adds("ses_gone"));
+        note(aProcess(), "ses_gone");
+        openCode(deletesSession("ses_gone"));
+        await atTheReturn({ isOff: true });
+        expect(filesIn("deletions")).toHaveLength(1);
+        return aProcess();
+    }
+
+    /** Behind a deletion that was found, each lays a state in which it is not to be sent, and answers with what ends that. */
+    const SPARED: [string, () => () => void][] = [
+        [
+            "a message of it turns up",
+            () => {
+                openCode(
+                    "PRAGMA foreign_keys = OFF; INSERT INTO message VALUES ('left', 'ses_gone');",
+                );
+                return () => openCode("DELETE FROM message;");
+            },
+        ],
+        [
+            "Eidnara notes it in another database",
+            () => {
+                openCode(makesDatabase() + adds("ses_gone"), at("copy.db"));
+                sessionDb.closeReadOnlySessionDb();
+                process.env.OPENCODE_DB = at("copy.db");
+                note(aProcess(), "ses_gone");
+                delete process.env.OPENCODE_DB;
+                sessionDb.closeReadOnlySessionDb();
+                return () => rmSync(at("copy.db"));
+            },
+        ],
+    ];
+
+    // Each rejects a send that goes by the finding alone, one that drops the deletion for good, and a hold of the project's
+    // messages for as long as the state lasts.
+    test.each(
+        SPARED,
+    )("is left alone where %s behind the finding, and is deleted once that is over", async (_, lay) => {
+        const later = await found();
+        const ends = lay();
+        await resendDeletions(later);
+        expect(later.asked).toEqual([]);
+        expect(filesIn("deletions")).toHaveLength(1);
+        expect(isDeletionOpen(later, at("code"))).toBe(false);
+        ends();
+        await resendDeletions(later);
+        expect(later.asked).toEqual([["ses_gone", at("code")]]);
+        expect(filesIn("deletions")).toEqual([]);
+    });
+
+    // Rejects a withdrawal that leaves the session with no note: a second deletion would be missed until the next start.
+    test("is deleted at its next deletion behind a withdrawn one, in the same process", async () => {
+        const its = { isOff: true };
+        const running = aProcess(its);
+        openCode(adds("ses_gone"));
+        await resendDeletions(running);
+        openCode(deletesSession("ses_gone"));
+        await resendDeletions(running);
+        expect(filesIn("deletions")).toHaveLength(1);
+        its.isOff = false;
+        openCode(adds("ses_gone"));
+        await resendDeletions(running);
+        expect([running.asked, filesIn("deletions"), noted()]).toEqual([[], [], ["ses_gone"]]);
+        openCode(deletesSession("ses_gone"));
+        await resendDeletions(running);
+        expect(running.asked).toEqual([["ses_gone", at("code")]]);
+    });
+
+    // Rejects a further root that is asked with the note of whatever database stands at the path by then.
+    test("keeps its note of another database that OpenCode uses by the time of the next root", async () => {
+        openCode(adds("ses_gone", at("tree", "api")));
+        copyFileSync(database(), at("copy.db"));
+        note(aProcess(), "ses_gone");
+        openCode(deletesSession("ses_gone"));
+        const later = aProcess();
+        const roots: string[] = [];
+        later.deleteSession = async (_, root) => {
+            if (roots.push(root) === 1) {
+                process.env.OPENCODE_DB = at("copy.db");
+                note(aProcess(), "ses_gone");
+            }
+            throw new HostCallError("terminal", "another root", "session_unresolved");
+        };
+        await resendDeletions(later);
+        expect(roots).toEqual([at("tree", "api"), at("tree")]);
+        expect(noted()).toEqual(["ses_gone"]);
+    });
+
+    // Rejects a hold that the look of another client ends, which found nothing of this one's.
+    test.skipIf(isRoot)(
+        "keeps what waits unread where its deletion could not be noted, whoever else looks",
+        async () => {
+            openCode(adds("ses_gone"));
+            const [ana, ben] = [aProcess({ person: "ana" }), aProcess({ person: "ben" })];
+            note(ana, "ses_gone");
+            openCode(deletesSession("ses_gone"));
+            spyOn(log, "warn").mockImplementation(() => {});
+            const deletions = join(getEidnaraStorageDir(), "deletions");
+            mkdirSync(deletions, { mode: 0o500 });
+            await resendDeletions(ana);
+            await resendDeletions(ben);
+            chmodSync(deletions, 0o700);
+            expect([ana, ben].map((one) => isDeletionOpen(one, at("code")))).toEqual([true, false]);
+            await resendDeletions(ana);
+            expect(ana.asked).toEqual([["ses_gone", at("code")]]);
+            expect(isDeletionOpen(ana, at("code"))).toBe(false);
+        },
+    );
+
+    // Rejects a look that goes on without a note that it may not read: the one of the session that tells of an older copy.
+    test.skipIf(isRoot)(
+        "is left alone where the note that tells of an older copy cannot be read",
+        async () => {
+            openCode(adds("ses_old"));
+            note(aProcess(), "ses_old");
+            endProcess();
+            copyFileSync(database(), aside());
+            openCode(adds("ses_new") + changesSession("ses_old", 60_000));
+            note(aProcess(), "ses_old");
+            const [name = ""] = filesIn("sessions");
+            note(aProcess(), "ses_new");
+            endProcess();
+            copyFileSync(aside(), database());
+            spyOn(log, "warn").mockImplementation(() => {});
+            const opens = closes(join(getEidnaraStorageDir(), "sessions", name));
+            expect([await atTheReturn(), filesIn("deletions")]).toEqual([[], []]);
+            const later = aProcess();
+            await resendDeletions(later);
+            expect(isDeletionOpen(later, at("code"))).toBe(true);
+            opens();
+            expect([await atTheReturn(), noted()]).toEqual([[], ["ses_old"]]);
+        },
+    );
+
+    // Rejects a time below zero that reads as that of an older copy, by which the notes of all that is gone would go.
+    test("is found behind a session whose time was no time, once that is mended", async () => {
+        openCode(adds("ses_gone") + adds("ses_odd"));
+        for (const id of ["ses_gone", "ses_odd"]) note(aProcess(), id);
+        openCode(`${deletesSession("ses_gone")} UPDATE session SET time_updated = -1;`);
+        spyOn(log, "warn").mockImplementation(() => {});
+        expect([await atTheReturn(), noted()]).toEqual([[], ["ses_gone", "ses_odd"]]);
+        openCode(changesSession("ses_odd", 0));
+        expect(await atTheReturn()).toEqual([["ses_gone", at("code")]]);
+    });
+
+    // Rejects a look that takes each file for a note whose name ends as one: a session that stands would have two, one of
+    // which the database seems to lack.
+    test("is left alone where a file of another name ends as its note does", async () => {
+        openCode(`${adds("ses_kept")} DELETE FROM message;`);
+        note(aProcess(), "ses_kept");
+        const [name = ""] = filesIn("sessions");
+        const file = (of: string) => join(getEidnaraStorageDir(), "sessions", of);
+        copyFileSync(file(name), file(name.replace("-", "-x-")));
+        expect([await atTheReturn({ isOff: true }), filesIn("deletions")]).toEqual([[], []]);
+        expect(noted()).toEqual(["ses_kept", "ses_kept"]);
+    });
+
     // Rejects a look that names the database by a second lookup of its path, and so takes the rows of a copy for those of
     // the database that is back in its place by then.
     test("is left alone where the file is replaced between its opening and its look", async () => {
@@ -544,7 +730,8 @@ describe("a session that was not deleted", () => {
                 return read(...opened);
             }),
         );
-        expect([await atTheReturn(), filesIn("deletions")]).toEqual([[], []]);
+        // With no daemon, what the look found would stand.
+        expect([await atTheReturn({ isOff: true }), filesIn("deletions")]).toEqual([[], []]);
         expect(looked).toHaveBeenCalled();
         openCode(deletesSession("ses_gone"));
         expect(await atTheReturn()).toEqual([["ses_gone", at("code")]]);
@@ -587,6 +774,11 @@ describe("a session that was not deleted", () => {
             }
             await resendDeletions(running);
             expect(isDeletionOpen(running, at("code"))).toBe(false);
+            // A failure that comes back behind a look that succeeded is told again.
+            chmodSync(at("data", "opencode"), 0o000);
+            await resendDeletions(running);
+            chmodSync(at("data", "opencode"), 0o700);
+            expect(warned).toHaveBeenCalledTimes(2);
         },
     );
 
