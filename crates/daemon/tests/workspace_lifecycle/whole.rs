@@ -121,12 +121,12 @@ async fn a_whole_file_gives_each_person_her_own_in_the_new_place() {
     }
 }
 
-/// A whole workspace past one page is asked in two, both of one state: behind an erase of a person's record between them the
-/// second answers the conflict, and so it does behind one that comes ahead of the page's row. The command then writes two
-/// files and their list. No page is given of a project of which nothing is stored but one without a row.
+/// A whole workspace past one page is asked in two, both of one state: where a person writes a memory of her own between
+/// them, or a person's is erased, the second answers the conflict. The command then writes two files and their list. A
+/// project of which nothing is stored has one page without a row.
 ///
-/// Rejects a state that is named by the workspace's own rows alone, whose second page lacks a row of the first without a
-/// word, and a read that stops at the first page.
+/// Rejects a state that is named by the workspace's own rows, also where it holds what is left out of everyone's, whose
+/// second page is of another memory than the first without a word, and a read that stops at the first page.
 #[tokio::test]
 async fn the_pages_of_a_whole_workspace_are_of_one_state_of_everyones_rows() {
     let roots = roots();
@@ -160,17 +160,22 @@ async fn the_pages_of_a_whole_workspace_are_of_one_state_of_everyones_rows() {
         (&json!(hers[BOUND - 1]), None)
     );
     assert_eq!(second["snapshot"], first["snapshot"]);
-    // What a route of nobody's judges is the same behind the erase.
-    let request = || commit(&project, "erase", vec![erase(&hers[7])]);
+    // Neither change is one of what a route of nobody's reads.
     let nobodys = own_export(&daemon, &project, None).await;
-    let answer = send_as(&daemon, &project, Some("alice"), request()).await;
-    assert_eq!(erased(&answer)["state"], "done", "{answer}");
-    assert_eq!(own_export(&daemon, &project, None).await, nobodys);
-    let moved = page(&daemon, &project, Some((next, &first))).await;
     let conflict = json!({"state": {"kind": "conflict", "reason": "known_as_of_advanced"}});
-    assert_eq!(moved, conflict);
-
     put_for(&daemon, &project, "bob", &["his".to_owned()]).await;
+    let moved = page(&daemon, &project, Some((next, &first))).await;
+    assert_eq!(moved, conflict);
+    let first = page(&daemon, &project, None).await;
+    let request = commit(&project, "erase", vec![erase(&hers[7])]);
+    let answer = send_as(&daemon, &project, Some("alice"), request).await;
+    assert_eq!(erased(&answer)["state"], "done", "{answer}");
+    let moved = page(&daemon, &project, Some((next, &first))).await;
+    assert_eq!(moved, conflict);
+    assert_eq!(own_export(&daemon, &project, None).await, nobodys);
+
+    let open = export_whole(&roots.from, &NAMED, &roots.file);
+    assert_eq!(open, refused("archive the workspace first"));
     set(&roots.from, "archive", &NAMED);
     let (status, told, said) = export_whole(&roots.from, &NAMED, &roots.file);
     let told: Value = serde_json::from_str(&told).expect("one line");
