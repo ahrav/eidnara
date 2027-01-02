@@ -601,6 +601,8 @@ export async function runSetup(
 
     /** An OpenCode release with which the daemon runs no model call. */
     let other: string | undefined;
+    /** Beside another release, whether the file names a daemon, which can have a copy that nobody sees from here. */
+    let isUnseen = false;
     const detection = detectOpenCode();
     if (detection.kind === "none") {
         s.stop("OpenCode not found");
@@ -633,9 +635,9 @@ export async function runSetup(
         const named = isRecord(host) ? host.connection_file : undefined;
         const copied = isOtherRelease ? copiedRelease("opencode", named) : undefined;
         if (version !== null && copied !== undefined) log.info(goesOnWithCopy(version, copied));
-        // A daemon that the file names can have a copy that nobody sees from here.
         const isPinned = version === null || version === QUALIFIED_OPENCODE_VERSION;
         if (!isPinned && copied === undefined && named === undefined) other = version;
+        isUnseen = !isPinned && named !== undefined;
         const versionWarning =
             version === null
                 ? `The OpenCode version could not be read, so setup cannot check it against OpenCode ${QUALIFIED_OPENCODE_VERSION}, the release the daemon's harness closure pins.`
@@ -810,10 +812,10 @@ export async function runSetup(
     const removeDcp = dcpDecision === "remove";
     const compactionTarget: CompactionPatch = !enabled
         ? {}
-        : eidnaraFolds
-          ? EIDNARA_FOLDS_COMPACTION
-          : off
-            ? {}
+        : off || (eidnaraFolds && isUnseen)
+          ? {}
+          : eidnaraFolds
+            ? EIDNARA_FOLDS_COMPACTION
             : NATIVE_FOLDS_COMPACTION;
 
     let conflictFix: ConflictResult | null = null;

@@ -538,13 +538,18 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
     });
 
-    it("a daemon that the user's file names can have its copy, so a model picked beside another release goes on as beside the pinned one", async () => {
+    // That daemon folds or it does not. Where nobody wrote a word, the plugin finds out, and OpenCode compacts else.
+    it.each([
+        ["nobody wrote", undefined, []],
+        ["is on, by a yes to the repair", { auto: true }, [true]],
+    ])("a model picked beside another release and a daemon that the user's file names turns no compaction off unasked: one that %s", async (_which, before, repair) => {
         reportVersion("1.19.5");
         writeFileSync(eidnaraConfig, '{ "host": { "connection_file": "/srv/connection.json" } }');
-        const prompts = new ScriptedPrompts([true, false, false], ["model", MODEL]);
+        writeFileSync(opencodeConfig, JSON.stringify({ compaction: before }));
+        const prompts = new ScriptedPrompts([true, false, false, ...repair], ["model", MODEL]);
         expect(await runSetup(false, { io: prompts })).toBe(0);
 
-        expect(readJson(opencodeConfig).compaction).toEqual({ auto: false, prune: false });
+        expect(readJson(opencodeConfig).compaction).toEqual(before && { auto: false });
         expect(prompts.transcript()).toContain(
             `Fold authority: Eidnara folds (summarizer chain: ${MODEL})`,
         );

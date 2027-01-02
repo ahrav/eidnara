@@ -53,8 +53,9 @@ writes:
   and with no copy from before, setup leaves both as they are and asks about no
   conflict: Eidnara folds nothing there. A `compaction.auto` that is `false` then
   is named with its file or variable, since nothing compacts a session. Where
-  `host.connection_file` names the daemon, setup cannot see its copies and goes
-  on as if it had one. Declining a
+  `host.connection_file` names the daemon, setup cannot see its copies: it turns
+  OpenCode's compaction off only by your yes to a conflict fix, and where nobody
+  set it, OpenCode compacts what Eidnara does not. Declining a
   conflict fix leaves both fields as they are. Where a fix takes opencode-dcp out or turns off hooks of oh-my-opencode,
   Enter means no, and Eidnara makes no summary in OpenCode until that conflict
   is gone; all else of it stays on. With `enabled: false`, setup leaves both fields as they are;
