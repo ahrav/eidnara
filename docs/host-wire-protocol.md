@@ -3166,8 +3166,8 @@ keeps a message's id makes another message for what the daemon remembers. Each p
 window, the newest 1,024 at most, ahead of its transform, so also where the transform then fails. The daemon remembers
 1,024 messages, in its process alone: for a new one it forgets the one that it came to know longest ago, and a deletion of
 the session takes nothing of this. A message that it does not remember counts as first met on the route of the pass that
-shows it, unless the store holds one of that id: in the session, once a route that names a principal has served the session,
-or in a principal's capture queue. Such a message counts as first met on that principal's route. Where it is so of several
+shows it, unless the store holds one of that id: in a session of this session id, once a route that names a principal has
+served that session, or in a principal's capture queue. Such a message counts as first met on that principal's route. Where it is so of several
 principals no pass records its uses, and where the store does not say none does until a later pass is told. A session records
 64 distinct paths at most while the daemon holds its recorded paths, which it does for the 256 sessions that recorded a
 path last and until it restarts; a path the store already holds for the session then takes one of a pass's eight places
