@@ -620,8 +620,10 @@ agent too, and then the sentence of the second row does not hold.
 
 No command of Eidnara sets up the second setup yet. An administrator can: the daemon's start takes your user number, the
 directory where you find the daemon, and your home, as [the wire document](docs/host-wire-protocol.md) gives it in its
-Sections 2 and 13.7. It needs Linux, and a second mount of your home that the daemon's user can read, that nobody can
-write through and that follows no link. What is different for you then:
+Sections 2 and 13.7. It needs Linux 5.12 or newer, and a second mount of your home: read-only, with `nosymfollow`, and
+id-mapped, so that your files are the daemon's user's there. The daemon refuses to start over a home that lacks either of
+the first two. Under systemd the mount needs a unit of its own ahead of the daemon's: one that the daemon's own unit
+makes does not stand for the daemon. What is different for you then:
 
 - Your sessions find the daemon by `host.connection_file` in your [configuration](#configuration), a gateway by
   `XDG_DATA_HOME`.
