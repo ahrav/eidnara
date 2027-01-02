@@ -1027,8 +1027,7 @@ fn gateway_serve(scan_bound: usize, own_root: Option<OwnRoot>, tools: Option<&To
         let notice = format!("eidnara-host gateway: {why}, so Bind answers daemon_unreachable\n");
         let _ = log.write_all(notice.as_bytes());
     }
-    let mut config = portable_gateway::GatewayConfig::new(connection_file)
-        .with_own_root(own_root, tools.is_some());
+    let mut config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(own_root);
     if let Ok(root) = host_runtime::data_dir_path(None) {
         config = config.with_data_root(&root);
     }
@@ -1194,7 +1193,7 @@ fn erase_record(erase: &portable_gateway::RecordErase, at: Option<OwnRoot>) -> i
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at, true);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
         let answer = runtime.inner.block_on(erase.send(&config));
         runtime.inner.shutdown_background();
         let answer = answer?;
@@ -1241,7 +1240,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder, at: Option<OwnRoot>) -> i
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at, true);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
         let settled = runtime.inner.block_on(order.send(&config));
         runtime.inner.shutdown_background();
         let (line, done) = settled?;
@@ -1284,7 +1283,7 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow, at: Option<OwnRoot>) -
     let read = (|| {
         let (_, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
-        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at, true);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
         let shown = runtime.inner.block_on(show.send(&config));
         runtime.inner.shutdown_background();
         let refused = |word: &str| format!("show refused with {word}");
@@ -1309,7 +1308,7 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport, at: Option<OwnRo
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at, true);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
         let sent = export.send(&config, print_line);
         let written = runtime.inner.block_on(sent);
         runtime.inner.shutdown_background();
@@ -1333,7 +1332,7 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport, at: Option<OwnRo
     let done = (|| -> Result<_, String> {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at, true);
+        let config = portable_gateway::GatewayConfig::new(connection_file).with_own_root(at);
         let imported = runtime.inner.block_on(import.send(&config));
         runtime.inner.shutdown_background();
         let imported = imported?;
@@ -1566,7 +1565,7 @@ fn own_root(directory: &str) -> Result<OwnRoot, String> {
 /// tool mode's launch the workspace and the principal.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
     match args {
-        ["--tools", bind, rest @ ..] if !asks_help(bind) => {
+        ["--tools", bind, rest @ ..] if !OPTIONS.contains(bind) => {
             let (deadline_ms, rest) = match rest {
                 ["--deadline-ms", ms, rest @ ..] => (ms.parse().ok(), rest),
                 _ => (Some(TOOL_DEADLINE_MS), rest),
@@ -5249,19 +5248,20 @@ mod tests {
             let expected = portable_gateway::ToolLaunch::new("b", deadline_ms);
             assert!(expected.is_some() && tools == expected, "{options:?}");
             // A gateway without the tool mode takes the two behind the deadline as the tool mode does.
-            let Ok(plain) = parse_gateway(options) else {
-                assert_eq!(options[0], "--deadline-ms");
-                continue;
-            };
-            let GatewayMode::Serve {
-                scan_bound,
-                own_root,
-                tools: None,
-            } = plain
-            else {
-                panic!("no plain gateway: {options:?}");
-            };
-            assert_eq!((scan_bound, own_root), (bound, folder), "{options:?}");
+            let plain = parse_gateway(options).ok().map(|mode| match mode {
+                GatewayMode::Serve {
+                    scan_bound,
+                    own_root,
+                    tools: None,
+                } => (scan_bound, own_root),
+                _ => panic!("no plain gateway: {options:?}"),
+            });
+            let has_deadline = options.contains(&"--deadline-ms");
+            assert_eq!(
+                plain,
+                (!has_deadline).then_some((bound, folder)),
+                "{options:?}"
+            );
         }
     }
 

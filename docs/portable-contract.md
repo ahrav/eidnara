@@ -2258,9 +2258,9 @@ says so.
   real path and nothing of a checkout above it. It is one project like any other, with its own memory, principals,
   receipts and workspace identity. So a host reaches what was kept for a plain folder before a `.git` came to stand above
   it, and where a Bind maps the checkout and a `reach` the folder, one gateway serves both, each under its own source. A
-  project file of the checkout above it that turns memory off turns it off for the directory too. That file counts as it
-  reads when the Bind or the `reach` maps the directory: one that gives no JSON object turns memory off, an absent one
-  sets nothing, and no earlier version stands in for it. In the gateway's tool mode a launch whose Bind comes to another
+  project file of the checkout above it that turns memory off turns it off for the directory too, unless the directory
+  holds a `.git` of its own. That file counts as it reads when the Bind or the `reach` maps the directory: one that gives
+  no JSON object turns memory off, an absent one sets nothing, and no earlier version stands in for it. In the gateway's tool mode a launch whose Bind comes to another
   root is refused with `directory_unresolved`. An operator gives the `eidnara-host workspace` commands the same word in
   the place of `--directory`; where this document speaks of such a command with or without `--directory`, one with
   `--own-root` has a directory. Without the option each Bind and each command reaches what it did, and where the

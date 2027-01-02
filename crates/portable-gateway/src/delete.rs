@@ -183,6 +183,7 @@ pub(crate) async fn open_for(
     workspace: &str,
     directory: Option<&str>,
 ) -> Result<Route, String> {
+    let config = &config.at_own_root();
     let bind = operator_bind(cause, workspace, directory);
     let identity =
         Identity::of(&bind).map_err(|_| refused_with(act, &word(&Refusal::MalformedRequest)))?;

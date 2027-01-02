@@ -181,6 +181,7 @@ async fn bind<D: Daemon>(
 ) -> io::Result<Option<(String, String)>> {
     let received = gateway.received();
     gateway.omits_references = true;
+    gateway.config.own_root_alone = true;
     let line = format!(r#"{{"bind":{bind}}}"#);
     let answered = answer(
         gateway,
@@ -192,6 +193,7 @@ async fn bind<D: Daemon>(
     .await;
     // A text that is no Bind reaches no Bind to take this.
     gateway.omits_references = false;
+    gateway.config.own_root_alone = false;
     let answered = answered?;
     let took = (gateway.clock)().saturating_duration_since(received.at);
     let mut answer: Map<String, Value> = serde_json::from_slice(&answered.line)?;

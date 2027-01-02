@@ -10,24 +10,46 @@ use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
 
-/// A directory that the operator named as the root of a project: its real path as the name led to it then.
+/// A directory that the operator named as the root of a project, and its real path as the name led to it then.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OwnRoot(PathBuf);
+pub struct OwnRoot {
+    named: PathBuf,
+    real: PathBuf,
+}
 
 impl OwnRoot {
-    /// Refuses what is no directory by its absolute path, in the words behind the option's name. A `..` is refused too: a
-    /// Bind takes it off the spelling, and the system follows it behind a link.
+    /// Refuses, in the words behind the option's name, what is no directory by its absolute path, a name of more than 4,096
+    /// bytes, and a real path that is not UTF-8. A `..` is refused too: a Bind takes it off the spelling, and the system
+    /// follows it behind a link.
     pub fn new(named: &str) -> Result<Self, &'static str> {
         let fits = named.len() <= portable_contract::MAX_DIRECTORY_BYTES;
         let is_plain = named.starts_with('/') && named.split('/').all(|part| part != "..");
         let real = (fits && is_plain).then(|| std::fs::canonicalize(named).ok());
-        (real.flatten())
-            .filter(|real| real.is_dir() && real.to_str().is_some())
-            .map(Self)
-            .ok_or(
-                "requires the absolute path of a directory, of at most 4096 bytes and without `..`",
-            )
+        let real = (real.flatten()).filter(|real| real.is_dir() && real.to_str().is_some());
+        let named = named.into();
+        real.map(|real| Self { named, real }).ok_or("requires the absolute path of a directory, of at most 4096 bytes and without `..`, whose real path is UTF-8")
     }
+
+    /// Whether a directory, spelled `lexical` and with the real path `real`, is reached by this one's name or path though
+    /// that leads elsewhere by now. Where the path does, all that lies where it leads counts as reached by it, since a
+    /// link of any name can go through it.
+    fn is_left_for(&self, lexical: &Path, real: &Path) -> bool {
+        let now = |at: &Path| match lexical == at {
+            true => Some(real.to_owned()),
+            false => std::fs::canonicalize(at).ok(),
+        };
+        let [name, path] =
+            [&self.named, &self.real].map(|at| now(at).filter(|now| *now != self.real));
+        (lexical.starts_with(&self.named) && name.is_some())
+            || path.is_some_and(|now| real.starts_with(now) || lexical.starts_with(&self.real))
+    }
+}
+
+/// Whether a workspace may come to `root`: to any, but under a configuration that takes its own root alone. The bytes are
+/// compared, since `Path` equality skips the `.` component of an unmapped root.
+fn takes(config: &GatewayConfig, root: &Path) -> bool {
+    let alone = config.own_root.as_ref().filter(|_| config.own_root_alone);
+    alone.is_none_or(|own| own.real.as_os_str() == root.as_os_str())
 }
 
 /// The directory under which every unmapped workspace's root lies; its presence refuses an unmapped Bind, or a `reach`
@@ -197,7 +219,7 @@ impl<'a> Identity<'a> {
             return None;
         };
         let (real, root) = real_and_root(directory, config)?;
-        (real != root).then_some(root)
+        (real != root && takes(config, &root)).then_some(root)
     }
 
     /// The internal session of the workspace, the principal and the host session.
@@ -231,11 +253,8 @@ impl<'a> Identity<'a> {
             }
             Statement::Unmapped => Ok(unmapped_root(self.workspace)),
         }?;
-        let alone = config.own_root.as_ref().filter(|_| config.own_root_alone);
-        let is_other = alone.is_some_and(|own| own.0 != root);
-        (!is_other)
-            .then_some(root)
-            .ok_or(Refusal::DirectoryUnresolved)
+        let is_taken = takes(config, &root);
+        is_taken.then_some(root).ok_or(Refusal::DirectoryUnresolved)
     }
 }
 
@@ -249,8 +268,8 @@ impl<'a> Identity<'a> {
 /// ahead of `realpathSync.native`, so `link/..` names the directory that holds the link. The search then starts at
 /// the real path and takes the first directory that holds an entry named `.git` that exists through links, as the
 /// plugins' `existsSync` tests it: a link named `.git` whose target is absent is no entry, and the search goes on
-/// above it. The directory that the operator named as a root of its own counts as one that holds such an entry, and once
-/// its real path leads elsewhere, no directory that is spelled by it is mapped.
+/// above it. The directory that the operator named as a root of its own counts as one that holds such an entry, and
+/// none is mapped that is reached by its name or its path once that leads elsewhere.
 fn mapped_root(directory: &Path, config: &GatewayConfig) -> Option<PathBuf> {
     real_and_root(directory, config).map(|(_, root)| root)
 }
@@ -267,11 +286,11 @@ fn real_and_root(directory: &Path, config: &GatewayConfig) -> Option<(PathBuf, P
         }
     }
     let real = std::fs::canonicalize(&lexical).ok()?;
-    let own_root = config.own_root.as_ref().map(|own| &*own.0);
-    let named = own_root.filter(|own| lexical.starts_with(own));
-    if named.is_some_and(|own| std::fs::canonicalize(own).ok().as_deref() != Some(own)) {
+    let own_root = config.own_root.as_ref();
+    if own_root.is_some_and(|own| own.is_left_for(&lexical, &real)) {
         return None;
     }
+    let own_root = own_root.map(|own| &*own.real);
     if !real.is_dir() {
         return None;
     }
@@ -301,7 +320,25 @@ mod tests {
 
     use serde_json::Value;
 
-    use super::{GatewayConfig, mapped_root, new_handle};
+    use super::{
+        GatewayConfig, Identity, OwnRoot, Refusal, mapped_root, new_handle, unmapped_root,
+    };
+
+    /// An unmapped workspace does not pass for the named folder where `Path` takes its root for the folder's: the two differ in
+    /// a `.` component. Rejects a comparison by components.
+    #[test]
+    fn an_unmapped_root_is_not_the_named_folder() {
+        let bind = crate::delete::operator_bind("show", "ws", None);
+        let real = unmapped_root("ws").components().collect::<PathBuf>();
+        let own_root = Some(OwnRoot {
+            named: real.clone(),
+            real,
+        });
+        let config = GatewayConfig::new("").with_own_root(own_root).at_own_root();
+        let config = config.with_reserved_probe("/proc/no-such-entry");
+        let refused = Identity::of(&bind).unwrap().resolved(&config);
+        assert_eq!(refused, Err(Refusal::DirectoryUnresolved));
+    }
 
     /// ID1: every character of a handle comes from the random source. Across 32 handles no position holds one
     /// value alone, which a handle with a fixed part would; a random position does so once in 16^31 runs.

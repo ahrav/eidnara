@@ -453,7 +453,7 @@ pub(crate) fn below_root(answered: &Answered, config: &GatewayConfig) -> Option<
 }
 
 /// It names no path.
-const BELOW_ROOT: &str = "This binding serves the memory of the root above the mapped directory. What is kept for the directory by itself, as from before a .git stood above it, is counted by `eidnara-host workspace show --workspace any --own-root <directory>` and served by a gateway that is started with --own-root <directory>.";
+const BELOW_ROOT: &str = "This binding serves the memory of the root above the mapped directory. What is kept for the directory by itself, as from before a .git stood above it, is counted by `eidnara-host workspace show --workspace any --own-root <folder>` and served by a gateway that is started with --own-root <folder>, where <folder> is the directory's absolute path without `..`.";
 
 /// The refusal of a line that version 1 does not define.
 #[derive(Serialize)]

@@ -355,13 +355,18 @@ impl GatewayConfig {
 
     /// The same configuration with the directory of `own_root` as the root of a project, as if it held a `.git` entry: a
     /// directory mapped at or below it, with no nearer `.git`, is the project there and not that of a checkout above it.
-    /// Under `alone`, for an operator's act and for a tool server, which no `reach` can take there later, each workspace
-    /// that comes to another root is refused with `directory_unresolved`, ahead of a call to the daemon.
-    pub fn with_own_root(self, own_root: Option<OwnRoot>, alone: bool) -> Self {
+    /// An operator's act and [`serve_tools`], which no `reach` can take there later, refuse each workspace that comes to
+    /// another root with `directory_unresolved`, ahead of a call to the daemon.
+    pub fn with_own_root(self, own_root: Option<OwnRoot>) -> Self {
+        Self { own_root, ..self }
+    }
+
+    /// The same configuration for an operator's act.
+    fn at_own_root(&self) -> Self {
+        let own_root_alone = true;
         Self {
-            own_root,
-            own_root_alone: alone,
-            ..self
+            own_root_alone,
+            ..self.clone()
         }
     }
 
