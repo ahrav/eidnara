@@ -3175,20 +3175,27 @@ async fn a_named_persons_file_is_listed_in_no_session_that_names_nobody() {
     assert_eq!(listed, wanted);
 }
 
-/// A session that this process has seen under a name goes by the time rule though no store has a sign of anybody: a route
-/// of hers closed there, and no pass of hers was accepted. What was made by that close is listed for nobody, and what is
-/// made behind it is. While her route is open nothing is. Rejects a daemon that asks the stores alone.
+/// In a session that went by a name no file is noted once the name is taken out, also where no pass of hers was accepted and
+/// no store has a sign of anybody: this process has seen her route there, open or closed. A new session has its file noted,
+/// with the word that no name was set. Rejects a daemon that asks the stores alone.
 #[tokio::test]
-async fn a_named_route_that_left_no_sign_keeps_what_was_typed_by_its_close() {
+async fn a_session_that_went_by_a_name_notes_no_file_though_no_store_has_a_sign_of_it() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
     let mut recorded = Vec::new();
-    for (at, (hers, is_old)) in [("closed", true), ("closed", false), ("open", false)]
-        .into_iter()
-        .enumerate()
+    for (at, (hers, is_old)) in [
+        ("closed", true),
+        ("closed", false),
+        ("open", false),
+        ("never", false),
+    ]
+    .into_iter()
+    .enumerate()
     {
         let session = format!("s{at}");
-        let binding = persons_binding(&project, "pi", Some("alice"), &session);
-        handler.bind_route(test_route(WRITER), binding);
+        if hers != "never" {
+            let binding = persons_binding(&project, "pi", Some("alice"), &session);
+            handler.bind_route(test_route(WRITER), binding);
+        }
         if hers == "closed" {
             handler.unbind_route(test_route(WRITER));
         }
@@ -3206,8 +3213,9 @@ async fn a_named_route_that_left_no_sign_keeps_what_was_typed_by_its_close() {
     }
     let wanted = [
         ("closed", true, 0),
-        ("closed", false, 1),
+        ("closed", false, 0),
         ("open", false, 0),
+        ("never", false, 1),
     ];
     assert_eq!(recorded, wanted);
     let rows = decision_rows(&handler);
