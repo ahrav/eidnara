@@ -1077,6 +1077,20 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
     assert_eq!(repaired.transient_tools, listed(&[VAULT]));
     let is_told = warnings.iter().any(|warning| warning.contains("transient"));
     assert!(!is_told, "{warnings:?}");
+
+    // A broken file behind a whole one that held the list to the session's end lists every tool to the end too, though
+    // its own text names no scope: of the two documents that stand for the file the wider scope holds.
+    let cache = Mutex::default();
+    let load = |text: &str| {
+        std::fs::write(&file, text).unwrap();
+        config::ConfigCache::load_for_project(&cache, &*reader, project.path()).0
+    };
+    let held = r#"{ "retention": { "transient_tools": ["vault"], "transient_scope": "session" } }"#;
+    assert_eq!(load(held).transient_tools, to_the_end(&[VAULT]));
+    assert_eq!(
+        load("{").transient_tools,
+        TransientTools::read(None, true).0
+    );
 }
 
 /// A file that cannot be looked up is none that was read, though the file beside it gives an opt-out that holds. Nobody
