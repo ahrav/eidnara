@@ -266,6 +266,31 @@ test.each([
             for (const given of [PRINTED, HELD, "cat ledger", "harbor://"])
                 expect(text).not.toContain(given);
         for (const message of shown) expect(wordsIn(message)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+        // Beside its typed line, the part of a command whose text ran a shell line says that one ran, whatever the list says:
+        // the daemon shows that text as not typed. Rejects the record on a command that ran none, whose part stays as it was
+        // to the byte, a look at the template alone, and a template that cannot be read whose command is marked or fails.
+        const partOf = async (command: string, typed?: string) =>
+            (await run("ses-h", command, typed))[0];
+        const body = (typed = "words") => ({
+            type: "text",
+            text: `Sum up ${PRINTED} and ${typed}`,
+        });
+        const noted = (typed: string, ran?: true) =>
+            enabled
+                ? { metadata: { "eidnara-typed": typed, ...(ran && { "eidnara-typed-ran": ran }) } }
+                : {};
+        const typedLine = "!`cat ledger`";
+        expect([
+            await partOf("pier"),
+            await partOf("plain", typedLine),
+            await partOf("plain"),
+            await partOf("trap"),
+        ]).toEqual([
+            { ...body(), ...noted("/pier words", true) },
+            { ...body(typedLine), ...noted(`/plain ${typedLine}`, true) },
+            { ...body(), ...noted("/plain words") },
+            { ...body(), ...noted("/trap words") },
+        ]);
     } finally {
         logs.restore();
         __blankScreenForTest();

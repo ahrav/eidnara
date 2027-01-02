@@ -72,6 +72,7 @@ import {
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
 import { flushLogger, log, sessionLog } from "./shared/logger";
+import { markShellLineRan } from "./shared/memory-capture";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { TYPE_COMPACT } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
@@ -664,13 +665,15 @@ const server: Plugin = async (ctx) => {
                 showHostToast(ctx.client, { ...off, message });
                 stopHandledCommand(input.command, `${off.title}\n\n${message}`);
             }
-            tellKept(input.sessionID, SHELL_LINE_KEPT, () => {
+            const ran = () => {
                 // One of Eidnara's own commands takes the typed words as they stand, so what a line in them printed is lost.
                 if (Object.hasOwn(getEidnaraBuiltinCommands(), input.command)) return false;
                 const template = hostConfig?.command?.[input.command]?.template;
                 return SHELL_LINE.test(`${template} ${input.arguments}`);
-            });
+            };
+            tellKept(input.sessionID, SHELL_LINE_KEPT, ran);
             await eidnara?.["command.execute.before"]?.(input, output);
+            markShellLineRan(output.parts, ran);
         },
         "chat.message": async (input, output) => {
             notifyHomeDirectory();

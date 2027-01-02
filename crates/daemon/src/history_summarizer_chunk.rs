@@ -1465,7 +1465,8 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
                 // A shell line's command is the user's own, whatever it holds.
                 let cleaned = if message.role == "user" && !block.transient {
                     if marks && let Some(range) = not_typed_range(block, has_a_prompt) {
-                        with_a_mark(text, range)
+                        let typed = crate::harness_sources::line_of_a_command_that_ran(&block.wire);
+                        clean_user_text(typed.unwrap_or_default()) + " " + &with_a_mark(text, range)
                     } else {
                         clean_user_text(&shown)
                     }
@@ -1499,13 +1500,14 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
 
 /// Where the text of `block`, of a message under the user's role, holds what nobody typed: by the record of its origin, never by its words.
 /// It is not asked of a withheld block, whose shown text is another. What a run was started with, the body of a command and a comment are
-/// what a person asked for, and have no such range. A prompt that a person types in the form of an attachment has the plugin's record of
+/// what a person asked for, and have no such range, but for a command whose text ran a shell line, which is not typed whole. A prompt that a person types in the form of an attachment has the plugin's record of
 /// one too, so that record counts where `has_a_prompt` says that the message holds another.
 fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Range<usize>> {
     if let Some(output) = block.wire.shell_output.as_deref() {
         return block.text().get(output.clone()).map(|_| output.clone());
     }
-    (is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())
+    let ran = crate::harness_sources::line_of_a_command_that_ran(&block.wire).is_some();
+    (ran || is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())
 }
 
 /// Whether the harness, an extension or another plugin added the text of `block`. The codec says the first two. The plugin's marker stands
