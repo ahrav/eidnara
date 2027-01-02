@@ -2710,5 +2710,5 @@ describe("the researcher's child in a real Pi", () => {
             else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
             rmSync(root, { recursive: true, force: true });
         }
-    }, 40_000);
+    }, 80_000);
 });

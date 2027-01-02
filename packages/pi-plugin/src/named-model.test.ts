@@ -87,7 +87,7 @@ it("leaves a child that was started for no named model alone", () => {
     expect(sends(undefined, "anthropic", "claude-opus-5-5")).toBe(true);
 });
 
-/** Some of the models that Pi 1.10.0 lists, and three that a user's own list can hold. */
+/** Some of the models that Pi 1.10.0 lists, and some that a user's own list can hold. */
 const LISTED = [
     ["anthropic", "claude-haiku-4-5", "Claude Haiku 4.5 (latest)"],
     ["anthropic", "claude-haiku-4-5-20251001", "Claude Haiku 4.5"],
@@ -96,6 +96,12 @@ const LISTED = [
     ["own", "twice-1", "Twice"],
     ["own", "twice-2", "Twice"],
     ["own", "other", "twice-1"],
+    // Pi lists the models of an OpenAI login under a provider of its own.
+    ["openai", "gpt-6.2-sol", "GPT-6.2 Sol"],
+    ["openai-codex", "gpt-6.2-sol", "GPT-6.2 Sol"],
+    ["openai", "writer-a", "Writer"],
+    ["openai-codex", "writer-b", "Writer"],
+    ["openai-codex", "login-1", "Login Alone"],
 ].map(([provider, id, name]) => ({ provider, id, name }));
 
 it.each([
@@ -105,6 +111,9 @@ it.each([
     ["a title of two models", "own/Twice", "own/Twice"],
     ["an id that is another model's title", "own/twice-1", "own/twice-1"],
     ["a title of another provider", "own/Claude Opus 5", "own/Claude Opus 5"],
+    ["a title under both names of OpenAI", "openai/GPT-6.2 Sol", "openai/gpt-6.2-sol"],
+    ["a title with another id under each", "openai/Writer", "openai/Writer"],
+    ["a title under the other name alone", "openai/Login Alone", "openai/login-1"],
     ["an id", "Anthropic/claude-opus-5", "Anthropic/claude-opus-5"],
 ])("gives the id for a whole title alone: %s", (_what, named, expected) => {
     expect(withIdForTitle(named, { getAll: () => LISTED as never })).toBe(expected);

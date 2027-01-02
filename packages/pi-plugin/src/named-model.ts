@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { modelRefLookupOrder } from "@eidnara/opencode/shared/harness-provider-map";
 import { isNamedModel } from "../../../crates/host-runtime/assets/pi-model_execution-extension.mjs";
 
 /** The model that the runner started a child for, with its provider where the settings name one. */
@@ -9,19 +10,23 @@ export const ANOTHER_MODEL_STATUS = 86;
 /**
  * The `provider/id` of the one listed model whose whole title `named` gives, and otherwise `named` as it is. Pi itself
  * takes Claude Opus 5.5 for the title "Claude Opus 5". A model with the id `named` fits too, so a title never hides it.
- * The provider stays as it is written, since the runner maps `openai` to another one and `OpenAI` to none.
+ * The provider stays as it is written, and the runner can start the child under its other name. So the lists of both are
+ * read, and a title that stands for another id in each stays as it is.
  */
 export function withIdForTitle(
     named: string,
     registry: Pick<ExtensionContext["modelRegistry"], "getAll">,
 ): string {
-    const wanted = named.toLowerCase();
-    const [model, another] = registry
+    const wanted = modelRefLookupOrder(named).map((ref) => ref.toLowerCase());
+    const found = registry
         .getAll()
-        .filter(({ provider, id, name }) =>
-            [id, name].some((text) => `${provider}/${text}`.toLowerCase() === wanted),
+        .flatMap(({ provider, id, name }) =>
+            [id, name]
+                .filter((text) => wanted.includes(`${provider}/${text}`.toLowerCase()))
+                .map((text) => named.slice(0, -text.length) + id),
         );
-    return model && !another ? `${named.slice(0, model.provider.length)}/${model.id}` : named;
+    const [ref, another] = new Set(found);
+    return another === undefined ? (ref ?? named) : named;
 }
 
 /**
