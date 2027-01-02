@@ -360,15 +360,16 @@ function newestPiSession(of: Harness): string | undefined {
     return newest && join(sessions, newest.name);
 }
 
-/** Whether the newest summary in Pi's own file of the session is one that Pi made. The screen shows both kinds alike. */
-function isPisOwnSummary(of: Harness): boolean {
+/** Who made the newest summary in Pi's own file of the session, if there is one. Pi's screen shows both kinds alike. */
+function summarizedBy(of: Harness): "Eidnara" | "Pi" | undefined {
     const file = newestPiSession(of);
-    if (file === undefined) return false;
-    const newest = readFileSync(file, "utf8")
+    const newest = (file === undefined ? "" : readFileSync(file, "utf8"))
         .split("\n")
         .filter((line) => line.startsWith('{"type":"compaction"'))
         .at(-1);
-    return newest !== undefined && !newest.includes("<session-history>");
+    if (newest === undefined) return undefined;
+    const { summary } = JSON.parse(newest) as { summary: string };
+    return summary.startsWith("<session-history>") ? "Eidnara" : "Pi";
 }
 
 /** Words without the white space and the frame that a screen puts between them. */
@@ -727,14 +728,12 @@ async function readUntilSummarized(of: Harness, session: Session): Promise<void>
                 `nothing made room: behind ${n} chapters a request has ${tokens} tokens, and the model takes ${WINDOW}`,
             );
         const summary = model?.folded(1, dockOf(of.key, 1));
-        const byPi = model?.hasPisOwn() ?? isPisOwnSummary(of);
-        if (
-            summary === undefined &&
-            !byPi &&
-            (model !== undefined || session.summaryOnScreen() === undefined)
-        )
-            continue;
-        if (byPi) {
+        // A real model's requests are not seen here. What OpenCode's screen shows is Eidnara's own count.
+        const ofReal = of.key === "pi" ? summarizedBy(of) : session.summaryOnScreen() && "Eidnara";
+        const ofScript = model?.hasPisOwn() ? "Pi" : summary && "Eidnara";
+        const by = model === undefined ? ofReal : ofScript;
+        if (by === undefined) continue;
+        if (by === "Pi") {
             report.note("the session now has a summary that Pi made by itself");
             if (!hasNoRunner)
                 throw new Red("Pi summarized the session by itself, and Eidnara did not");
