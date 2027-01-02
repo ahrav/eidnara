@@ -496,7 +496,7 @@ fn maintenance_slice(
     Ok(Some(advanced))
 }
 
-/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the Memory Store's log is truncated where the mark of a cleared text stands, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step, but for the one page of the commit log that the asked reclaim reads; `None` means it fired, and the steps already taken keep their effects.
+/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the words that a note's last write replaced go from their copies, the Memory Store's log is truncated where the mark of a cleared text stands, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step, but for the one page of the commit log that the asked reclaim reads; `None` means it fired, and the steps already taken keep their effects.
 pub fn sweep_and_sample(
     store: &MemoryStore,
     kernel: Option<&kernel::KernelStore>,
@@ -551,6 +551,13 @@ pub fn sweep_and_sample(
     match store.sweep_memory_captures(now_ms) {
         Ok(ended) => advanced |= ended > 0,
         Err(error) => reportln!("daemon: the capture queue could not be pruned: {error}"),
+    }
+    if cancelled() {
+        return None;
+    }
+    // Nobody waits for this one either. One call takes them all, so what it took earns no early pass. The truncation behind it takes the words out of the log.
+    if let Err(error) = store.drop_replaced_note_texts() {
+        reportln!("daemon: the replaced words of the notes could not be taken out: {error}");
     }
     if cancelled() {
         return None;
@@ -1654,8 +1661,8 @@ mod tests {
         assert_eq!(of_the_daemon, [line, line], "{logged:?}");
     }
 
-    /// The truncation is the fifth step of a pass with no Kernel, and the pass asks for a cancellation ahead of it: a
-    /// shutdown behind four steps leaves the log its bytes, and one behind five finds it truncated. It fails a pass that
+    /// The truncation is the sixth step of a pass with no Kernel, and the pass asks for a cancellation ahead of it: a
+    /// shutdown behind five steps leaves the log its bytes, and one behind six finds it truncated. It fails a pass that
     /// truncates and then asks, so that a shutdown waits for a reader.
     #[test]
     fn a_pass_asks_for_a_cancellation_ahead_of_the_truncation() {
@@ -1674,8 +1681,8 @@ mod tests {
             let log = std::fs::metadata(dir.path().join("memory.sqlite-wal"));
             log.unwrap().len()
         };
-        assert!(log_bytes_behind(4) > 0);
-        assert_eq!(log_bytes_behind(5), 0);
+        assert!(log_bytes_behind(5) > 0);
+        assert_eq!(log_bytes_behind(6), 0);
     }
 
     /// The next pass begins 5 seconds behind the end of one that expired a message, and 30 seconds behind one that did no work.
