@@ -605,7 +605,7 @@ describe("createToolRegistry — what serves a memory that the tool wrote", () =
             buildRegistry({ prompt_surface } as Partial<EidnaraPluginConfig>).eidnara_memory
                 .description;
         expect(described({ default: "light" })).toBe(
-            "For eidnara_memory users, create one durable project claim with category and content; revise, archive, or merge claims by opaque object id, or get up to twenty object ids. No token is passed; revise and merge return the survivor's id. list remains memory_classifier-only, so primary agents must NEVER assume bulk-list access.",
+            "For eidnara_memory users, create one durable project claim with category and content; revise, archive, or merge claims by opaque object id, or get up to twenty object ids. No token is passed; revise and merge return the survivor's id. list remains memory_classifier-only, so primary agents must NEVER assume bulk-list access. A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule.",
         );
         for (const preset of ["full", "light"]) {
             expect(
