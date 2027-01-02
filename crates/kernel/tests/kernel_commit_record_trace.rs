@@ -11,14 +11,14 @@
 //! the store makes the record's; of any other thread's, only a sync of the record or of a whole file system is looked
 //! for, and it fails the test. A write or an open by a call outside those read shows as a missing event; a write
 //! through a mapping of the file, a sync of that mapping and a file made synchronous by a flag of its inode are not
-//! seen. The calls carry the names that x86-64 Linux gives them, so the tests are built for that target alone, as the
-//! tree's other traced tests are.
+//! seen. The calls carry the names that Linux gives them: on x86-64 a path alone goes to `mkdir` and `unlink`, and
+//! ARM64 has `mkdirat` and `unlinkat` for it, from the working directory.
 //!
 //! ```text
 //! cargo test --locked -p kernel --all-features --test kernel_commit_record_trace
 //! ```
 
-#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![cfg(all(target_os = "linux", target_env = "gnu"))]
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -30,7 +30,7 @@ const SCRATCH: &str = "EIDNARA_COMMIT_RECORD_TRACE_SCRATCH";
 
 /// The calls a trace records: every sync, the writes, and the calls that open, link, move or remove an entry.
 const CALLS: &str = "fsync,fdatasync,sync_file_range,syncfs,sync,write,pwrite64,openat,unlink,unlinkat,renameat,\
-                     renameat2,linkat,mkdir";
+                     renameat2,linkat,mkdir,mkdirat";
 
 const RECORD: &str = "acknowledged-commits";
 const PUBLISHED: &str = ".acknowledged-commits.tmp becomes acknowledged-commits";
@@ -144,8 +144,9 @@ fn event(line: &str, scratch: &str) -> Option<String> {
     }
     let root = format!("{scratch}/root");
     // An operand that names a file is a path in quotes or a descriptor with its path, as `7</a/path>`, which a file
-    // with no name left carries as `7</a/path>(deleted)`.
-    let named = operands.split(", ").filter_map(|operand| {
+    // with no name left carries as `7</a/path>(deleted)`. The working directory, `AT_FDCWD</a/path>`, names none.
+    let operand = |operand: &&str| !operand.starts_with("AT_FDCWD");
+    let named = operands.split(", ").filter(operand).filter_map(|operand| {
         let path = match operand.strip_prefix('"') {
             Some(quoted) => quoted.strip_suffix('"'),
             None => {
@@ -156,7 +157,7 @@ fn event(line: &str, scratch: &str) -> Option<String> {
         Some(entry(path?, &root))
     });
     Some(match (name, named.collect::<Vec<_>>().as_slice()) {
-        ("mkdir", [made]) => {
+        ("mkdir" | "mkdirat", [made]) => {
             let step = made.strip_prefix(scratch)?.strip_prefix('/')?;
             step.starts_with("step ").then(|| step.to_string())?
         }
@@ -173,7 +174,9 @@ fn event(line: &str, scratch: &str) -> Option<String> {
             format!("open {entry} for synced writes")
         }
         ("openat", ["the directory", entry]) => format!("open {entry}"),
-        ("unlink", [entry]) | ("unlinkat", ["the directory", entry]) => format!("remove {entry}"),
+        ("unlink" | "unlinkat", [entry]) | ("unlinkat", ["the directory", entry]) => {
+            format!("remove {entry}")
+        }
         // A move inside the root, one out of it into a directory it holds, and one back.
         ("renameat" | "renameat2" | "linkat", ["the directory", from, "the directory", to]) => {
             format!("{from} becomes {to}")
@@ -222,7 +225,7 @@ impl Trace {
         let scratch = directory.to_str().unwrap();
         // The thread that marks the steps makes every call that a test judges: the store's own, on its caller. A
         // sync of the record on any other thread would stand outside those steps, so none may be there.
-        let marks = format!("mkdir(\"{scratch}/step ");
+        let marks = format!("\"{scratch}/step ");
         let threads = std::fs::read_dir(&calls).expect("the trace");
         let (marked, others): (Vec<_>, Vec<_>) = threads
             .map(|thread| std::fs::read_to_string(thread.unwrap().path()).unwrap())

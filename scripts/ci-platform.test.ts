@@ -28,11 +28,12 @@ const entries = readFileSync(join(ROOT, LIST), "utf8")
 test("each line of the list names a test that the repository has", () => {
     const manifest = readFileSync(join(ROOT, "packages/e2e-tests/mode-manifest.json"), "utf8");
     const sources = [...new Glob("crates/*/tests/*.rs").scanSync(ROOT)];
+    const sourceOf = (name = "") => sources.find((path) => path.endsWith(`/tests/${name}.rs`));
     const installed = ["crates/daemon/tests/lifecycle_cli.rs", "crates/host-runtime/tests/harness_closure.rs"]
         .map((path) => readFileSync(join(ROOT, path), "utf8"))
         .join("\n");
     const has: Record<string, (name: string) => boolean> = {
-        test: (name) => sources.some((path) => path.endsWith(`/tests/${name}.rs`)),
+        test: (name) => sourceOf(name) !== undefined,
         crate: (name) => existsSync(join(ROOT, "crates", name, "Cargo.toml")),
         installed: (name) => installed.includes(`fn ${name}(`),
         "end-to-end": (name) => manifest.includes(`"${name}"`),
@@ -41,7 +42,7 @@ test("each line of the list names a test that the repository has", () => {
     const only = entries.filter(([kind]) => kind === "only");
     const others = entries.filter(([kind]) => kind !== "only");
     expect(others.filter(([kind = "", name = "", ...rest]) => rest.length > 0 || !has[kind]?.(name))).toEqual([]);
-    const listed = others.filter(([kind]) => kind === "test").map(([, name]) => `crates/daemon/tests/${name}.rs`);
+    const listed = others.filter(([kind]) => kind === "test").map(([, name]) => sourceOf(name) ?? "");
     const text = listed.map((path) => readFileSync(join(ROOT, path), "utf8")).join("\n");
     const targets = PLATFORMS.map((row) => row.target);
     for (const [, target = "", name, ...reason] of only) {

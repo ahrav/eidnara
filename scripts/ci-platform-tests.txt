@@ -29,6 +29,11 @@ test portable_gateway_full_volume_log
 test portable_gateway_start_read_fault
 test portable_gateway_thread_shortage
 test portable_gateway_slow_store
+# The contract's cases through a program, and on its pinned build.
+test release
+test through_program
+# What the Kernel's store asks of the file system, by `strace`.
+test kernel_commit_record_trace
 
 # These start the daemon of another build, which is the contract's pinned one, a
 # program for x64. ARM64 has none before its first release. Then the package of
@@ -38,6 +43,9 @@ only linux-x64-gnu the_pinned_build_refuses_a_well_formed_capture_under_its_requ
 only linux-x64-gnu a_gateway_of_another_build_at_this_builds_daemon_is_refused_by_its_word_or_reads_the_store no build of an earlier release
 only linux-x64-gnu this_build_names_the_daemon_of_another_build_and_opens_no_route_on_it no build of an earlier release
 only linux-x64-gnu a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one no build of an earlier release
+only linux-x64-gnu the_pinned_build_binds_and_refuses_as_the_contract_says no build of an earlier release
+only linux-x64-gnu the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists no build of an earlier release
+only linux-x64-gnu the_pinned_build_has_one_program_through_a_program_and_behind_another_launcher no build of an earlier release
 
 # The ring between two processes, and the host that serves it.
 crate shm-transport
