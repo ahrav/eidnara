@@ -2085,6 +2085,12 @@ fn tells_of(said: &str, fact: &str) -> bool {
         || (2 * shared.len() >= stated.len() && !threes(said).is_disjoint(&threes(fact)))
 }
 
+/// Whether `said` shares content words with the stored text `fact` and does not tell of its fact ([`tells_of`]), as by one
+/// pair of letters.
+fn shares_a_pair_alone(said: &str, fact: &str) -> bool {
+    !quoted_words(said).is_disjoint(&content_words(fact)) && !tells_of(said, fact)
+}
+
 /// The words of text capture did not label, a quotation or a whole message,
 /// after the two labels capture wrote before `Relayed text`.
 fn quoted_words(text: &str) -> BTreeSet<String> {
@@ -2141,7 +2147,7 @@ fn restates(primary: &ExistingCaptureMemory, further: &ExistingCaptureMemory) ->
         content_words(&further.content),
     );
     primary.category == further.category
-        && tells_of(unattributed(&further.content), &primary.content)
+        && tells_of(&further.content, &primary.content)
         && 2 * primary_words.intersection(&further_words).count() >= primary_words.len()
 }
 
@@ -6928,7 +6934,7 @@ fn retire_restated(
     );
     let (stated, noted) = (content_words(&rule_text), content_words(&note_text));
     let shared = stated.intersection(&noted).count();
-    let states = tells_of(unattributed(&note_text), &rule_text);
+    let states = tells_of(&note_text, &rule_text);
     if !states || 2 * shared < stated.len() || 2 * shared < noted.len() {
         return Ok(false);
     }
@@ -8685,6 +8691,18 @@ fn write_captured_memories(
         let (_, state) = judged_capture_target(envelope, &mut filter, output, target)?;
         if !project.may_change(state.scope_id.as_deref()) {
             fixed.insert(target.clone());
+        }
+    }
+    // An earlier build let one pair of letters take a fact. The conflict releases its plan, and the source is
+    // extracted again.
+    for memory in &output.memories {
+        for target in memory.replaces.iter().chain(&memory.contests) {
+            let by_a_pair = |row: &ExistingCaptureMemory| {
+                row.id == *target && shares_a_pair_alone(&memory.quote, &row.content)
+            };
+            if output.existing.iter().any(by_a_pair) {
+                return Err(kernel::KernelError::Conflict);
+            }
         }
     }
     // The rows that no contest and no repeat of this commit rewrites: those it
@@ -16464,6 +16482,18 @@ mod tests {
         assert_eq!(memory.also_replaces, ["mem_seven", "mem_long"]);
     }
 
+    /// A label that the user typed at the head of a rule is part of its words, behind the one that capture gives it. A
+    /// second row of the same words restates the rule, which takes one label off each. Taking two off one of them leaves
+    /// it no word to share.
+    #[test]
+    fn a_label_inside_the_words_of_a_rule_counts_among_them() {
+        let rule = "User stated: Use Go.";
+        let typed = "Drop what the user stated on Go.";
+        let memory = correction_of(rule, &[("mem_again", rule)], typed);
+        assert_eq!(memory.replaces.as_deref(), Some("mem_rule"));
+        assert_eq!(memory.also_replaces, ["mem_again"]);
+    }
+
     /// A limit of the half rule, in either script: two rules built on one phrase
     /// share most of their words while they ask for different things, so the second
     /// goes with a correction of the first where the extractor names it as a
@@ -23132,6 +23162,43 @@ mod tests {
             publish(&kernel, &project, "whole", whole, vec![previous]).is_ok(),
             "the positive control: a whole user statement replaces it"
         );
+    }
+
+    /// A plan that an earlier build froze replaces or contests a rule by the one word of two letters that the rule shares
+    /// with the quotation. Its commit is a conflict, which releases it, so its source is extracted again, and the rule
+    /// stays. The same plan with a correction that shares half of the rule commits. A build that asks at the extraction
+    /// alone lets the plan take the rule.
+    #[test]
+    fn a_frozen_plan_takes_no_rule_by_one_pair_of_letters() {
+        for (typed, link, commits) in [
+            ("提交前必须更新文档。", "replaces", false),
+            ("提交前必须更新文档。", "contests", false),
+            ("更正：测试必须在梅花服务器上运行。", "replaces", true),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let said = |text: &str| CapturedMemory {
+                content: format!("{USER_STATED}: {text}"),
+                ..memory(text)
+            };
+            let rule = said("测试必须在樱花服务器上运行。");
+            publish(&kernel, &project, "rule", rule, vec![]).unwrap();
+            let held = current(&kernel, &project);
+            let mut later = said(typed);
+            match link {
+                "replaces" => later.replaces = Some(held.id.clone()),
+                _ => later.contests = vec![held.id.clone()],
+            }
+            let committed = publish(&kernel, &project, "later", later, vec![held.clone()]);
+            match commits {
+                true => assert!(committed.is_ok(), "{committed:?}"),
+                false => {
+                    assert_eq!(committed, Err(kernel::KernelError::Conflict), "{link}");
+                    assert_eq!(current(&kernel, &project).id, held.id, "{link}");
+                }
+            }
+        }
     }
 
     #[test]
