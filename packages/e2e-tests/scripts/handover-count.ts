@@ -685,9 +685,30 @@ const open: Run = async (world, giver) => {
     stated.push(await state(world, "giver", C2));
     const receiverNext = await world.say("receiver", QUESTION);
     const rows = await world.rows();
+    // What each harness answers a person who asks while the other session is open.
+    const statusReceiver = await world
+        .status("receiver")
+        .catch((error) => `no status: ${String(error).slice(0, 400)}`);
+    const statusGiver = await world
+        .status("giver")
+        .catch((error) => `no status: ${String(error).slice(0, 400)}`);
+    const listReceiver = await world
+        .list("receiver")
+        .catch((error) => `no list: ${String(error).slice(0, 400)}`);
     await world.end("receiver");
     await world.end("giver");
-    return { in: [D0, C1, C2], stated, queue, first, giverNext, receiverNext, rows };
+    return {
+        in: [D0, C1, C2],
+        stated,
+        queue,
+        first,
+        giverNext,
+        receiverNext,
+        rows,
+        statusReceiver,
+        statusGiver,
+        listReceiver,
+    };
 };
 
 /** The decision is typed, and its session ends before the decision is read for memory. */
@@ -1087,13 +1108,16 @@ const asked: Run = async (world, giver) => {
         Number(probe.completed) + 2,
     );
     const status = await world.status("receiver");
+    const list = await world
+        .list("receiver")
+        .catch((error) => `no list: ${String(error).slice(0, 400)}`);
     const queueBehind = await world.queue("receiver");
     await world.end("receiver");
     await world.open("giver2", giver);
     const statusOwn = await world.status("giver2");
     const queueOwn = await world.queue("giver2");
     await world.end("giver2");
-    return { in: [D0], probe, first, status, queue, queueBehind, statusOwn, queueOwn };
+    return { in: [D0], probe, first, status, list, queue, queueBehind, statusOwn, queueOwn };
 };
 
 /** Another folder takes the place of the decision's, and the person asks the second harness what it holds. */
