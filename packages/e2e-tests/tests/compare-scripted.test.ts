@@ -668,7 +668,10 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             const time = { temporal_awareness: true };
             expect(JSON.parse(main.daemonsFile("eidnara", age))).toMatchObject(time);
             const memory = { enabled: false };
-            expect(JSON.parse(off.daemonsFile("eidnara_off", age))).toMatchObject({ ...time, memory });
+            expect(JSON.parse(off.daemonsFile("eidnara_off", age))).toMatchObject({
+                ...time,
+                memory,
+            });
         }
     });
 
