@@ -3438,28 +3438,18 @@ where
         }
     };
 
-    let over = || {
-        if let Some(host_runs) = request.host_runs {
-            host_runs.over(request.session_id, &producer_run_id);
-        }
-    };
-    let known = (request
-        .host_runs
-        .and_then(|host_runs| host_runs.of(request.session_id)))
-    .filter(|run| run.run_id == producer_run_id);
+    let (host_runs, session_id) = (request.host_runs, request.session_id);
+    let over = || host_runs.map_or((), |runs| runs.over(session_id, &producer_run_id));
+    let known = host_runs.and_then(|host_runs| host_runs.of(session_id));
+    let known = known.filter(|run| run.run_id == producer_run_id);
     let is_over = match state {
         RunState::Terminal => true,
         RunState::Active => false,
         RunState::Missing { .. } => {
             *live_run = None;
             // The host looks for a run under its project's path as well, which can be another one now. So a run of this process is ended by its ID, and one whose end is not confirmed holds the next.
-            if known.is_some() {
-                let ended = producer.cancel(&producer_run_id).await;
-                if ended.is_ok() {
-                    over();
-                }
-                let cancel = format!("cancel of run {producer_run_id}");
-                log_cleanup_failure(request.session_id, &cancel, &ended);
+            if known.is_some() && producer.cancel(&producer_run_id).await.is_ok() {
+                over();
             }
             let failure_backoff_at_ms = completion_failure_backoff_at_ms(
                 request.now_ms,

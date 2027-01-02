@@ -690,21 +690,18 @@ impl Run {
             () = self.cancel.cancelled() => return Ok(Asked::Cancelled),
             reply = call => reply,
         };
-        let session_deleted = if matches!(
-            reply,
+        // A call that was held back ahead of its send has no session at the host.
+        let (ended, was_sent) = match &reply {
             Err(CallFailure::NotPermitted {
-                may_be_asked: false
-            })
-        ) {
-            // Held back ahead of its send, so the host has no session of the call.
-            let _ = producer.close().await;
-            true
-        } else {
-            matches!(
-                producer.purge_session(&session).await,
-                Ok(()) | Err(HistorySummarizerProducerError::CleanupFailed { primary: None, .. })
-            )
+                may_be_asked: false,
+            }) => (producer.close().await, false),
+            _ => (producer.purge_session(&session).await, true),
         };
+        let session_deleted = !was_sent
+            || matches!(
+                ended,
+                Ok(()) | Err(HistorySummarizerProducerError::CleanupFailed { primary: None, .. })
+            );
         let usage = attached.as_mut().and_then(AttachedCall::settle);
         if !session_deleted && !self.cancel.is_cancelled() {
             judging.report("session_not_deleted");
