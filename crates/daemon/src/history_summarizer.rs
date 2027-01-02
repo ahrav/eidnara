@@ -100,7 +100,7 @@ pub(crate) fn unexplained_pause_ms(
     longer.min(crate::history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS)
 }
 
-/// Whether at least as many runs in a row ended without a summary as a chunk has before a placeholder can take its place, whatever the cause was: up to there each run tries something else. A user is told of it once. A placeholder does not end the row, and a run that gave way or that a restart cut is none of it. It is `false` where every model of the chain failed for what the harness has told already.
+/// Whether at least as many runs in a row ended without a summary as a chunk has before a placeholder can take its place, whatever the cause was: up to there each run tries something else. A user is told of it once. A placeholder does not end the row, and a run that gave way or that a restart cut is none of it; one that its person stopped is one of them, and fails no model. It is `false` where every model of the chain failed for what the harness has told already.
 pub(crate) fn keeps_failing(
     summarizer: &HistorySummarizerDurableState,
     model_chain: &[String],
@@ -108,10 +108,11 @@ pub(crate) fn keeps_failing(
     summarizer.model_failures.as_ref().is_some_and(|ended| {
         ended.runs >= crate::history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES
             && ended.model_chain_digest == model_chain_digest(model_chain)
-            && ended
-                .models
-                .iter()
-                .any(|model| !model.cause.is_told_at_the_route())
+            && (ended.models.is_empty()
+                || ended
+                    .models
+                    .iter()
+                    .any(|model| !model.cause.is_told_at_the_route()))
     })
 }
 
@@ -1088,6 +1089,7 @@ pub fn publish_validated_chunk(
                     Some(&format!("publish rejected: {reason}")),
                     PublishEnd::Failed,
                     AbandonClass::CallerFenceRejected,
+                    None,
                 )?;
             }
             Err(HistorySummarizerStateError::Publish(
@@ -2583,14 +2585,20 @@ where
     } else {
         AbandonClass::CallerFenceRejected
     };
+    // A run that its person stopped is one more of the runs in a row that ended without a summary (`keeps_failing`).
+    let stopped_under = is_stopped.then(|| model_chain_digest(request.model_chain));
     let written = publish_predicate(awaiting).and_then(|predicate| {
-        Ok(store.abandon_history_summarizer_run_if_matching(
-            session_id,
-            &predicate,
-            None,
-            Some(&refusal.to_string()),
-            class,
-        )?)
+        Ok(
+            store.abandon_history_summarizer_run_if_matching_with_publish_failure(
+                session_id,
+                &predicate,
+                None,
+                Some(&refusal.to_string()),
+                PublishEnd::NotTried,
+                class,
+                stopped_under.as_deref(),
+            )?,
+        )
     });
     close_and_log(producer, session_id).await;
     written.err().unwrap_or(refusal).into()
@@ -3834,6 +3842,7 @@ fn abandon_refused_run(
             Some(detail),
             PublishEnd::Refused,
             AbandonClass::Invalidated,
+            None,
         )?,
     )
 }
@@ -3854,6 +3863,7 @@ fn abandon_matching_run_with_detail(
             detail.as_deref(),
             PublishEnd::Failed,
             class,
+            None,
         )?,
     )
 }
@@ -4949,6 +4959,7 @@ mod tests {
             None,
             PublishEnd::Refused,
             AbandonClass::Invalidated,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -8155,6 +8166,9 @@ mod tests {
         ] {
             assert!(keeps(8, &[cause]), "{cause:?}");
         }
+        // Eight runs that their person stopped failed no model, and ended without a summary all the same.
+        assert!(keeps(8, &[]), "a row of stopped runs");
+        assert!(!keeps(7, &[]));
     }
 
     /// `retry_after_secs` is a floor input: a short value cannot shorten the

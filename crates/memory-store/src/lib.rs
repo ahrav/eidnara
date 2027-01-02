@@ -16038,12 +16038,16 @@ impl MemoryStore {
             detail,
             PublishEnd::NotTried,
             class,
+            None,
         )
     }
 
     /// Release a matching run and optionally record a failed publish attempt.
     /// Publication errors can occur after the producer succeeded, so this counter
     /// lives with the durable history_summarizer state rather than producer diagnostics.
+    /// `stopped_under` is the digest of the model chain of a run that its person stopped. Such a run is one more of the
+    /// runs in a row that ended without a summary, and the models that the last failed run names stand.
+    #[allow(clippy::too_many_arguments)]
     pub fn abandon_history_summarizer_run_if_matching_with_publish_failure(
         &self,
         session_id: &str,
@@ -16052,6 +16056,7 @@ impl MemoryStore {
         detail: Option<&str>,
         publish_end: PublishEnd,
         class: summarizer_timeline::AbandonClass,
+        stopped_under: Option<&str>,
     ) -> Result<Option<u64>, MemoryStoreError> {
         let mut write = PreparedWrite::new(DurableWriteFamily::HistorySummarizerSideChannels);
         write.domain_owner("session", session_id, "history_summarizer");
@@ -16129,6 +16134,19 @@ impl MemoryStore {
                 memory_reviewer_reservation: history_summarizer.memory_reviewer_reservation.clone(),
                 ..history_summarizer.carried_forward()
             };
+            if let Some(model_chain_digest) = stopped_under {
+                let before = meta.history_summarizer.model_failures.take();
+                let mut counted = before
+                    .filter(|before| before.model_chain_digest == model_chain_digest)
+                    .unwrap_or(summarizer_timeline::ModelFailures {
+                        model_chain_digest: model_chain_digest.to_string(),
+                        models: Vec::new(),
+                        runs: 0,
+                        unexplained: false,
+                    });
+                counted.runs = counted.runs.saturating_add(1);
+                meta.history_summarizer.model_failures = Some(counted);
+            }
             meta.history_summarizer
                 .record_outcome(summarizer_timeline::FiringOutcome::Abandoned { class });
             let next = next_row_version(current)?;
@@ -30138,6 +30156,7 @@ mod tests {
                 Some(&detail),
                 PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
+                None,
             )
             .unwrap()
             .expect("abandon applies");
@@ -31079,6 +31098,7 @@ mod tests {
                 Some(&detail),
                 PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
+                None,
             )
             .unwrap()
             .expect("abandon applies");
@@ -31116,6 +31136,7 @@ mod tests {
                 Some(&detail),
                 PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
+                None,
             )
             .unwrap()
             .expect("abandon applies");
@@ -31165,6 +31186,7 @@ mod tests {
                         PublishEnd::Failed
                     },
                     summarizer_timeline::AbandonClass::Invalidated,
+                    None,
                 )
                 .unwrap();
             assert_eq!(
@@ -32578,6 +32600,7 @@ mod tests {
                 Some("fence"),
                 PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
+                None,
             )
             .unwrap()
             .expect("abandon applies");

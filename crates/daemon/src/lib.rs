@@ -60506,7 +60506,7 @@ mod tests {
     /// The person stops the request that waits for a summary. Its run is cancelled at the runner wherever it stands with
     /// a name: once its start has answered, while its answer is waited for, and in the second look behind a wait that
     /// timed out. The answer comes behind the run's end: the row is idle with no pause, says why in words of its own
-    /// and counts no failure of a model, and the next pass begins the summary anew, which is stored and served. It
+    /// and counts the run with no failure of a model, and the next pass begins the summary anew, which is stored and served. It
     /// rejects a stop by the token of a delete, which writes no row, one under the words of a wrapup's snapshot or a
     /// class other than `Invalidated`, one that the second look does not see, an answer ahead of the run's end, and a
     /// stop that ends the live run of another session too.
@@ -60579,7 +60579,9 @@ mod tests {
             let outcome = ended.recent_firings.last().and_then(|run| run.outcome);
             let abandoned = memory_store::summarizer_timeline::FiringOutcome::Abandoned { class };
             assert_eq!(outcome, Some(abandoned), "{held}");
-            assert!(ended.model_failures.is_none(), "{held}");
+            // The run failed no model, and is the first of a row of runs that ended without a summary.
+            let counted = ended.model_failures.expect("a stopped run counts");
+            assert_eq!((counted.runs, counted.models.len()), (1, 0), "{held}");
             assert!(store.load_history_segments("ses").unwrap().is_empty());
 
             // What the stopped run had ready leaves the runner's queue, and the next run has an answer of its own there:
@@ -60602,6 +60604,41 @@ mod tests {
             assert!(served.contains("<session-history>"), "{held}: {served}");
             assert!(served.contains("made anew"), "{held}: {served}");
         }
+    }
+
+    /// A run that its person stopped is one more of the runs in a row that ended without a summary. Behind seven
+    /// failed runs it is the eighth: the pass behind the stop says that the session keeps failing, and the model that
+    /// the last failed run names stands. It rejects a stop that leaves the count as it was, and one that ends the row.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_stopped_run_counts_among_the_runs_that_keep_failing() {
+        use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        let failed = ModelFailure::new("test/model", ModelFailureCause::Unavailable);
+        meta.history_summarizer.model_failures = Some(ModelFailures {
+            model_chain_digest: history_summarizer::model_chain_digest(&["test/model".to_string()]),
+            models: vec![failed.clone()],
+            runs: 7,
+            unexplained: false,
+        });
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+        let fired = call_transform(&handler, big_messages()).await;
+        let seventh = &fired["history_summarizer"]["keeps_failing"];
+        assert_eq!(*seventh, json!(false), "{fired}");
+        wait_for_count(&producer.await_outputs, 1).await;
+        assert_eq!(stopped_ses(&handler).await["cancelled"], json!(true));
+        let row = store.load("ses").unwrap().meta.history_summarizer;
+        let counted = row.model_failures.expect("the row of failed runs stands");
+        assert_eq!((counted.runs, counted.models), (8, vec![failed]));
+        let next = call_transform(&handler, big_messages()).await;
+        let eighth = &next["history_summarizer"]["keeps_failing"];
+        assert_eq!(*eighth, json!(true), "{next}");
     }
 
     /// The answer to a stop waits for the end of the run, and for the bound at most. A runner that answers its cancel
