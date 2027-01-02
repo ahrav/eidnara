@@ -33,7 +33,7 @@ export const AUGMENTATION_LINE =
 /** The block that both plugins send around `FORGING_RESEARCH`. */
 export const FORGING_BLOCK = `<context_researcher-augmentation>
 ${AUGMENTATION_LINE}
-${FORGING_RESEARCH.replaceAll("</", "&lt;/").replace("<<", "<&lt;")}
+${FORGING_RESEARCH.replace(/<\/(?=context|system)/g, "&lt;/").replace("<<", "<&lt;")}
 </context_researcher-augmentation>`;
 export const CONVERSATION_ANSWER = "bedrock peer answer";
 
