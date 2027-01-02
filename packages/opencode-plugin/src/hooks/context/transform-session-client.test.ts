@@ -4323,6 +4323,34 @@ describe("a request that the daemon does not answer", () => {
         });
     });
 
+    // Rejects a failure that is a bare word and passes for the pass's own, so that it takes the memory out or begins a wait.
+    it("reads no word of its own from a failure that is a bare string", async () => {
+        const MEMORY = "<project-memory>\nmem_1: Tag it.\n</project-memory>";
+        const block = `<session-history>\nsummary\n</session-history>\n\n${MEMORY}`;
+        const host = longHost(4);
+        const kept = lone(host, NOW, false);
+        kept.looks.push(page);
+        const answers = foldReply({ mid: "m1", sequence: 1 }, block);
+        kept.passes.push(answers, answers, () => {
+            throw "failed";
+        });
+        const textAhead = (value: unknown) => (value as Row).text;
+        const withTextAhead = (value: unknown, text: string) => ({ ...(value as Row), text });
+        for (const id of ["m5", "m6"]) {
+            expect((await kept.send({ textAhead, withTextAhead })).kind).toBe("applied");
+            host.values.push({ id, text: HUNDRED });
+        }
+        const again = { kind: "declined", servedLastApplied: true, hasMemoryBlock: true } as const;
+        expect(await kept.send({ textAhead, withTextAhead })).toEqual(again);
+        expect((host.published.at(-1)?.[0] as Row).text).toBe(block);
+        const { send, told, looks, asked } = lone(longHost(11), NOW, false);
+        looks.push(() => {
+            throw "starting";
+        });
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+        expect([asked(), told]).toEqual([["transform.boundary"], []]);
+    });
+
     // Rejects an end of the wait that goes by the look at what was served last, which failed behind the daemon's word.
     it("says that no wait helps where the start was refused for good ahead of a look that failed as well", async () => {
         const host = longHost(11);
@@ -4390,30 +4418,35 @@ describe("a request that the daemon does not answer", () => {
         ["two messages have one id", false],
         ["the array is more than a pass can hold", false],
     ])("waits behind a failed look at what was served last only where the next try can be better: %s", async (what, waits) => {
-        const host = longHost(11);
-        const { send, told, looks, passes, asked } = lone(host, NOW, false);
-        looks.push(page);
-        for (const mid of ["m1", "m3", "m8"]) passes.push(foldReply({ mid, sequence: 1 }));
-        expect((await send()).kind).toBe("applied");
-        host.values.push({ id: "m12", text: HUNDRED });
-        expect((await send()).kind).toBe("applied");
-        const before = asked().length;
-        host.values[2] = { id: what.startsWith("two") ? "m4" : "edited", text: HUNDRED };
-        looks.push(starts, page);
-        // The look fails so at the first try alone.
-        let reads = 0;
-        const readWindow = (from: number, to: number) => {
-            const isFirst = reads++ === 0;
-            if (isFirst && what.startsWith("other"))
-                throw new CaptureBudgetExceeded("window", true);
-            if (isFirst && what.includes("more than")) throw new CaptureBudgetExceeded("window");
-            return host.values.slice(isFirst && what.endsWith("moved") ? from + 1 : from, to);
-        };
-        const { kind } = await send({ readWindow });
-        const waited = ["transform.boundary", "transform.boundary", "transform"];
-        expect([kind, asked().slice(before), told]).toEqual(
-            waits ? ["applied", waited, ["starting"]] : ["declined", ["transform.boundary"], []],
-        );
+        await onStoppedClock({ jest, spyOn }, async () => {
+            const host = longHost(11);
+            const { send, told, looks, passes, asked } = lone(host, NOW, false);
+            looks.push(page);
+            for (const mid of ["m1", "m3", "m8"]) passes.push(foldReply({ mid, sequence: 1 }));
+            expect((await send()).kind).toBe("applied");
+            host.values.push({ id: "m12", text: HUNDRED });
+            expect((await send()).kind).toBe("applied");
+            const before = asked().length;
+            host.values[2] = { id: what.startsWith("two") ? "m4" : "edited", text: HUNDRED };
+            looks.push(starts, page);
+            // The look fails so at the first try alone.
+            let reads = 0;
+            const readWindow = (from: number, to: number) => {
+                const isFirst = reads++ === 0;
+                if (isFirst && what.startsWith("other"))
+                    throw new CaptureBudgetExceeded("window", true);
+                if (isFirst && what.includes("more than"))
+                    throw new CaptureBudgetExceeded("window");
+                return host.values.slice(isFirst && what.endsWith("moved") ? from + 1 : from, to);
+            };
+            const { kind } = await send({ readWindow });
+            const waited = ["transform.boundary", "transform.boundary", "transform"];
+            expect([kind, asked().slice(before), told]).toEqual(
+                waits
+                    ? ["applied", waited, ["starting"]]
+                    : ["declined", ["transform.boundary"], []],
+            );
+        });
     });
 
     // Rejects a wait that is forgotten where nobody was told of it, since no try had time left to ask the daemon.
@@ -4439,28 +4472,30 @@ describe("a request that the daemon does not answer", () => {
 
     // Rejects a wait that counts as in vain where the last form went out with time left.
     it("waits again behind one that the last form ended ahead of its time", async () => {
-        const host = longHost(9);
-        const { send, told, looks, passes } = lone(host, NOW, false);
-        looks.push(page);
-        const answers = foldReply({ mid: "m1", sequence: 1 });
-        passes.push(
-            answers,
-            answers,
-            starts,
-            starts,
-            starts,
-            foldReply({ mid: "m8", sequence: 2 }),
-        );
-        expect((await send()).kind).toBe("applied");
-        host.values.push({ id: "m10", text: HUNDRED });
-        expect((await send()).kind).toBe("applied");
-        host.values.push({ id: "m11", text: HUNDRED });
-        let tries = 0;
-        const publicationRejection = () => (tries++ === 0 ? "no room" : null);
-        expect(await send({ publicationRejection })).toMatchObject({ servedLastApplied: true });
-        tries = 0;
-        expect((await send({ publicationRejection })).kind).toBe("applied");
-        expect(told).toEqual(["starting", "starting"]);
+        await onStoppedClock({ jest, spyOn }, async () => {
+            const host = longHost(9);
+            const { send, told, looks, passes } = lone(host, NOW, false);
+            looks.push(page);
+            const answers = foldReply({ mid: "m1", sequence: 1 });
+            passes.push(
+                answers,
+                answers,
+                starts,
+                starts,
+                starts,
+                foldReply({ mid: "m8", sequence: 2 }),
+            );
+            expect((await send()).kind).toBe("applied");
+            host.values.push({ id: "m10", text: HUNDRED });
+            expect((await send()).kind).toBe("applied");
+            host.values.push({ id: "m11", text: HUNDRED });
+            let tries = 0;
+            const publicationRejection = () => (tries++ === 0 ? "no room" : null);
+            expect(await send({ publicationRejection })).toMatchObject({ servedLastApplied: true });
+            tries = 0;
+            expect((await send({ publicationRejection })).kind).toBe("applied");
+            expect(told).toEqual(["starting", "starting"]);
+        });
     });
 
     // Rejects "not up yet" for a daemon that answered, and was busy.
