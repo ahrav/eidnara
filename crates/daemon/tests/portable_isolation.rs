@@ -19,8 +19,8 @@
 //! `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 and 6.57 at absent
 //! paths, as a plugin's memory tool writes, a route that captures what its user typed, as a plugin does, with the
 //! harness `pi` in 1.8, 1.10, 1.11, 1.13, 1.15 to 1.18 and 1.30, and with `opencode` in 1.22 and 1.29, or, in 1.26, a gateway process
-//! whose binding of version 2 hands in what its user typed. No probe sends a `write` of the contract, so these are the
-//! ways a host writes a memory here. The plugin's routes of 1.12, 1.14, 1.19 to 1.22,
+//! whose binding of version 2 hands in what its user typed. Probe 1.33 sends `write` of `host_references` to hand in
+//! a pointer for the same principal under each of two data roots and to retire one of them. The plugin's routes of 1.12, 1.14, 1.19 to 1.22,
 //! 1.24, 1.25, 1.28 to 1.32, 6.11 to 6.21, 6.26 to 6.32, 6.42 and 6.49 to 6.51 also write, import and delete the state of sessions, and those of
 //! 1.23, 1.31, 1.32, 6.26 to 6.29, 6.49 and 6.50 hand in typed messages, which wait in capture's queue and become no memory here. Those of 6.40, 6.41
 //! and 6.48 write notes through the note tool and send authority methods. Those of 6.33 and 6.35 to 6.39 ingest bytes as

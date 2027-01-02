@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { dirname, join, parse as parsePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+import { escapeControls } from "./terminal-text";
 
 const CLI_PACKAGE_NAME = "@eidnara/cli";
 
@@ -48,4 +49,15 @@ export function installedPackageDir(name: string, siblings: string[], moduleUrl:
     throw new MissingPackageError(
         `${name} is not installed beside ${CLI_PACKAGE_NAME} at ${dir}; install both tarballs into one directory as the README describes`,
     );
+}
+
+/** `registered`, which a harness loads, and this install's `own`, by their real paths as a line prints them, if they are two. */
+export function otherInstall(registered: string, own: () => string) {
+    try {
+        const [theirs, ours] = [realpathSync(registered), realpathSync(own())];
+        if (theirs === ours) return undefined;
+        return { registered: escapeControls(theirs), own: escapeControls(ours) };
+    } catch {
+        return undefined;
+    }
 }
