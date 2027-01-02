@@ -16,7 +16,6 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::chunk_text::clean_user_text;
-use crate::repeated_lines::block_without;
 use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools};
 
 pub use memory_store::{
@@ -513,10 +512,9 @@ fn project_messages_from_state<'a>(
             let mut flat = flatten_block(receipt, &msg, index, arc_id)?;
             flat.transient = tools.marks(&flat.wire) || ingress.answers.hold(&msg.mid, index);
             let cuts = ingress.answers.cuts_of(&msg.mid);
-            let cuts = cuts.and_then(|cuts| cuts.get(&index));
-            flat.cut = cuts.map(|cuts| Box::new(block_without(cuts, &flat.wire)));
-            let word = ingress.answers.word_of(&msg.mid, index);
-            let word = word.map(|(word, _)| word.clone());
+            let lost = cuts.and_then(|cuts| cuts.get(&index));
+            flat.cut = lost.map(|lost| Box::new(lost.left_of(&flat.wire)));
+            let word = lost.map(|lost| lost.word.clone());
             flat.of_a_withheld_summary = ingress.answers.is_a_summary(&msg.mid);
             if !flat.synthetic {
                 identities.push(BlockIdentity {

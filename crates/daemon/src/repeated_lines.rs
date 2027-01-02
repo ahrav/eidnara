@@ -3,59 +3,52 @@
 //!
 //! A reader that keeps such a text keeps [`CUT_LINE`] in the place of the line, and the words around it. The cut is made
 //! at each reader: the daemon's copy of the window stays whole, since the rows that the model is served are made of it.
+//! What is stored of a block that lost a line is the place of each, by which any later pass cuts it again ([`Lost`]).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{BuildHasher, RandomState};
 use std::ops::Range;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use memory_store::{OutputKind, ResultBlockKind};
 use serde_json::Value;
 
-use crate::transient::REPEATS;
+use crate::transient::{REPEATS, TransientTools};
 use crate::wire::{BlockKind, WireBlock, block_digest};
 
 /// Stands in a kept text in the place of a line of a listed result. It tells neither the line's length nor its source.
 pub(crate) const CUT_LINE: &str = "[line withheld]";
 /// A shorter line can stand in two texts by chance, and is kept.
 const LEAST_BYTES: usize = 24;
-/// So many lines of one block, and all ways to take some of them, are compared with what an earlier list left of it.
-const MOST_GROWN: usize = 6;
-/// A longer line is known by this beginning.
-pub(crate) const MOST_BYTES: usize = 256;
+/// A longer line is looked for by this beginning, and is one where the whole of it stands there.
+const MOST_BYTES: usize = 256;
+/// So many places of one block are stored. Of a block with more a later process knows them only while the results are there.
+const MOST_PLACES: usize = 64;
 
-/// How far a cut goes from the place where a line begins.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) enum Reach {
-    Line,
-    /// A longer line goes on behind the beginning by which it is known.
-    LinesEnd,
-    /// A text that is withheld whole is known by its beginning too.
-    TextsEnd,
-}
-
-/// What a reader cuts out of a text, by the first [`MOST_BYTES`] of it at most.
-pub(crate) type Cut = (String, Reach);
+/// What a pass has found in each block that it looked at. A block stands here under a hash of its message, its index and its
+/// texts, beside one of the listed results ahead of it, and no word of a line does.
+pub(crate) type Looked = HashMap<u64, (u64, Option<Arc<Lost>>)>;
 
 /// What is cut out of the blocks of one message, by their indexes.
-pub(crate) type Cuts = BTreeMap<usize, Vec<Cut>>;
+pub(crate) type Cuts = BTreeMap<usize, Arc<Lost>>;
 
-/// Where a block holds what is cut out of it: the number of a text of the block, and the place in it.
-type Place = (usize, Range<usize>, Reach);
+/// Where a text of a block holds a line of a listed result: the number of the text, as [`texts_of`] counts them, how many bytes
+/// stand ahead of the line and how many it has, and of which results it is.
+type Place = (usize, usize, usize, Arc<Source>);
 
-/// What a pass has found in each block that it looked at, each line at one of its places. A block stands here under a hash of
-/// its message, its index and its texts, beside one of the listed results ahead of it, and no word of a line does.
-pub(crate) type Looked = HashMap<u64, (u64, Vec<Place>)>;
+/// The results that hold a line: the id of the newest, the tools of them all, and whether they are withheld for want of a
+/// readable list alone.
+type Source = (String, Vec<String>, bool);
 
-/// What a look finds in one block.
-pub(crate) struct Found {
-    pub(crate) cuts: Vec<Cut>,
-    /// What stands in the place of the block's digest: [`REPEATS`], with a digest of what is left of it where that is known.
+/// What a block lost.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Lost {
+    places: Vec<Place>,
+    /// Whether `places` are not all, since there are too many, or are of an earlier text, which an edit made too short to hold
+    /// a line. They tell the results alone then.
+    is_part: bool,
+    /// What stands in the place of the block's digest: [`REPEATS`] with these and a digest of what is left of the block.
     pub(crate) word: String,
-    /// Whether the block was changed since a pass stored its word.
-    pub(crate) is_edited: bool,
-    /// Whether `cuts` are all that an earlier pass cut, so that the block is known to be the one of that word.
-    pub(crate) is_all: bool,
 }
 
 #[cfg(test)]
@@ -67,130 +60,248 @@ thread_local! {
 /// The key of these hashes, which no other process has.
 static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 
+impl Lost {
+    fn of(block: &WireBlock, mut places: Vec<Place>, is_part: bool) -> Self {
+        places.sort();
+        places.dedup();
+        let word = String::new();
+        let mut lost = Self {
+            places,
+            is_part,
+            word,
+        };
+        let stored = &lost.places[..lost.places.len().min(MOST_PLACES)];
+        let is_part = is_part || stored.len() < lost.places.len();
+        let told = serde_json::to_string(&(digest_of(&lost.left_of(block)), stored, is_part));
+        lost.word = format!("{REPEATS}:{}", told.expect("numbers and names are JSON"));
+        lost
+    }
+
+    /// What `word` tells of, and the digest of what was left of the block.
+    fn stored(word: &str) -> Option<(Self, String)> {
+        let told = word.strip_prefix(REPEATS)?.strip_prefix(':')?;
+        let (digest, places, is_part) = serde_json::from_str(told).ok()?;
+        let word = word.to_owned();
+        Some((
+            Self {
+                places,
+                is_part,
+                word,
+            },
+            digest,
+        ))
+    }
+
+    /// The places in the text `number`, in their order, those that overlap as one.
+    fn in_text(&self, number: usize) -> Vec<Range<usize>> {
+        let mut joined = Vec::<Range<usize>>::new();
+        let is_here = |(text, ..): &&Place| *text == number && !self.is_part;
+        for (_, from, bytes, _) in self.places.iter().filter(is_here) {
+            let end = from.saturating_add(*bytes);
+            match joined.last_mut().filter(|last| *from < last.end) {
+                Some(last) => last.end = last.end.max(end),
+                None => joined.push(*from..end),
+            }
+        }
+        joined
+    }
+
+    /// `block` as a reader keeps it. Its ids and names stay, and so does a text in which a place does not fit.
+    pub(crate) fn left_of(&self, block: &WireBlock) -> WireBlock {
+        let (mut kind, mut number) = (block.kind().clone(), 0);
+        each_text(&mut kind, &mut |text| {
+            let (places, mut behind) = (self.in_text(number), 0);
+            let pieces = places.iter().map(|place| {
+                let ahead = text.get(std::mem::replace(&mut behind, place.end)..place.start)?;
+                Some([ahead, CUT_LINE].concat())
+            });
+            let left: Option<String> = pieces.collect();
+            if let Some((left, rest)) = left.zip(text.get(behind..)) {
+                *text = left + rest;
+            }
+            number += 1;
+        });
+        WireBlock::bare(kind)
+    }
+
+    pub(crate) fn heap_bytes(&self) -> usize {
+        size_of::<Self>() + 2 * self.word.len() + self.places.len() * size_of::<Place>()
+    }
+}
+
+fn digest_of(left: &WireBlock) -> String {
+    block_digest(left)[..32].to_owned()
+}
+
+/// `places` without those that a list that cannot be read has withheld alone and that `tools`, one that can be, does not name.
+fn under(tools: &TransientTools, places: &[Place]) -> Vec<Place> {
+    let stays = |(_, _, _, of): &&Place| {
+        !of.2 || tools.is_unread() || of.1.iter().any(|tool| tools.matches(tool))
+    };
+    let mut kept: Vec<Place> = places.iter().filter(stays).cloned().collect();
+    let named = kept.iter_mut().filter(|_| !tools.is_unread());
+    named.for_each(|(_, _, _, of)| Arc::make_mut(of).2 = false);
+    kept
+}
+
+/// A listed result ahead of a block: its id, the place of its tools in [`Look::tools`] and its texts.
+type Ahead<'w> = (String, usize, Vec<&'w str>);
+
 /// The look of one pass for the lines of the listed results that stand ahead of a block in its window. Ahead of it alone,
 /// so that no later pass finds another line in the block.
 pub(crate) struct Look<'w> {
     /// What the session's last pass found. A block that stands here behind the same results is not searched again.
     known: &'w Looked,
+    list: &'w TransientTools,
     pub(crate) found: Looked,
     /// The listed results so far, and a hash of them.
-    ahead: (Vec<Vec<&'w str>>, u64),
+    ahead: (Vec<Ahead<'w>>, u64),
+    /// The tools of each, and whether they are withheld for want of a readable list alone.
+    tools: Vec<(Vec<String>, bool)>,
     /// Their lines, in batches of results that stand beside each other. They are taken apart for the first block that is
     /// new, and a batch takes in the one before where it holds as many, so that none is taken apart at each later result.
     batches: Vec<(Range<usize>, Lines<'w>)>,
 }
 
+/// What a pass has stored of the blocks of one message that lost a line.
+#[derive(Default)]
+pub(crate) struct Stored {
+    /// By the place where the block stands now.
+    kept: BTreeMap<usize, Arc<Lost>>,
+    /// Those that no block of the message fits any more, with the kind and the digest of each.
+    changed: Vec<(String, Lost, String)>,
+}
+
 impl<'w> Look<'w> {
-    pub(crate) fn new(known: &'w Looked) -> Self {
+    pub(crate) fn new(known: &'w Looked, list: &'w TransientTools) -> Self {
+        let (found, ahead) = (Looked::new(), (Vec::new(), 0));
+        let (tools, batches) = (Vec::new(), Vec::new());
         Self {
             known,
-            found: Looked::new(),
-            ahead: (Vec::new(), 0),
-            batches: Vec::new(),
+            list,
+            found,
+            ahead,
+            tools,
+            batches,
         }
     }
 
-    /// Whether no listed result stands ahead.
-    pub(crate) fn is_first(&self) -> bool {
-        self.ahead.0.is_empty()
+    /// Takes in a listed result with its id, its `texts` and its `tools`, for the blocks behind it.
+    pub(crate) fn pass_by(&mut self, id: String, texts: Vec<&'w str>, tools: (Vec<String>, bool)) {
+        self.ahead.1 = KEYS.hash_one((self.ahead.1, &id, &texts, &tools));
+        let at = self.tools.iter().position(|one| *one == tools);
+        self.tools.extend(at.is_none().then_some(tools));
+        (self.ahead.0).push((id, at.unwrap_or(self.tools.len() - 1), texts));
     }
 
-    /// Takes in a listed result, which holds `texts`, for the blocks behind it.
-    pub(crate) fn pass_by(&mut self, texts: Vec<&'w str>) {
-        self.ahead.1 = KEYS.hash_one((self.ahead.1, &texts));
-        self.ahead.0.push(texts);
-    }
-
-    /// Where in `content`, the blocks of the message `mid`, the one stands that the last pass of this process saw at `index`:
-    /// another can have come ahead of it. One that was changed in its place stands there.
-    pub(crate) fn place_of(
+    /// Which block of `content` each of `words` is of, which a pass has stored with the kind and the index of the block: the one
+    /// of which it leaves what it tells of. Another can have come ahead of it.
+    pub(crate) fn stored<'s>(
         &self,
-        (mid, index): (&str, usize),
+        mid: &str,
         content: &[WireBlock],
-    ) -> Option<usize> {
-        let (was, _) = self.known.get(&KEYS.hash_one((mid, index)))?;
-        let is_it = |block: &WireBlock| KEYS.hash_one(texts_of(block)) == *was;
-        let stays = content.get(index).is_some_and(is_it);
-        let moved = (!stays).then(|| content.iter().position(is_it)).flatten();
-        Some(moved.unwrap_or(index))
+        words: impl Iterator<Item = (usize, &'s str, &'s str)>,
+    ) -> Stored {
+        let mut stored = Stored::default();
+        for (index, kind, word) in words {
+            let block = content.get(index);
+            let known = block.and_then(|block| self.known.get(&key_of(mid, index, block)));
+            let known = known.and_then(|(_, lost)| lost.clone());
+            if let Some(lost) = known.filter(|lost| lost.word == word) {
+                stored.kept.insert(index, lost);
+                continue;
+            }
+            let Some((lost, digest)) = Lost::stored(word) else {
+                continue;
+            };
+            let is_it = |at: &usize| {
+                let (block, left) = (&content[*at], lost.left_of(&content[*at]));
+                let is_free = block.kind().tag() == kind && !stored.kept.contains_key(at);
+                // Where no place fits, all is left.
+                is_free && left.kind() != block.kind() && digest_of(&left) == digest
+            };
+            let first = block.map(|_| index).into_iter();
+            match first.chain(0..content.len()).find(is_it) {
+                Some(at) => _ = stored.kept.insert(at, Arc::new(lost)),
+                None => stored.changed.push((kind.to_owned(), lost, digest)),
+            }
+        }
+        stored
     }
 
-    /// What is cut out of the `block` at `place`, which holds `texts`, where it repeats a line. A line that an earlier pass of
-    /// this process found stays out, whatever became of the result. `stored` is the word that a pass has stored of a block that
-    /// it cut. The result can have left the window since. So what another process cut, or what stood in another text, is found
-    /// again only where it leaves what the word tells of, and else each text that is long enough to hold a line is cut whole.
-    pub(crate) fn cuts(
+    /// What `block`, which stands at `index` of the message `mid`, has lost, and whether it was changed since a pass stored that.
+    /// What is `stored` of it is cut again, whatever became of the result, and so is each line of a result ahead of it. Of one
+    /// that was changed each line is found again as long as the results are there, and else each text goes whole that is long
+    /// enough to hold one. One that `was_kept` whole is none of these.
+    pub(crate) fn lost(
         &mut self,
-        place: (&str, usize),
-        (texts, block): (&[&str], Option<&WireBlock>),
-        stored: Option<&str>,
-    ) -> Option<Found> {
-        if self.ahead.0.is_empty() && self.known.is_empty() && stored.is_none() {
+        (mid, index): (&str, usize),
+        block: &WireBlock,
+        stored: &Stored,
+        was_kept: impl Fn() -> bool,
+    ) -> Option<(Arc<Lost>, bool)> {
+        let kept = stored.kept.get(&index);
+        let changed = stored
+            .changed
+            .iter()
+            .filter(|(kind, ..)| block.kind().tag() == kind);
+        let mut changed: Vec<_> = changed.filter(|_| kept.is_none()).collect();
+        if !changed.is_empty() && was_kept() {
+            changed.clear();
+        }
+        if self.ahead.0.is_empty() && self.known.is_empty() && kept.is_none() && changed.is_empty()
+        {
             return None;
         }
-        let (at, key) = (KEYS.hash_one(place), KEYS.hash_one((place, texts)));
-        let text = KEYS.hash_one(texts);
-        let was_another = (self.known.get(&at)).is_some_and(|(earlier, _)| *earlier != text);
-        let long = texts.iter().enumerate();
-        let long = long.filter(|(_, text)| text.len() >= LEAST_BYTES);
-        let whole = long.map(|(number, text)| {
-            let (known_by, reach) = beginning_of(text, Reach::TextsEnd);
-            (number, 0..known_by.len(), reach)
-        });
-        let whole: Vec<Place> = whole.collect();
+        let key = key_of(mid, index, block);
         let known = self.known.get(&key);
-        let places = known.into_iter().flat_map(|(_, places)| places.clone());
-        let mut places: HashSet<Place> = places.collect();
         let is_as_before = known.is_some_and(|(ahead, _)| *ahead == self.ahead.1);
-        if !is_as_before && !whole.is_empty() {
-            places.extend(self.search(texts));
+        let before = kept.or(known.and_then(|(_, lost)| lost.as_ref()));
+        let is_unread = before.is_some_and(|lost| lost.places.iter().any(|(_, _, _, of)| of.2));
+        if is_as_before && changed.is_empty() && !is_unread {
+            self.found.insert(key, (self.ahead.1, before.cloned()));
+            return before.map(|lost| (Arc::clone(lost), false));
         }
-        let mut places = Vec::from_iter(places);
-        let cuts_of = |places: &[Place]| -> Vec<Cut> {
-            let found = places.iter();
-            let found = found.map(|(text, at, reach)| (texts[*text][at.clone()].into(), *reach));
-            BTreeSet::from_iter(found).into_iter().collect()
-        };
-        let left_by = |cuts: &[Cut]| {
-            let lines = Lines::of_cuts(cuts);
-            let left = texts.iter().map(|text| lines.cut(text, 0..text.len()));
-            let block = block.map(|block| block_digest(&block_without(cuts, block)));
-            let left = format!("{:?}", (left.collect::<Vec<_>>(), block));
-            format!("{REPEATS}:{}", &crate::sha256_hex(left.as_bytes())[..32])
-        };
-        let mut cuts = cuts_of(&places);
-        // A list that grew since has more lines than the word tells of.
-        let some_leave = |word: &str| {
-            let some = |which: usize| {
-                let some = cuts.iter().enumerate();
-                let some = some.filter(|(number, _)| which >> number & 1 == 1);
-                left_by(&some.map(|(_, cut)| cut.clone()).collect::<Vec<_>>()) == word
-            };
-            left_by(&cuts) == word || cuts.len() <= MOST_GROWN && (1..1 << cuts.len()).any(some)
-        };
-        let is_all =
-            stored.is_none_or(|word| !cuts.is_empty() && (known.is_some() || some_leave(word)));
-        let tells = stored.is_some_and(|word| word != REPEATS);
-        let is_edited = stored.is_some() && (was_another || !is_all && tells && !cuts.is_empty());
-        if !is_all {
-            (cuts, places) = (cuts_of(&whole), whole.clone());
+        let texts = texts_of(block);
+        let found = self.search(&texts);
+        let mut places = before.map_or(Vec::new(), |lost| under(self.list, &lost.places));
+        let (mut is_edited, mut is_part) = (false, false);
+        for (_, old, digest) in changed {
+            let left = || Lost::of(block, found.clone(), false).left_of(block);
+            let is_same = old.is_part && digest_of(&left()) == *digest;
+            // Of one that is told in part nobody can tell once the results have left.
+            is_edited |= !is_same && (!old.is_part || self.holds_each(&old.places, false));
+            let was = under(self.list, &old.places);
+            let is_found = is_same && !found.is_empty();
+            if was.is_empty() || is_found || !old.is_part && self.holds_each(&was, true) {
+                continue;
+            }
+            let long = texts
+                .iter()
+                .enumerate()
+                .filter(|(_, text)| text.len() >= LEAST_BYTES);
+            let whole = was.iter().flat_map(|(_, _, _, of)| {
+                long.clone()
+                    .map(|(number, text)| (number, 0, text.len(), Arc::clone(of)))
+            });
+            let behind = places.len();
+            places.extend(whole);
+            if places.len() == behind {
+                (places, is_part) = (was, true);
+            }
         }
-        let is_whole = whole.iter().all(|place| places.contains(place));
-        let word = match stored {
-            _ if is_edited => REPEATS.to_owned(),
-            Some(word) if !is_all || is_as_before || is_whole => word.to_owned(),
-            _ => left_by(&cuts),
-        };
-        let is_cut = stored.is_some() || !cuts.is_empty();
-        self.found.insert(key, (self.ahead.1, places));
-        if is_cut {
-            self.found.insert(at, (text, Vec::new()));
-        }
-        is_cut.then_some(Found {
-            cuts,
-            word,
-            is_edited,
-            is_all,
+        places.extend(found);
+        let lost = (!places.is_empty()).then(|| Arc::new(Lost::of(block, places, is_part)));
+        self.found.insert(key, (self.ahead.1, lost.clone()));
+        lost.map(|lost| (lost, is_edited))
+    }
+
+    /// Whether each result of `places` stands ahead and, where `has_lines` is asked, still holds a line of each length.
+    fn holds_each(&self, places: &[Place], has_lines: bool) -> bool {
+        places.iter().all(|(_, _, bytes, of)| {
+            let mut ahead = self.ahead.0.iter().filter(|(id, ..)| *id == of.0);
+            let is_it = |text: &&str| lines_of(text).any(|line| line.len() == *bytes);
+            ahead.any(|(_, _, texts)| !has_lines || texts.iter().any(is_it))
         })
     }
 
@@ -201,42 +312,80 @@ impl<'w> Look<'w> {
             while let Some((of, _)) = self.batches.pop_if(|(of, _)| end - from >= of.len()) {
                 from = of.start;
             }
-            let lines = self.ahead.0[from..].iter();
-            let lines = lines.flatten().copied();
-            let lines = lines.flat_map(str::lines).map(str::trim);
-            let lines = lines.filter(|line| line.len() >= LEAST_BYTES);
-            let lines = lines.map(|line| beginning_of(line, Reach::LinesEnd));
+            let lines = self.ahead.0[from..].iter().zip(from..);
+            let lines = lines.flat_map(|((_, tools, texts), number)| {
+                let lines = texts.iter().flat_map(|text| lines_of(text));
+                lines.map(move |line| (line, number, *tools))
+            });
             self.batches.push((from..end, Lines::of(lines)));
         }
-        let mut found = BTreeMap::new();
+        let (mut places, mut sources) = (Vec::<Place>::new(), HashMap::new());
         for (number, text) in texts.iter().enumerate() {
-            for (batch, (_, lines)) in self.batches.iter().enumerate() {
-                for (at, line) in lines.found_in(text) {
-                    let (begins, reach, _) = lines.sorted[line];
-                    let place = (number, at..at + begins.len(), reach);
-                    found.entry((number, batch, line)).or_insert(place);
-                }
+            for (_, lines) in &self.batches {
+                let first = places.len();
+                lines.each_in(text, |at, of| {
+                    let of = sources
+                        .entry(of)
+                        .or_insert_with(|| Arc::new(self.source(of)));
+                    let last = places[first..].last_mut();
+                    // A run of one line is one place.
+                    match last.filter(|(_, from, bytes, by)| at.start < from + bytes && by == of) {
+                        Some((_, from, bytes, _)) => *bytes = (*bytes).max(at.end - *from),
+                        None => places.push((number, at.start, at.len(), Arc::clone(of))),
+                    }
+                });
             }
         }
-        found.into_values().collect()
+        places
+    }
+
+    /// What is told of a line whose newest result is the one with the number `newest`, by a bit for each of its tools.
+    fn source(&self, (newest, tools): Of) -> Source {
+        let of = self.tools.iter().enumerate();
+        let of = of
+            .filter(|(at, _)| tools >> at.min(&63) & 1 == 1)
+            .map(|(_, of)| of);
+        let is_unread = self.tools.len() < 64 && of.clone().all(|(_, is_unread)| *is_unread);
+        let tools: BTreeSet<_> = of.flat_map(|(tools, _)| tools).cloned().collect();
+        (
+            self.ahead.0[newest].0.clone(),
+            tools.into_iter().collect(),
+            is_unread,
+        )
     }
 }
 
+fn key_of(mid: &str, index: usize, block: &WireBlock) -> u64 {
+    KEYS.hash_one((mid, index, texts_of(block)))
+}
+
+/// The lines of `text` that count.
+fn lines_of(text: &str) -> impl Iterator<Item = &str> {
+    let lines = text.lines().map(str::trim);
+    lines.filter(|line| line.len() >= LEAST_BYTES)
+}
+
+/// Of which results a line is: the number of the newest, and a bit for the tools of each.
+type Of = (usize, u64);
+
+/// A line to find, or the beginning of longer ones.
+struct Line<'l> {
+    begins: &'l str,
+    /// The place behind that of the longest one that this one begins with, or 0.
+    shorter: usize,
+    /// Set where it is a line.
+    of: Option<Of>,
+    /// The longer lines that begin so, by their lengths, each under its [`Hashed::of`].
+    longer: BTreeMap<usize, HashMap<u64, Of>>,
+}
+
 /// Lines to find in a text.
-pub(crate) struct Lines<'l> {
-    /// In their order, each with the place behind that of the longest one that it begins with, or 0.
-    sorted: Vec<(&'l str, Reach, usize)>,
+struct Lines<'l> {
+    sorted: Vec<Line<'l>>,
     /// Where those stand that share their first [`LEAST_BYTES`].
     heads: HashMap<&'l [u8], Range<usize>>,
     /// By [`mark_of`], whether a line begins so. It spares most places of a text the look into `heads`.
     marks: Vec<bool>,
-}
-
-/// What `text` is known by, and how far it is cut: to `reach` where it is longer.
-fn beginning_of(text: &str, reach: Reach) -> (&str, Reach) {
-    let known_by = &text[..text.floor_char_boundary(MOST_BYTES)];
-    let is_whole = known_by.len() == text.len();
-    (known_by, if is_whole { Reach::Line } else { reach })
 }
 
 /// A hash of the first bytes of `text`, which has [`LEAST_BYTES`] or more.
@@ -245,28 +394,72 @@ fn mark_of(text: &[u8]) -> usize {
     (first.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 48) as usize
 }
 
+/// The hash of each beginning of a text, by which that of any part of it is known in one step. So a long line is not compared
+/// at each place of a run with which it begins.
+struct Hashed(Vec<(u64, u64)>);
+
+impl Hashed {
+    const PRIME: u64 = (1 << 61) - 1;
+
+    fn times(a: u64, b: u64) -> u64 {
+        (u128::from(a) * u128::from(b) % u128::from(Self::PRIME)) as u64
+    }
+
+    /// Beside each hash stands the base to the power of its length. No text can be made for a base that no other process has.
+    fn of(text: &str) -> Self {
+        static BASE: LazyLock<u64> = LazyLock::new(|| KEYS.hash_one(0) % Hashed::PRIME);
+        let next = |(hash, power): &mut (u64, u64), byte| {
+            *hash = (Self::times(*hash, *BASE) + u64::from(byte) + 1) % Self::PRIME;
+            *power = Self::times(*power, *BASE);
+            Some((*hash, *power))
+        };
+        let hashes = text.bytes().scan((0, 1), next);
+        Self(std::iter::once((0, 1)).chain(hashes).collect())
+    }
+
+    fn part(&self, from: usize, bytes: usize) -> u64 {
+        let ahead = Self::times(self.0[from].0, self.0[bytes].1);
+        (self.0[from + bytes].0 + Self::PRIME - ahead) % Self::PRIME
+    }
+}
+
 impl<'l> Lines<'l> {
-    fn of(lines: impl Iterator<Item = (&'l str, Reach)>) -> Self {
-        let mut sorted: Vec<_> = lines.map(|(line, reach)| (line, reach, 0)).collect();
-        // Of two that are equal the one that reaches further comes first, and stays.
-        sorted.sort_unstable_by(|a, b| a.0.cmp(b.0).then(b.1.cmp(&a.1)));
-        sorted.dedup_by_key(|line| line.0);
-        let (mut heads, mut marks) = (HashMap::<_, Range<usize>>::new(), vec![false; 1 << 16]);
-        let mut shorter: Vec<usize> = Vec::new();
-        for at in 0..sorted.len() {
-            let line = sorted[at].0;
-            let is_no_part = |one: &usize| !line.starts_with(sorted[*one].0);
-            while shorter.last().is_some_and(is_no_part) {
-                shorter.pop();
+    /// Of each line, the number of the result that holds it, the newest last, and that of the result's tools.
+    fn of(lines: impl Iterator<Item = (&'l str, usize, usize)>) -> Self {
+        let mut all: Vec<_> = lines.collect();
+        all.sort_unstable();
+        let (mut sorted, mut heads) = (Vec::<Line>::new(), HashMap::<_, Range<usize>>::new());
+        let (mut marks, mut nested) = (vec![false; 1 << 16], Vec::<usize>::new());
+        for (line, newest, tools) in all {
+            let begins = &line[..line.floor_char_boundary(MOST_BYTES)];
+            if sorted.last().is_none_or(|last| last.begins != begins) {
+                let at = sorted.len();
+                while nested
+                    .pop_if(|one| !begins.starts_with(sorted[*one].begins))
+                    .is_some()
+                {}
+                let shorter = nested.last().map_or(0, |one| one + 1);
+                nested.push(at);
+                let head = &begins.as_bytes()[..LEAST_BYTES];
+                heads.entry(head).or_insert(at..at).end = at + 1;
+                marks[mark_of(head)] = true;
+                sorted.push(Line {
+                    begins,
+                    shorter,
+                    of: None,
+                    longer: BTreeMap::new(),
+                });
             }
-            if let Some(one) = shorter.last() {
-                // Where this one stands the shorter one does too, and its cut can go further.
-                (sorted[at].1, sorted[at].2) = (sorted[at].1.max(sorted[*one].1), one + 1);
-            }
-            shorter.push(at);
-            let head = &line.as_bytes()[..LEAST_BYTES];
-            heads.entry(head).or_insert(at..at).end = at + 1;
-            marks[mark_of(head)] = true;
+            let last = sorted.last_mut().expect("one was pushed");
+            let of = match line.len() == begins.len() {
+                true => last.of.get_or_insert((newest, 0)),
+                false => {
+                    let hash = Hashed::of(line).part(0, line.len());
+                    let of_length = last.longer.entry(line.len()).or_default();
+                    of_length.entry(hash).or_insert((newest, 0))
+                }
+            };
+            *of = (of.0.max(newest), of.1 | 1 << tools.min(63));
         }
         Self {
             sorted,
@@ -275,130 +468,70 @@ impl<'l> Lines<'l> {
         }
     }
 
-    /// What `cuts` leave out of a text.
-    pub(crate) fn of_cuts(cuts: impl IntoIterator<Item = &'l Cut>) -> Self {
-        Self::of(
-            cuts.into_iter()
-                .map(|(line, reach)| (line.as_str(), *reach)),
-        )
-    }
-
-    /// Each place in `text` at which a line begins, in their order, with the longest one that does.
-    fn found_in(&self, text: &str) -> impl Iterator<Item = (usize, usize)> {
-        let heads = text.as_bytes().windows(LEAST_BYTES).enumerate();
-        heads.filter_map(|(at, head)| {
-            let is_marked = self.marks[mark_of(head)];
-            let alike = is_marked.then(|| self.heads.get(head)).flatten()?;
-            Some((at, self.longest_of(alike, &text.as_bytes()[at..])?))
-        })
-    }
-
-    /// The places that are cut out of `text`, in their order, those that overlap as one.
-    pub(crate) fn places_in(&self, text: &str) -> Vec<Range<usize>> {
+    /// Gives each place in `text` where a line stands, in their order, as far as the longest one there goes, with the newest
+    /// result that holds that one and the tools of all that stand there.
+    fn each_in(&self, text: &str, mut give: impl FnMut(Range<usize>, Of)) {
         #[cfg(test)]
         LOOKED_AT.set(LOOKED_AT.get() + text.len());
-        let (mut places, mut line_end) = (Vec::<Range<usize>>::new(), 0);
-        for (at, line) in self.found_in(text) {
-            let (begins, reach, _) = self.sorted[line];
-            if reach == Reach::LinesEnd && line_end <= at {
-                line_end = text[at..].find('\n').map_or(text.len(), |end| at + end);
-                #[cfg(test)]
-                LOOKED_AT.set(LOOKED_AT.get() + line_end - at);
-            }
-            let end = match reach {
-                Reach::Line => at + begins.len(),
-                Reach::LinesEnd => line_end,
-                Reach::TextsEnd => text.len(),
+        let mut hashed = None;
+        for (at, head) in text.as_bytes().windows(LEAST_BYTES).enumerate() {
+            let is_marked = self.marks[mark_of(head)];
+            let Some(alike) = is_marked.then(|| self.heads.get(head)).flatten() else {
+                continue;
             };
-            match places.last_mut().filter(|last| at < last.end) {
-                Some(last) => last.end = last.end.max(end),
-                None => places.push(at..end),
+            let (mut behind, mut found) = (self.longest_of(alike, &text.as_bytes()[at..]), None);
+            while behind > 0 {
+                let line = &self.sorted[behind - 1];
+                let longer = line.longer.iter().rev();
+                let longer = longer.filter(|(bytes, _)| at + **bytes <= text.len());
+                let longer = longer.filter_map(|(bytes, of)| {
+                    let hash = hashed
+                        .get_or_insert_with(|| Hashed::of(text))
+                        .part(at, *bytes);
+                    Some((at + bytes, *of.get(&hash)?))
+                });
+                let own = line.of.map(|of| (at + line.begins.len(), of));
+                for (end, (newest, tools)) in longer.chain(own) {
+                    let (_, of) = found.get_or_insert((end, (newest, 0)));
+                    of.1 |= tools;
+                }
+                behind = line.shorter;
+            }
+            if let Some((end, of)) = found {
+                give(at..end, of);
             }
         }
-        places
     }
 
-    /// Which is the longest line of `alike` with which `text` begins. The greatest that is no greater than `text` begins with
-    /// each such line.
-    fn longest_of(&self, alike: &Range<usize>, text: &[u8]) -> Option<usize> {
+    /// The place behind that of the longest beginning of `alike` with which `text` begins, or 0. The greatest that is no greater
+    /// than `text` begins with each such one.
+    fn longest_of(&self, alike: &Range<usize>, text: &[u8]) -> usize {
+        let text = &text[..text.len().min(MOST_BYTES)];
         let lines = &self.sorted[alike.clone()];
-        let mut behind = alike.start + lines.partition_point(|line| line.0.as_bytes() <= text);
+        let mut behind = alike.start + lines.partition_point(|line| line.begins.as_bytes() <= text);
         if behind == alike.start {
-            return None;
+            return 0;
         }
-        let greatest = self.sorted[behind - 1].0.as_bytes();
-        let shared = greatest.iter().zip(text);
-        let shared = shared.take_while(|(a, b)| a == b).count();
+        let greatest = self.sorted[behind - 1].begins.as_bytes();
+        let shared = greatest
+            .iter()
+            .zip(text)
+            .take_while(|(a, b)| a == b)
+            .count();
         #[cfg(test)]
         LOOKED_AT.set(LOOKED_AT.get() + shared);
-        while behind > 0 {
-            let (line, _, shorter) = self.sorted[behind - 1];
-            if line.len() <= shared {
-                return Some(behind - 1);
-            }
-            behind = shorter;
+        while behind > 0 && self.sorted[behind - 1].begins.len() > shared {
+            behind = self.sorted[behind - 1].shorter;
         }
-        None
+        behind
     }
-
-    /// [`without`] the places that are cut out of `text`.
-    pub(crate) fn cut(&self, text: &str, at: Range<usize>) -> String {
-        without(&self.places_in(text), text, at)
-    }
-
-    /// Cuts the lines out of each text in the members `fields` of `value`.
-    pub(crate) fn cut_out_of(&self, value: &mut Value, fields: &[&str]) {
-        for field in fields {
-            self.cut_each(value.pointer_mut(field).unwrap_or(&mut Value::Null));
-        }
-    }
-
-    fn is_in(&self, text: &str) -> bool {
-        text.len() >= LEAST_BYTES && !self.places_in(text).is_empty()
-    }
-
-    fn cut_each(&self, value: &mut Value) {
-        match value {
-            Value::String(text) => *text = self.cut(text, 0..text.len()),
-            Value::Array(items) => items.iter_mut().for_each(|item| self.cut_each(item)),
-            // Two names that are cut would be one, so the object goes whole.
-            Value::Object(fields) if fields.keys().any(|name| self.is_in(name)) => {
-                *value = CUT_LINE.into();
-            }
-            Value::Object(fields) => fields.values_mut().for_each(|value| self.cut_each(value)),
-            _ => {}
-        }
-    }
-}
-
-/// The part `at` of `text` as a reader keeps it, with [`CUT_LINE`] in the place of each of `places`, or of its part there.
-pub(crate) fn without(places: &[Range<usize>], text: &str, at: Range<usize>) -> String {
-    let (mut kept, mut behind) = (String::new(), at.start);
-    for place in places {
-        let (from, to) = (place.start.max(at.start), place.end.min(at.end));
-        if from < to {
-            kept += &text[behind..from];
-            kept += CUT_LINE;
-            behind = to;
-        }
-    }
-    kept + &text[behind..at.end]
 }
 
 /// The heap bytes of `looked`. A map has room for up to twice its entries.
 pub(crate) fn heap_bytes(looked: &Looked) -> usize {
-    let places = looked.values().map(|(_, places)| places.capacity());
-    2 * looked.len() * size_of::<(u64, (u64, Vec<Place>))>()
-        + places.sum::<usize>() * size_of::<Place>()
-}
-
-/// The heap bytes of `cuts`, whose nodes have room for up to eleven messages' worth of a block each.
-pub(crate) fn heap_bytes_of(cuts: &Cuts) -> usize {
-    let lines = cuts.values().flatten();
-    11 * size_of::<(usize, Vec<Cut>)>() * cuts.len().div_ceil(5)
-        + lines
-            .map(|(line, _)| 2 * size_of::<Cut>() + line.len())
-            .sum::<usize>()
+    let lost = looked.values().filter_map(|(_, lost)| lost.as_ref());
+    2 * looked.len() * size_of::<(u64, (u64, Option<Arc<Lost>>))>()
+        + lost.map(|lost| lost.heap_bytes()).sum::<usize>()
 }
 
 /// Adds each string of `value` and each name of a member, at any depth, to `texts`.
@@ -410,6 +543,25 @@ fn strings<'v>(value: &'v Value, texts: &mut Vec<&'v str>) {
             texts.push(name);
             strings(value, texts);
         }),
+        _ => {}
+    }
+}
+
+/// [`strings`] to change. A member whose name is changed is taken out.
+fn each_string(value: &mut Value, change: &mut dyn FnMut(&mut String)) {
+    match value {
+        Value::String(text) => change(text),
+        Value::Array(items) => items.iter_mut().for_each(|item| each_string(item, change)),
+        Value::Object(fields) => {
+            for (name, mut value) in std::mem::take(fields) {
+                let mut own = name.clone();
+                change(&mut own);
+                each_string(&mut value, change);
+                if own == name {
+                    fields.insert(name, value);
+                }
+            }
+        }
         _ => {}
     }
 }
@@ -428,7 +580,7 @@ pub(crate) fn texts_of(block: &WireBlock) -> Vec<&str> {
         BlockKind::ToolResult { output, .. } => match &output.kind {
             OutputKind::Text { text } | OutputKind::ErrorText { text } => texts.push(text),
             OutputKind::Json { value } | OutputKind::ErrorJson { value } => {
-                strings(value, &mut texts);
+                strings(value, &mut texts)
             }
             OutputKind::ExecutionDenied { reason } => texts.extend(reason.as_deref()),
             OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => {
@@ -444,11 +596,29 @@ pub(crate) fn texts_of(block: &WireBlock) -> Vec<&str> {
     texts
 }
 
-/// `block` as a reader keeps it, without `cuts`. Its ids and names stay.
-pub(crate) fn block_without(cuts: &[Cut], block: &WireBlock) -> WireBlock {
-    let mut kind = serde_json::to_value(block.kind()).expect("a block is JSON");
-    Lines::of_cuts(cuts).cut_out_of(&mut kind, &["/text", "/input", "/output", "/filename"]);
-    WireBlock::bare(serde_json::from_value(kind).expect("a cut text is a text"))
+/// [`texts_of`] the block of `kind` to change, in the same order.
+fn each_text(kind: &mut BlockKind, change: &mut dyn FnMut(&mut String)) {
+    match kind {
+        BlockKind::Text { text } | BlockKind::Reasoning { text, .. } => change(text),
+        BlockKind::ToolCall { input, .. } => each_string(input, change),
+        BlockKind::Media(media) => media.filename.iter_mut().for_each(change),
+        BlockKind::ToolResult { output, .. } => match &mut output.kind {
+            OutputKind::Text { text } | OutputKind::ErrorText { text } => change(text),
+            OutputKind::Json { value } | OutputKind::ErrorJson { value } => {
+                each_string(value, change)
+            }
+            OutputKind::ExecutionDenied { reason } => reason.iter_mut().for_each(change),
+            OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => {
+                let texts = blocks.iter_mut().filter_map(|block| match &mut block.kind {
+                    ResultBlockKind::Text { text } => Some(text),
+                    ResultBlockKind::Media { media } => media.filename.as_mut(),
+                    ResultBlockKind::Opaque { .. } => None,
+                });
+                texts.for_each(change);
+            }
+        },
+        _ => {}
+    }
 }
 
 #[cfg(test)]
@@ -457,65 +627,76 @@ mod tests {
 
     use super::*;
 
-    /// What is cut out of `text` by a plain look for each line at each place, by the definition of [`Reach`].
-    fn plainly(lines: &[(String, Reach)], text: &str) -> Vec<Range<usize>> {
-        let mut is_cut = vec![0; text.len()];
-        let mut group = 0;
-        for at in 0..text.len() {
-            let here = &text.as_bytes()[at..];
-            let ends = lines
-                .iter()
-                .filter(|(line, _)| here.starts_with(line.as_bytes()));
-            let ends = ends.map(|(line, reach)| match reach {
-                Reach::Line => at + line.len(),
-                Reach::LinesEnd => at + text[at..].find('\n').unwrap_or(here.len()),
-                Reach::TextsEnd => text.len(),
-            });
-            let Some(end) = ends.max() else { continue };
-            group += usize::from(is_cut[at] == 0);
-            is_cut[at..end].fill(group);
+    /// `text` with the mark in the place of each run of bytes that one of `lines` covers, where two that overlap are one.
+    fn plainly(lines: &[String], text: &str) -> String {
+        let mut places = Vec::<Range<usize>>::new();
+        for at in (0..text.len()).filter(|at| text.is_char_boundary(*at)) {
+            let here = lines.iter().filter(|line| text[at..].starts_with(&***line));
+            let Some(bytes) = here.map(String::len).max() else {
+                continue;
+            };
+            match places.last_mut().filter(|last| at < last.end) {
+                Some(last) => last.end = last.end.max(at + bytes),
+                None => places.push(at..at + bytes),
+            }
         }
-        let groups = (1..=group).map(|group| {
-            let from = is_cut.iter().position(|one| *one == group).unwrap();
-            from..1 + is_cut.iter().rposition(|one| *one == group).unwrap()
-        });
-        groups.collect()
+        let mut left = text.to_owned();
+        places
+            .into_iter()
+            .rev()
+            .for_each(|place| left.replace_range(place, CUT_LINE));
+        left
+    }
+
+    fn block(text: &str) -> WireBlock {
+        WireBlock::bare(BlockKind::Text {
+            text: text.to_owned(),
+        })
+    }
+
+    fn text_of(block: &WireBlock) -> &str {
+        texts_of(block)[0]
     }
 
     /// A text of few letters, so that lines begin with each other, overlap and come back.
     fn pieces(most: usize) -> impl Strategy<Value = String> {
-        let piece = prop::sample::select(vec![
-            "a",
-            "b",
-            "€",
-            "ab",
-            "aaaaaaaaaaaa",
-            "abababababab",
-            "\n",
-        ]);
+        let pieces = ["a", "b", "€", "ab", "aaaaaaaaaaaa", "abababababab", "\n"];
+        let piece = prop::sample::select(pieces.to_vec());
         prop::collection::vec(piece, 0..most).prop_map(|pieces| pieces.concat())
     }
 
     proptest! {
-        /// The expected places come from a look with no table, no order and no shared beginnings.
+        /// The expected text comes from a look with no table, no order and no shared beginnings. A new process that has the places
+        /// alone leaves the same.
         #[test]
-        fn a_scan_finds_what_a_plain_look_finds(
-            lines in prop::collection::vec((pieces(60), 0..3usize, 24..80usize), 1..6),
+        fn a_look_finds_what_a_plain_look_finds(
+            lines in prop::collection::vec((pieces(60), 24..400usize), 1..6),
             around in prop::collection::vec((pieces(12), any::<prop::sample::Index>()), 1..8),
         ) {
-            let reaches = [Reach::Line, Reach::LinesEnd, Reach::TextsEnd];
-            // Beside each line stands a beginning of it, which can reach further.
-            let lines = lines.iter().flat_map(|(line, reach, shorter)| {
+            // Beside each line stands a beginning of it.
+            let lines = lines.iter().flat_map(|(line, shorter)| {
                 let line = line.replace('\n', "");
-                [(MOST_BYTES, *reach), (*shorter, (*reach + 1) % 3)].map(|(most, reach)| {
-                    (line[..line.floor_char_boundary(most)].to_owned(), reaches[reach])
-                })
+                let begins = line[..line.floor_char_boundary(*shorter)].to_owned();
+                [line, begins]
             });
-            let lines: Vec<_> = lines.filter(|(line, _)| line.len() >= LEAST_BYTES).collect();
+            let lines: Vec<_> = lines.filter(|line| line.len() >= LEAST_BYTES).collect();
             prop_assume!(!lines.is_empty());
-            let text = around.iter().map(|(text, line)| text.clone() + &line.get(&lines).0);
-            let text: String = text.collect();
-            prop_assert_eq!(Lines::of_cuts(&lines).places_in(&text), plainly(&lines, &text));
+            let text = around.iter().map(|(text, line)| text.clone() + line.get(&lines));
+            let (text, result) = (block(&text.collect::<String>()), block(&lines.join("\n")));
+            let (known, list) = (Looked::new(), TransientTools::default());
+            let mut look = Look::new(&known, &list);
+            look.pass_by("r#0".to_owned(), texts_of(&result), (Vec::new(), false));
+            let (lost, _) = look.lost(("m", 0), &text, &Stored::default(), || false).unwrap();
+            let left = plainly(&lines, text_of(&text));
+            let found = lost.left_of(&text);
+            prop_assert_eq!(text_of(&found), &*left);
+            if lost.places.len() <= MOST_PLACES {
+                let anew = Look::new(&known, &list);
+                let content = [block(&left), text];
+                let stored = anew.stored("m", &content, [(0, "text", &*lost.word)].into_iter());
+                let found = stored.kept[&1].left_of(&content[1]);
+                prop_assert_eq!(text_of(&found), &*left);
+            }
         }
     }
 
@@ -524,20 +705,15 @@ mod tests {
     #[test]
     fn many_results_stand_in_few_batches() {
         let line = |number: usize| format!("the line of the made result {number}");
-        let block = |text: &str| -> WireBlock {
-            serde_json::from_value(serde_json::json!({ "kind": { "type": "text", "text": text } }))
-                .unwrap()
-        };
         let results: Vec<_> = (0..100).map(|number| block(&line(number))).collect();
-        let known = Looked::new();
-        let mut look = Look::new(&known);
+        let (known, list) = (Looked::new(), TransientTools::default());
+        let mut look = Look::new(&known, &list);
         for (number, result) in results.iter().enumerate() {
-            look.pass_by(texts_of(result));
-            let text = [0, number / 2, number].map(line).join("; ");
-            let cuts = look.cuts(("m", number), (&[&text], None), None);
-            let cuts = cuts.unwrap().cuts;
-            let lines = Lines::of_cuts(&cuts);
-            assert_eq!(lines.cut(&text, 0..text.len()), [CUT_LINE; 3].join("; "));
+            look.pass_by(format!("r#{number}"), texts_of(result), (Vec::new(), false));
+            let text = block(&[0, number / 2, number].map(line).join("; "));
+            let lost = look.lost(("m", number), &text, &Stored::default(), || false);
+            let left = lost.unwrap().0.left_of(&text);
+            assert_eq!(text_of(&left), [CUT_LINE; 3].join("; "));
             assert!(look.batches.len() <= 7, "{number}: {}", look.batches.len());
         }
     }
@@ -545,9 +721,11 @@ mod tests {
     /// A run of one letter repeats its line at each place. They are one place, and not one for each letter.
     #[test]
     fn places_that_overlap_are_joined_as_they_are_found() {
-        let lines = [("c".repeat(24), Reach::Line)];
-        let run = "c".repeat(100_000);
-        let places = Lines::of_cuts(&lines).places_in(&run);
-        assert_eq!((places.len(), &places[0]), (1, &(0..run.len())));
+        let (line, run) = (block(&"c".repeat(24)), block(&"c".repeat(100_000)));
+        let (known, list) = (Looked::new(), TransientTools::default());
+        let mut look = Look::new(&known, &list);
+        look.pass_by("r#0".to_owned(), texts_of(&line), (Vec::new(), false));
+        let places = look.search(&texts_of(&run));
+        assert_eq!((places.len(), places[0].1, places[0].2), (1, 0, 100_000));
     }
 }

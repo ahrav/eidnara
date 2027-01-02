@@ -2555,8 +2555,9 @@ later repeat is kept. Such a line can still become a memory, and with `source_ca
 What the agent says of a result in other words is kept as any text is, and it can go into a summary or a memory. So is what
 a script keeps of a result with `store()` and prints in another form from a later script, which calls no listed tool: list
 `codemode` too where your scripts do that, the name under which every script runs: Eidnara then keeps no script's output.
-When Eidnara has started again since, and the result has left what Eidnara is shown, Eidnara leaves out the whole passage of
-the agent or the tool that held such a line. It never leaves out what you type as a message or into `question`; what you
+The words around such a line stay. Only
+where your harness changes a passage after the result has left what Eidnara is shown, or where one passage holds more than 64
+such lines and Eidnara has started again since, does Eidnara leave out the whole passage. It never leaves out what you type as a message or into `question`; what you
 type into another tool that asks counts as that tool's result. A memory or a note that the agent writes by a later call is
 stored as the call gave it. A to-do list whose call repeats such a line is left out. A to-do list that the agent writes in
 that first answer, and the result of a `question` that it asks there, are left out with the answer. Behind a fold the agent

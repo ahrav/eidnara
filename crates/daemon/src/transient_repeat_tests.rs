@@ -505,7 +505,7 @@ fn first_kept(turn: &Value, mid: &str, index: usize) -> Value {
     kept_of(&window, mid, index)
 }
 
-/// A repeat is the line whole and byte for byte, from 24 bytes on, wherever it stands. The expected texts are made by hand.
+/// A repeat is the line whole and byte for byte, from 24 bytes on and however long it is, wherever it stands. The expected texts are made by hand.
 #[test]
 fn a_line_is_known_whole_and_by_its_bytes() {
     const LINE: &str = "the password of the vault is amber lantern folds";
@@ -543,9 +543,9 @@ fn a_line_is_known_whole_and_by_its_bytes() {
         ("   #   \nnext", LINE),
         ("é##é", LINE),
         ("#", AT_24),
-        ("He read: #\nnext", &format!("{long} and on")),
-        ("He read: #\nnext", &format!("{} else", &long[..255])),
-        ("He read: #\nnext", &format!("{} on", "d".repeat(256))),
+        ("He read: # and on\nnext", &long),
+        ("He read: # on", &"d".repeat(256)),
+        ("He read: # on", &"d".repeat(300)),
         ("#, and one more", begins),
         ("#", &format!("{begins}, and one end")),
         ("#", &format!("{AT_24} overlaps {begins}")),
@@ -562,6 +562,8 @@ fn a_line_is_known_whole_and_by_its_bytes() {
         LINE.to_uppercase(),
         AT_23.to_owned(),
         long[1..].to_owned(),
+        long[..255].to_owned(),
+        long[..290].to_owned() + " and on",
     ] {
         assert_eq!(kept(&says), json!(says));
     }
@@ -607,11 +609,11 @@ fn many_lines_are_cut_in_one_scan() {
     assert!(looked_at < 10_000 * run.len(), "{looked_at}");
 }
 
-/// A block that lost a line keeps the words around it at each later pass, but for a new process that finds not each line that
-/// the stored word tells of: that one cuts each text whole that is long enough to have held one. In none does it turn what
-/// stands behind it into an answer, as a block that is withheld for its result does. No pass changes a stored word.
+/// A block that lost a line keeps the words around it at each later pass, also in a new process that no longer has the result. In
+/// none does it turn what stands behind it into an answer, as a block that is withheld for its result does. No pass changes a
+/// stored word.
 #[test]
-fn a_cut_block_keeps_its_other_words_until_nobody_knows_the_place() {
+fn a_cut_block_keeps_its_other_words_whoever_cuts_it_again() {
     for harness in ["pi", "opencode"] {
         let rows = rows_of(harness, &each_road()).0;
         let first = first_walk(harness, &rows);
@@ -621,15 +623,14 @@ fn a_cut_block_keeps_its_other_words_until_nobody_knows_the_place() {
         let reminder = "<system-reminder>made</system-reminder>";
         let left = format!("{reminder}\nThe vault says: {MARK}.\n{BESIDE_SAID}");
         assert_eq!(text_of(&first, "m3", index), left);
-        for (rows, looked, knows) in [
-            (&rows[..], &*first.1.looked, true),
-            (&rows, &Default::default(), true),
-            (&rows[at..], &first.1.looked, true),
-            (&rows[at..], &Default::default(), false),
+        for (rows, looked) in [
+            (&rows[..], &*first.1.looked),
+            (&rows, &Default::default()),
+            (&rows[at..], &first.1.looked),
+            (&rows[at..], &Default::default()),
         ] {
             let later = walked(harness, rows, &first.2, looked, false);
-            let said = if knows { &*left } else { MARK };
-            assert_eq!(text_of(&later, "m3", index), said);
+            assert_eq!(text_of(&later, "m3", index), left);
             for (mid, identities) in &later.2 {
                 assert_eq!(identities, &first.2[mid], "{harness}: {mid}");
             }
@@ -638,8 +639,8 @@ fn a_cut_block_keeps_its_other_words_until_nobody_knows_the_place() {
     }
 }
 
-/// Another text can come ahead of one that lost a line, or behind it. The line stays out, also where a new process no longer has
-/// the result. One that knows each place keeps the other text, and so does a new one where the stored digest tells it.
+/// Another text can come ahead of one that lost a line, or behind it. The line stays out and the other text is
+/// kept, also where a new process no longer has the result.
 #[test]
 fn a_text_that_comes_beside_a_cut_one_takes_nothing_of_it() {
     let window = |says: &[&str]| {
@@ -655,17 +656,16 @@ fn a_text_that_comes_beside_a_cut_one_takes_nothing_of_it() {
     let first = first_walk("pi", &window(&[&cut]));
     for (texts, at) in [([PLAIN, &*cut], 1), ([&*cut, PLAIN], 0)] {
         let rows = window(&texts);
-        for (rows, looked, kept, beside) in [
-            (&rows[..], &*first.1.looked, &*left, PLAIN),
-            (&rows[3..], &first.1.looked, [MARK, &*left][1 - at], PLAIN),
-            (&rows[3..], &Default::default(), MARK, MARK),
+        for (rows, looked) in [
+            (&rows[..], &*first.1.looked),
+            (&rows[3..], &first.1.looked),
+            (&rows[..], &Default::default()),
+            (&rows[3..], &Default::default()),
         ] {
             let later = walked("pi", rows, &first.2, looked, false);
-            assert_eq!(text_of(&later, "m3", at), kept, "{texts:?}");
-            assert_eq!(text_of(&later, "m3", 1 - at), beside, "{texts:?}");
+            assert_eq!(text_of(&later, "m3", at), left, "{texts:?}");
+            assert_eq!(text_of(&later, "m3", 1 - at), PLAIN, "{texts:?}");
         }
-        let later = walked_anew("pi", &rows, &first);
-        assert_eq!(text_of(&later, "m3", at), left);
     }
 }
 
@@ -694,8 +694,8 @@ fn a_line_of_a_given_file_goes_too() {
     }
 }
 
-/// The summarizer is shown the names in a JSON result and the name of a file, so a line is found there too. An object with such
-/// a name goes whole.
+/// The summarizer is shown the names in a JSON result and the name of a file, so a line is found there too. A member with such
+/// a name is taken out.
 #[test]
 fn a_line_is_found_in_the_name_of_a_member_and_of_a_file() {
     let listed_one = json!({ SAID: 1 });
@@ -708,22 +708,25 @@ fn a_line_is_found_in_the_name_of_a_member_and_of_a_file() {
         &json!({ "beside": 1, "in": { SAID: 1, "other": 2 } }),
     )));
     let known = Default::default();
-    let mut look = repeated_lines::Look::new(&known);
+    let list = listed(&[VAULT]);
+    let mut look = repeated_lines::Look::new(&known, &list);
     let listed_one = made(result(&listed_one));
-    look.pass_by(repeated_lines::texts_of(&listed_one));
+    look.pass_by(
+        "r#0".to_owned(),
+        repeated_lines::texts_of(&listed_one),
+        (Vec::new(), false),
+    );
     for (index, block) in blocks.iter().enumerate() {
-        let texts = repeated_lines::texts_of(block);
-        let found = look
-            .cuts(("m", index), (&texts, Some(block)), None)
-            .unwrap();
-        let kept = json!(repeated_lines::block_without(&found.cuts, block).kind()).to_string();
-        assert!(kept.contains(MARK) && !kept.contains(SAID), "{kept}");
-        assert!(index == 0 || kept.contains("beside"), "{kept}");
+        let stored = Default::default();
+        let (lost, _) = look.lost(("m", index), block, &stored, || false).unwrap();
+        let kept = json!(lost.left_of(block).kind()).to_string();
+        assert!(!kept.contains(SAID), "{kept}");
+        let beside = [MARK, "\"beside\":1,\"in\":{\"other\":2}"][index];
+        assert!(kept.contains(beside), "{kept}");
     }
 }
 
-/// A new process can find a part of what was cut: the harness took the other result by a compaction, or cleared its text. A look
-/// that takes what it finds for all keeps the other line.
+/// The harness can take a result by a compaction, or clear its text. Each line that was cut stays out, and the words around it stay.
 #[test]
 fn a_line_of_a_result_that_has_gone_stays_out() {
     let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, SAID] }, { "call": [VAULT, {}, READ] }, { "says": "I did." },
@@ -736,9 +739,9 @@ fn a_line_of_a_result_that_has_gone_stays_out() {
     let (mut compacted, mut cleared) = (rows.clone(), rows.clone());
     compacted.splice(..3, [pi_row("eidnara:made", summary)]);
     cleared[2]["message"]["content"][0]["text"] = json!("[cleared]");
-    for (window, kept) in [(rows, &*both), (compacted, MARK), (cleared, MARK)] {
+    for window in [rows, compacted, cleared] {
         let later = walked_anew("pi", &window, &first);
-        assert_eq!(text_of(&later, "m4", 0), kept);
+        assert_eq!(text_of(&later, "m4", 0), both);
     }
 }
 
@@ -761,9 +764,53 @@ fn a_line_that_comes_into_an_earlier_result_is_cut_in_a_known_block() {
         let both = format!("It is {MARK} and {MARK}");
         assert_eq!(text_of(&later, "m3", 0), both);
         assert_eq!(text_of(&later, "m4", 0), format!("It is {MARK}"));
-        // The word tells of both lines, so a new process that finds one alone cuts the text whole.
+        // A new process that has one of the two lines alone knows the place of each.
         let anew = walked_anew("pi", &window(SAID), &later);
-        assert_eq!(text_of(&anew, "m3", 0), MARK);
+        assert_eq!(text_of(&anew, "m3", 0), both);
+    }
+}
+
+/// The harness can change a cut text. While the result is there the line is found again, and the words around it stay. Once it has
+/// left, or was cleared, nobody can tell where the line stands in the new text, which goes whole, and comes back in no later pass.
+#[test]
+fn an_edited_text_goes_whole_only_where_its_result_has_left() {
+    let window = |result: &str, says: &str| {
+        let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, result] }, { "says": "I did." }, { "says": says }]);
+        rows_of("pi", &turn).0
+    };
+    let first = first_walk("pi", &window(SAID, &format!("It is {SAID}.")));
+    let edited = format!("It was {SAID}!");
+    for (result, from, kept) in [
+        (SAID, 0, format!("It was {MARK}!")),
+        (SAID, 3, MARK.to_owned()),
+        ("[cleared]", 0, MARK.to_owned()),
+    ] {
+        let rows = &window(result, &edited)[from..];
+        for looked in [&*first.1.looked, &Default::default()] {
+            let later = walked("pi", rows, &first.2, looked, false);
+            assert_eq!(text_of(&later, "m3", 0), kept, "{result}, {from}");
+            let again = walked_anew("pi", rows, &later);
+            assert_eq!(text_of(&again, "m3", 0), kept, "{result}, {from}");
+        }
+    }
+}
+
+/// A block can lose more lines than are stored of it. A new process finds them again, and cuts the text whole once the results
+/// have left.
+#[test]
+fn a_block_with_too_many_places_goes_whole_once_its_result_has_left() {
+    for (count, is_stored) in [(64, true), (65, false)] {
+        let says = format!("{SAID}\n").repeat(count) + PLAIN;
+        let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, SAID] }, { "says": "I did." }, { "says": says }]);
+        let rows = rows_of("pi", &turn).0;
+        let first = first_walk("pi", &rows);
+        let left = format!("{MARK}\n").repeat(count) + PLAIN;
+        assert_eq!(text_of(&first, "m3", 0), left);
+        assert_eq!(text_of(&walked_anew("pi", &rows, &first), "m3", 0), left);
+        let later = walked_anew("pi", &rows[3..], &first);
+        let whole = if is_stored { &*left } else { MARK };
+        assert_eq!(text_of(&later, "m3", 0), whole);
+        assert!(!later.1.is_edited("m3", 0));
     }
 }
 
@@ -841,8 +888,8 @@ async fn a_line_stays_out_behind_a_restart_and_a_compaction() {
     }
 }
 
-/// A line stays out whatever the list names later, but where it was cut for want of a readable list alone. Then it comes back
-/// under a list that can be read, unless that leaves a result ahead withheld or the window has lost its front since.
+/// A line stays out whatever the list names later, but where it was cut for want of a readable list alone and the list that can
+/// be read names no tool of whose result it is. Then it comes back, whatever the window holds by then.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_line_that_an_unreadable_list_has_cut_comes_back_behind_the_repair() {
     let (unread, none) = (transient::TransientTools::every, || listed(&[]));
@@ -863,11 +910,16 @@ async fn a_line_that_an_unreadable_list_has_cut_comes_back_behind_the_repair() {
         // The lists in their order, each with the window that is shown then.
         for (case, lists, is_out) in [
             ("repaired", vec![(unread(), 0), (none(), 0)], false),
-            ("then compacted", vec![(unread(), 0), (none(), 1)], true),
+            ("then compacted", vec![(unread(), 0), (none(), 1)], false),
             (
                 "compacted ahead",
                 vec![(unread(), 0), (unread(), 1), (vault(), 1)],
                 true,
+            ),
+            (
+                "names another",
+                vec![(unread(), 0), (listed(&["read"]), 0)],
+                false,
             ),
             ("names the tool", vec![(unread(), 0), (vault(), 0)], true),
             (
@@ -1036,16 +1088,21 @@ async fn keys_that_differ(
     differ
 }
 
-/// Two sessions whose repeated lines differ in their bytes and in their length leave equal data homes: no digest, no size and
-/// no count of a line or of the block that held it is stored, also where texts are compressed. With two lines that the result
+/// Two sessions whose repeated lines differ in their bytes leave equal data homes: no digest of a line or of the block that held
+/// it is stored, also where texts are compressed. Of two that differ in their length too the stored place tells that, and nothing
+/// else does. With two lines that the result
 /// does not hold the same look tells them apart, by the text, by its count of tokens, by the stored identity, by the id of a queued text and by what the summarizer is asked.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_repeated_lines_leave_equal_data_homes() {
     let longer = format!("{SAID} and {WRITTEN} and {READ}");
     for harness in ["pi", "opencode"] {
-        let result = format!("{ECHOED}\n{longer}");
-        let repeated = keys_that_differ(harness, &result, [ECHOED, &longer]).await;
+        let other: String = ECHOED.chars().rev().collect();
+        let result = format!("{ECHOED}\n{longer}\n{other}");
+        let repeated = keys_that_differ(harness, &result, [ECHOED, &other]).await;
         assert_eq!(repeated, BTreeSet::new(), "{harness}");
+        let place = "data/eidnara/context/store.db:block_identities.identities/[]/byte_fingerprint";
+        let repeated = keys_that_differ(harness, &result, [ECHOED, &longer]).await;
+        assert_eq!(repeated, BTreeSet::from([place.to_owned()]), "{harness}");
         let kept = keys_that_differ(harness, FAILED, [ECHOED, &longer]).await;
         for column in [
             "tags.source_bytes",

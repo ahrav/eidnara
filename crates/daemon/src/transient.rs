@@ -43,7 +43,7 @@ use crate::repeated_lines::{self, Cuts, Look, Looked, texts_of};
 use crate::retained_size::{ARC_ALLOCATION_OVERHEAD_BYTES, btree_map_allocation_bytes};
 use crate::tool_vocabulary::{QUESTION_TOOL, is_injected_todo_tool, repeats_its_call};
 use crate::transform::{TransformRequest, carries_synthetic_todo};
-use crate::wire::{BlockKind, IngressMessage, WireBlock};
+use crate::wire::{BlockKind, IngressMessage, WireBlock, block_id};
 
 /// Stands in a row where the SHA-256 of a block's canonical bytes stands for any other block. The Kernel takes it there in an origin of a review.
 pub(crate) use kernel::TRANSIENT_DIGEST;
@@ -281,9 +281,6 @@ pub(crate) struct LastWindow<'a> {
     pub(crate) is_reset: bool,
 }
 
-/// The word that is stored of each block of a message that lost a line, and whether the block was changed since the last one.
-type Words = BTreeMap<usize, (String, bool)>;
-
 /// The transient answers of one window, and the harness's own summaries in it, of which as little is kept. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, whether or not the list names its own tool.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct TransientAnswers {
@@ -296,9 +293,9 @@ pub(crate) struct TransientAnswers {
     /// The ids of the assistant messages whose step the model did not end ([`is_not_ended`]).
     not_ended: Arc<BTreeSet<String>>,
     /// What repeats a line of a transient result ahead of it, by the id of the message. No such block is withheld.
-    repeats: Arc<BTreeMap<String, Arc<Cuts>>>,
-    /// The word that is stored of each such block, and whether the block was changed since the last one.
-    told: Arc<BTreeMap<String, Words>>,
+    repeats: Arc<BTreeMap<String, Cuts>>,
+    /// Which of these blocks were changed since a pass stored what they lost.
+    edited: Arc<BTreeSet<(String, usize)>>,
     /// What the pass's look found, for the passes behind it.
     pub(crate) looked: Arc<Looked>,
     /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
@@ -313,9 +310,6 @@ struct Unread {
     /// The list as far as it was read, and what stays withheld under that.
     read: TransientTools,
     staying: TransientAnswers,
-    /// Whether the list cannot be read now, and whether the window begins as that of the last pass did.
-    is_now: bool,
-    begins_as_before: bool,
     /// What earlier passes have stored of the window's messages.
     stored: BTreeMap<String, Vec<BlockIdentity>>,
 }
@@ -352,12 +346,12 @@ impl TransientAnswers {
     pub(crate) fn walk<'w>(
         messages: &'w [Arc<IngressMessage>],
         native: &'w [Arc<Value>],
-        tools: &TransientTools,
+        tools: &'w TransientTools,
         known: &BTreeMap<String, Vec<BlockIdentity>>,
         last: LastWindow<'_>,
         looked: &'w Looked,
         waits: &dyn Fn(&str) -> bool,
-        read: Option<&TransientTools>,
+        read: Option<&'w TransientTools>,
         summaries: BTreeSet<String>,
     ) -> Self {
         let ids = |is: &dyn Fn(&Value) -> bool| -> BTreeSet<String> {
@@ -381,15 +375,9 @@ impl TransientAnswers {
         let mut bringing: BTreeMap<String, BTreeMap<usize, String>> = BTreeMap::new();
         // The files to which the harness saved a transient result so far, and whether each call names one.
         let (mut copies, mut naming) = (BTreeSet::new(), BTreeMap::new());
-        let mut look = Look::new(looked);
-        let (mut repeats, mut told) = (BTreeMap::new(), BTreeMap::new());
-        // A line that was cut for want of a readable list alone comes back behind the repair where the window begins as it did
-        // then and no result that stays withheld stands ahead. Else nobody can tell of which result the line is.
-        let begins_as_before = last.begins_whole(messages);
-        let lets_a_cut_go = !tools.is_unread() && (takes_each_copy || begins_as_before);
-        let is_cut = |is_first: bool| {
-            move |at: &BlockIdentity| is_a_cut(at) && !(at.unread_list && lets_a_cut_go && is_first)
-        };
+        let mut look = Look::new(looked, tools);
+        let (mut repeats, mut edited) = (BTreeMap::new(), BTreeSet::new());
+        let as_read = tools.as_read();
         // The number of the step under way, whether the model has said something in it and ended it, and the number of the last step that answers a result which was let go of behind the repair. The first step has the number 1 where nothing stands ahead of the window, and else 0, by which nothing is let go of. A fold and a compaction take the front of a window. So once a step has ended, or where the window begins whole, the results that a later answer can be to all stand in it, and one that still withholds the answer sets `is_awaited` for it. In any other place the word of the answer stays, since nobody can tell whose result it was to.
         let mut step = usize::from(last.begins_whole(messages));
         // The calls that have no result yet, and the number of the step that answers each. A message that has lost one stands here without an id, so no result ends it.
@@ -418,7 +406,10 @@ impl TransientAnswers {
             };
             let lets_go = |index, block| is_all && marked(index) && !tools.marks(block);
             let mut withheld = withheld_before(message, stored);
-            let mut lost = Lost::of(&look, &message.mid, content, stored);
+            let words = stored.iter().enumerate().filter(|(_, one)| is_a_cut(one));
+            let words = words.map(|(at, one)| (at, &*one.kind_tag, &*one.byte_fingerprint));
+            let was_cut = look.stored(&message.mid, content, words);
+            let mut cuts = Cuts::new();
             withheld.retain(|index| !takes_each_copy || !marked(*index));
             let mut is_withheld = is_the_models && is_awaited;
             // Whether a call of the step itself has brought a transient result, which the next step answers.
@@ -430,12 +421,11 @@ impl TransientAnswers {
                 blocks.insert(message.mid.clone(), BTreeSet::new());
                 (is_awaited, has_answered) = (is_broken_off, !is_broken_off);
             } else if content.is_empty()
-                && (stored.iter().any(is_cut(look.is_first()))
+                && (stored.iter().any(is_a_cut)
                     || stored.iter().any(is_of_an_answer)
                         && !((takes_each_copy
                             || freed >= step.max(1) && !open.iter().any(|(_, by)| *by == step))
-                            && marked(0))
-                    || bare.contains(&message.mid) && repeats_bare(&mut look, &message.mid, row))
+                            && marked(0)))
             {
                 blocks.insert(message.mid.clone(), BTreeSet::new());
             }
@@ -443,13 +433,30 @@ impl TransientAnswers {
             for (index, block) in content.iter().enumerate() {
                 let kind = block.kind();
                 // The message of a given file is the user's own, so it waits for an answer and is none.
+                // Whether nothing but a list that cannot be read withholds it.
+                let is_unread = tools.is_unread() && !as_read.marks(block);
+                let pass_by = |look: &mut Look<'w>, texts, is_unread| {
+                    let id = block_id(&message.mid, index);
+                    look.pass_by(id, texts, (tools_of(block), is_unread));
+                };
                 if block.given_file.is_some() && tools.marks(block) {
                     is_awaited = true;
-                    look.pass_by(texts_of(block));
+                    pass_by(&mut look, texts_of(block), is_unread);
                 }
                 // One that was changed since is as new. The word is the digest of nothing.
                 let digest = || crate::wire::block_digest(block);
                 let is_kept = |kept: &BlockIdentity| kept.byte_fingerprint == digest();
+                let was_kept = || stored.get(index).is_some_and(is_kept);
+                let mut look_at = |look: &mut Look<'w>| {
+                    if let Some((lost, is_edited)) =
+                        look.lost((&message.mid, index), block, &was_cut, was_kept)
+                    {
+                        cuts.insert(index, lost);
+                        if is_edited {
+                            edited.insert((message.mid.clone(), index));
+                        }
+                    }
+                };
                 // What came into the place of a marked one tells nothing of that one's answer. The word tells of no change.
                 let own =
                     || matches!(stored.get(index), Some(at) if is_the_word(at) || is_kept(at));
@@ -461,7 +468,7 @@ impl TransientAnswers {
                     is_awaited = true;
                     withheld.insert(index);
                     copies.extend(saved_copies(row, Default::default()));
-                    look.pass_by(texts_of(block));
+                    pass_by(&mut look, texts_of(block), is_unread);
                 }
                 if block.result_place().is_some() && lets_go(index, block) && own() {
                     freed = freed.max(step);
@@ -509,9 +516,10 @@ impl TransientAnswers {
                     shown.extend(error.filter(|error| !shown.contains(error)));
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
                     let is_known = !tools.marks(block) && !is_of_an_answer;
-                    let brings_one = names_one
-                        || (is_known && has_held && was_withheld(content, stored, index))
-                        || (report.is_some_and(waits) && is_as_new());
+                    let was_held = has_held && was_withheld(content, stored, index);
+                    let awaits_one = report.is_some_and(waits) && is_as_new();
+                    let brings_one = names_one || (is_known && was_held) || awaits_one;
+                    let is_unread = is_unread && !(names_one || was_held || awaits_one);
                     // A call that names the file of its own result has read no earlier one.
                     if takes_its_copy() {
                         copies.extend(saved_copies(row, part));
@@ -519,8 +527,7 @@ impl TransientAnswers {
                     if is_known && !brings_one {
                         // A `question` holds what the person typed, and the output of a command that she ran is hers.
                         if tool_name != QUESTION_TOOL && !commands.contains(&message.mid) {
-                            let is_cut = is_cut(look.is_first());
-                            lost.look_at(&mut look, (&message.mid, index), (&shown, block), is_cut);
+                            look_at(&mut look);
                         }
                     }
                     if is_of_an_answer || brings_one {
@@ -534,7 +541,7 @@ impl TransientAnswers {
                     if brings_one || tools.marks(block) {
                         is_awaited = true;
                         copies.extend(saved_copies(row, part));
-                        look.pass_by(shown);
+                        pass_by(&mut look, shown, is_unread);
                         // The provider ran the tool within the step, and what stands behind the result answers it.
                         if *provider_executed && is_the_models {
                             (is_withheld, says) = (true, false);
@@ -568,8 +575,7 @@ impl TransientAnswers {
                     withheld.insert(index);
                 }
                 if is_the_models && !withheld.contains(&index) {
-                    let (texts, is_cut) = (texts_of(block), is_cut(look.is_first()));
-                    lost.look_at(&mut look, (&message.mid, index), (&texts, block), is_cut);
+                    look_at(&mut look);
                 }
                 is_behind |= withheld.contains(&index);
                 if let BlockKind::ToolCall { id, name, .. } = kind
@@ -597,9 +603,8 @@ impl TransientAnswers {
                 blocks.insert(message.mid.clone(), withheld);
             }
             // A summary of the harness's own is withheld whole.
-            if !lost.cuts.is_empty() && !summaries.contains(&message.mid) {
-                repeats.insert(message.mid.clone(), Arc::new(lost.cuts));
-                told.insert(message.mid.clone(), lost.words);
+            if !cuts.is_empty() && !summaries.contains(&message.mid) {
+                repeats.insert(message.mid.clone(), cuts);
             }
             // The stored wait ends with the result that it was for, unless a result of that step is gone.
             // By the kinds of its calls and results alone: one in the place of another is not told, and a text or a mark that
@@ -628,8 +633,6 @@ impl TransientAnswers {
             Arc::new(Unread {
                 read,
                 staying,
-                is_now: tools.is_unread(),
-                begins_as_before,
                 stored,
             })
         });
@@ -639,12 +642,8 @@ impl TransientAnswers {
             summaries: Arc::new(summaries),
             not_ended: Arc::new(not_ended),
             repeats: Arc::new(repeats),
-            told: Arc::new(told),
-            // What a list that cannot be read has cut is not remembered: it can come back.
-            looked: match &unread {
-                Some(unread) if tools.is_unread() => Arc::clone(&unread.staying.looked),
-                _ => Arc::new(look.found),
-            },
+            edited: Arc::new(edited),
+            looked: Arc::new(look.found),
             waits_behind: newest.filter(|_| is_awaited),
             unread,
         }
@@ -665,16 +664,10 @@ impl TransientAnswers {
         let stored = unread.stored.get(mid).map_or(&[][..], Vec::as_slice);
         for (index, identity) in identities.iter_mut().enumerate() {
             let stays = match content.get(index) {
-                Some(_) if is_a_cut(identity) => {
-                    let is_new = !stored.iter().any(is_a_cut);
-                    !(unread.is_now && (is_new || unread.begins_as_before))
-                        || unread.staying.hold(mid, index)
-                        || unread.staying.is_cut(mid, index)
-                }
                 Some(block) => unread.read.marks(block) || unread.staying.hold(mid, index),
                 None => unread.staying.include(mid),
             };
-            identity.unread_list = is_a_word(identity) && !stays;
+            identity.unread_list = is_the_word(identity) && !stays;
             let kept = stored.get(index).filter(|_| identity.unread_list);
             if let Some(kept) =
                 kept.and_then(|kept| own(index).filter(|own| *own == kept.byte_fingerprint))
@@ -823,17 +816,16 @@ impl TransientAnswers {
         };
         let calls = self.bringing.values().flat_map(BTreeMap::values);
         let ids = self.bringing.keys().chain(calls.clone());
-        // Beside its cuts a block has a word of 47 bytes, and its message's id stands here twice.
-        let of_repeat = |(mid, cuts): (&String, &Arc<Cuts>)| {
-            2 * mid.capacity()
-                + cuts.len() * 128
-                + ARC_ALLOCATION_OVERHEAD_BYTES
-                + repeated_lines::heap_bytes_of(cuts)
+        let of_repeat = |(mid, cuts): (&String, &Cuts)| {
+            let lost = cuts.values().map(|lost| lost.heap_bytes());
+            mid.capacity()
+                + btree_map_allocation_bytes::<usize, Arc<()>>(cuts.len())
+                + lost.sum::<usize>()
         };
         let mids = self.not_ended.iter().chain(&*self.summaries);
         6 * ARC_ALLOCATION_OVERHEAD_BYTES
             + self.unread.as_ref().map_or(0, of_unread)
-            + btree_map_allocation_bytes::<String, Arc<Cuts>>(self.repeats.len())
+            + btree_map_allocation_bytes::<String, Cuts>(self.repeats.len())
             + self.repeats.iter().map(of_repeat).sum::<usize>()
             + repeated_lines::heap_bytes(&self.looked)
             + btree_map_allocation_bytes::<String, BTreeMap<usize, String>>(self.bringing.len())
@@ -858,19 +850,13 @@ impl TransientAnswers {
     }
 
     /// What a reader cuts out of what it keeps of the message `mid`, where a block of it repeats a line of a transient result.
-    pub(crate) fn cuts_of(&self, mid: &str) -> Option<&Arc<Cuts>> {
+    pub(crate) fn cuts_of(&self, mid: &str) -> Option<&Cuts> {
         self.repeats.get(mid)
     }
 
-    /// The word that is stored of the block at `index` of the message `mid`, where it lost a line.
-    pub(crate) fn word_of(&self, mid: &str, index: usize) -> Option<&(String, bool)> {
-        self.told.get(mid)?.get(&index)
-    }
-
-    /// Whether that block was changed since a pass stored its word.
+    /// Whether the block at `index` of the message `mid` lost a line and was changed since a pass stored that.
     pub(crate) fn is_edited(&self, mid: &str, index: usize) -> bool {
-        self.word_of(mid, index)
-            .is_some_and(|(_, is_edited)| *is_edited)
+        self.edited.iter().any(|(of, at)| of == mid && *at == index)
     }
 
     /// Whether the block at `index` of the message `mid` repeats such a line.
@@ -1037,77 +1023,6 @@ fn is_a_cut(stored: &BlockIdentity) -> bool {
     stored.byte_fingerprint.starts_with(REPEATS)
 }
 
-/// What the blocks of one message have lost, by the words that a pass has stored of them.
-struct Lost<'s> {
-    cuts: Cuts,
-    words: Words,
-    stored: &'s [BlockIdentity],
-    /// Those of a block whose place this process knows, by that place.
-    placed: BTreeMap<usize, &'s BlockIdentity>,
-    /// Those of another process, by the place where the block stood then.
-    unplaced: BTreeMap<usize, &'s BlockIdentity>,
-}
-
-impl<'s> Lost<'s> {
-    fn of(look: &Look<'_>, mid: &str, content: &[WireBlock], stored: &'s [BlockIdentity]) -> Self {
-        let (mut placed, mut unplaced) = (BTreeMap::new(), BTreeMap::new());
-        for (index, one) in stored.iter().enumerate().filter(|(_, one)| is_a_cut(one)) {
-            match look.place_of((mid, index), content) {
-                Some(place) => placed.insert(place, one),
-                None => unplaced.insert(index, one),
-            };
-        }
-        Self {
-            cuts: Cuts::new(),
-            words: Words::new(),
-            stored,
-            placed,
-            unplaced,
-        }
-    }
-
-    /// Takes in what is cut out of the block at `place`, which holds these texts.
-    fn look_at<'w>(
-        &mut self,
-        look: &mut Look<'w>,
-        place: (&str, usize),
-        (texts, block): (&[&'w str], &WireBlock),
-        is_cut: impl Fn(&BlockIdentity) -> bool,
-    ) {
-        let word = self.word_of(place.1, block, is_cut);
-        let Some(found) = look.cuts(place, (texts, Some(block)), word) else {
-            return;
-        };
-        if found.is_all {
-            self.unplaced.remove(&place.1);
-        }
-        self.words.insert(place.1, (found.word, found.is_edited));
-        self.cuts.insert(place.1, found.cuts);
-    }
-
-    /// The one that the `block` at `index` can have, where it `is_cut`. Where no process knows its place, a block that is not
-    /// known to have been kept whole can be the one that lost the line.
-    fn word_of(
-        &self,
-        index: usize,
-        block: &WireBlock,
-        is_cut: impl Fn(&BlockIdentity) -> bool,
-    ) -> Option<&'s str> {
-        let is_one = |one: &&BlockIdentity| one.kind_tag == block.kind().tag() && is_cut(one);
-        let own = self.placed.get(&index).or(self.unplaced.get(&index));
-        let others = || {
-            let mut others = self.unplaced.values().copied().filter(is_one).peekable();
-            others.peek()?;
-            let digest = crate::wire::block_digest(block);
-            let was_kept =
-                (self.stored.get(index)).is_some_and(|own| own.byte_fingerprint == digest);
-            others.next().filter(|_| !was_kept)
-        };
-        let word = own.copied().filter(is_one).or_else(others);
-        word.map(|one| &*one.byte_fingerprint)
-    }
-}
-
 /// Whether a pass has `stored` the fixed word of the result at `index` of `content`, without the mark of an unreadable list. Where a block was taken out or put in since, it is one that the word of any result there can be of.
 fn was_withheld(content: &[WireBlock], stored: &[BlockIdentity], index: usize) -> bool {
     let is_one = |at: &BlockIdentity| at.kind_tag == "tool_result" && is_held(at);
@@ -1170,10 +1085,15 @@ fn holds(arguments: &Value, path: &str) -> bool {
     }
 }
 
-/// Whether the message `mid`, whose `row` is one of Pi with a text and no block, repeats a line.
-fn repeats_bare(look: &mut Look<'_>, mid: &str, row: Option<&Value>) -> bool {
-    let text = row.and_then(|row| row.pointer("/message/content")?.as_str());
-    (look.cuts((mid, 0), (&[text.unwrap_or_default()], None), None)).is_some()
+/// The tools of which `block` is a result.
+fn tools_of(block: &WireBlock) -> Vec<String> {
+    let own = match block.kind() {
+        BlockKind::ToolResult { tool_name, .. } => tool_name,
+        _ if block.given_file.is_some() => FILE_TOOL,
+        _ => SHELL_TOOL,
+    };
+    let called = block.called_tools.iter().cloned();
+    std::iter::once(own.to_owned()).chain(called).collect()
 }
 
 /// The id of `row`, a native row of OpenCode or Pi, as its codec gives it to the message. A row with parts is OpenCode's, whatever else it holds.

@@ -2220,7 +2220,7 @@ pub struct PendingRewriteState {
 
 /// The durable identity fingerprint for one block of a message. The transform records
 /// the ordered vector per `mid` and rejects later drift instead of silently applying
-/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and of what the model answered to one, and `transient-line` for that of a block that repeats a line of such a result. Neither says anything of the content.
+/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and of what the model answered to one, and `transient-line`, with where each line stood, for that of a block that repeats a line of such a result. Neither holds a word or a digest of what was withheld.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockIdentity {
     pub kind_tag: String,

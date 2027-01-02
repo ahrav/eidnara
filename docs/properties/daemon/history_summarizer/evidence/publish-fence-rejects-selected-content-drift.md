@@ -215,4 +215,4 @@ Dependencies:
   of one, while the list takes `read` (`crates/daemon/src/transient.rs#marks`). In Pi that text holds the typed words too,
   so the summary can also hold words that an edit has replaced since.
   Since #2627 it does not hold of a block that repeats a line of a transient result: its word stands beside a digest of what
-  is left of it (`crates/daemon/src/transient.rs#REPEATS`), and it holds of one that is withheld whole.
+  is left of it (`crates/daemon/src/transient.rs#REPEATS`), which an edit changes.

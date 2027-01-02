@@ -528,9 +528,8 @@ Open questions:
   transient one, and such a run publishes (`crates/daemon/src/transient_tests.rs#what_an_unreadable_list_withheld_comes_back_behind_the_repair`).
 - Update, 2027-01-02 (#2627): of a block that repeats a line of a transient result the entry has the word
   `transient-line` (`crates/daemon/src/transient.rs#REPEATS`) with a digest of what is left of it, which is what the
-  summarizer is shown, so an edit of that changes the entry
-  (`crates/daemon/src/transient_repeat_tests.rs#an_edit_around_a_line_takes_an_unrendered_fold_back`). Where a new process
-  finds the line no more, the block is withheld whole, its entry stays, and an edit is not seen.
+  summarizer is shown, and the place of each line, so an edit changes the entry
+  (`crates/daemon/src/transient_repeat_tests.rs#an_edit_around_a_line_takes_an_unrendered_fold_back`).
 - Update, 2027-01-01 (#2667): nor of a user's text that holds a file given with it, or of its image or `data:` part, where the
   list takes `read`, by the list alone (`crates/daemon/src/transient_tests.rs#a_given_file_goes_by_the_list_and_not_by_its_stored_word`).
   In Pi the typed words stand in that one text, so an edit of them is not seen either.

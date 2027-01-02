@@ -3417,24 +3417,25 @@ taken without the white space at its ends and counts where it then has 24 bytes 
 the model, a string value or the name of a member in the arguments of a call, the name of a file that the model sends, or
 the result of a tool that is not transient contains it byte for byte, also within a longer line, and the transient result
 stands ahead of that block in the window, the daemon writes `[line withheld]` in the place of the line in the session's
-stored history and in what the History Summarizer is shown, and keeps the words around it. A JSON object with such a name
-goes whole. The daemon stores a digest of what is left of the block there, and no digest and no size of the line or of the
-block as it came. This holds for the stored history and the History Summarizer alone: a captured source, the queue of memory capture and
-the record of a failed command hold such a line as it came.
-An assistant message of Pi's whose content is a bare text is withheld whole where it repeats a line. A line of more than
-256 bytes is known by its first 256, less the bytes of a character that they would split: where a later text contains these,
-they are withheld together with everything behind them up to the end of that line of the later text. The line is kept in a
-text under the role `user` with what is attached to it, in a command that the user ran and its output, and in the
-result of a tool named `question` that is not itself withheld. A repeat in any other form is kept as any text is, such as
+stored history and in what the History Summarizer is shown, and keeps the words around it. A member of a
+JSON value with such a name is left out. Of the block the daemon stores a digest of what is left there, and of each line
+where it stood: in which text, how many bytes stand ahead of it and how many it has, with the block id of the newest result
+that holds it and the names of the tools of all. It stores no digest of the line or of the block as it came. This
+holds for the stored history and the History Summarizer alone: a captured source, the queue of memory capture and the
+record of a failed command hold such a line as it came. The line is kept in a text under the role `user` with what is
+attached to it, in a command that the user ran and its output, and in the result of a tool named `question` that is not
+itself withheld. A repeat in any other form is kept as any text is, such as
 one in other words, in part or broken over two lines, and so is one that first reaches the daemon in a window that no
 longer holds the result. The messages of the window that the daemon answers a pass with hold the line as it came. A
 block that a pass has stored as one that repeats a line does not get the line back at a later pass, whatever the list names
-then: where the daemon still knows the place of the line, or finds again each line that the stored digest tells of, it
-withholds these lines alone, and otherwise, as behind a restart once the result has left the window, it withholds each text
-of the block of 24 bytes or more as a whole, the words around the line with it. The exception is a block that was cut only
-because the list could not be read: the first pass under a readable list keeps it again if no transient result stands ahead
-of it and the window has begun with the same message since it was cut. What was written of it until then is not rewritten. A
-block that is withheld for such a line, in part or whole, makes no answer behind it a transient answer and
+then and whether or not the window still holds the result: the daemon takes out what stands at the stored places, and the
+words around the line stay. If the block was changed since, it finds the line again as long as the result is in the window.
+If the result has left or was cleared by then, nobody can tell where the line stands in the new text, and the daemon
+withholds each text of the block of 24 bytes or more as a whole. It stores up to 64 places of one block. Of a block with
+more it finds the lines again as long as the results are in the window, and withholds each such text as a whole behind a
+restart once they have left. A line that was cut only because the list could not be read comes back at the first pass under
+a readable list that names none of the tools of the results that hold it. What was written of it until then is not
+rewritten. A block that is withheld for such a line, in part or whole, makes no answer behind it a transient answer and
 withholds no other block of its message. A memory or a note that the model writes by a later call is stored as the call
 gave it. An answer that first reaches the
 daemon in a window that no longer holds the result can be kept as any message is. Where a transient answer makes a to-do
