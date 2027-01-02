@@ -34,6 +34,10 @@ const loginHome = (): string =>
         .execFileSync("getent", ["passwd", String(process.getuid?.())], { encoding: "utf8" })
         .split(":")[5] ?? "";
 
+/** What the directory of a data home's log is named by. */
+const digits = (dataHome: string): string =>
+    createHash("sha256").update(dataHome).digest("hex").slice(0, 16);
+
 const savedEnv = {
     HOME: process.env.HOME,
     XDG_CACHE_HOME: process.env.XDG_CACHE_HOME,
@@ -363,9 +367,8 @@ describe("data-path", () => {
         const noEntry = spyOn(process, "getuid").mockReturnValue(4_294_967_294);
         try {
             const unknown = path.join(os.tmpdir(), "eidnara-4294967294", "pi");
-            const digits = createHash("sha256").update(own).digest("hex").slice(0, 16);
             expect(logOf(login, undefined)).toBe(
-                path.join(unknown, `data-home-${digits}`, "eidnara.log"),
+                path.join(unknown, `data-home-${digits(own)}`, "eidnara.log"),
             );
             expect(logOf("/home/u/alice", undefined)).toBe(
                 path.join(unknown, alice, "eidnara.log"),
@@ -397,10 +400,9 @@ describe("data-path", () => {
         [
             "gives one that is no absolute path",
             4_294_967_291,
-            () =>
-                `alice:*:4294967291:100:Alice:${path.relative(process.cwd(), "/home/u/alice")}:/bin/sh\n`,
-            ["/home/u/alice"],
-            ["data-home-91956b8fe1f2eccb"],
+            () => "alice:*:4294967291:100:Alice:alice:/bin/sh\n",
+            [path.join(process.cwd(), "alice")],
+            [`data-home-${digits(path.join(process.cwd(), "alice/.local/share"))}`],
         ],
     ] as const)("getEidnaraLogPath asks the system once for the home of a login that /etc/passwd does not hold, which %s", (_what, uid, answer, homes, directories) => {
         delete process.env.EIDNARA_TEST_DATA_DIR;

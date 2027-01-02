@@ -16447,19 +16447,23 @@ describe("rust-mode guidance fetch", () => {
             // record, one that is refused or answered in silence where the record is not read, a sentence on the record where it
             // is, and a question to the daemon of the session's folder.
             it.each([
-                ["by OpenCode's record", true, "elsewhere", ["repo/docs", "repo"]],
-                ["by its folder's note", true, "elsewhere", ["repo/docs/plans"]],
+                ["by OpenCode's record", true, "elsewhere", ["repo/docs-older", "repo"]],
+                ["by its folder's note", true, "elsewhere", ["repo/docs-older/plans"]],
                 [
                     "and says that OpenCode's record is not read",
                     false,
-                    "repo/docs/plans",
-                    ["repo/docs", "repo"],
+                    "repo/docs-older/plans",
+                    ["repo/docs-older", "repo"],
                 ],
             ])("answers a held session in a folder of the project that its note names, %s", async (_how, isRead, from, noted) => {
                 const home = useTempDataHome("hook-held-folder-");
-                mkdirSync(join(home, "repo/docs/plans"), { recursive: true });
+                mkdirSync(join(home, "repo/docs-older/plans"), { recursive: true });
                 const live = createLiveSessionState();
-                const session = laterProcess({ home, at: join(home, "repo/docs/plans"), live });
+                const session = laterProcess({
+                    home,
+                    at: join(home, "repo/docs-older/plans"),
+                    live,
+                });
                 const { hook, host, folders } = session;
                 const { searches, remembers } = memoryTools(session, from);
                 pin(live, join(home, "elsewhere"));
@@ -16467,6 +16471,8 @@ describe("rust-mode guidance fetch", () => {
                 for (const root of noted) await session.note(BACK, undefined, join(home, root));
                 session.failing.set(BACK, off());
                 const found = String(await searches(BACK));
+                // The try behind the search put one of the notes behind the other. Now the folder's is read first.
+                orderNotes();
                 const get = { action: "get", objectIds: [MEMORY] };
                 const read = JSON.parse(String(await remembers(BACK, get)));
                 expect(found).toContain(`id=${MEMORY}`);
