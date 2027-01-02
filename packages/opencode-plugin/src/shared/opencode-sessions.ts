@@ -38,6 +38,7 @@ function decode(row: unknown): HeldSession {
 }
 
 const told = new Map<string, string>();
+export const __openCodeSessionsTest = { endProcess: () => told.clear() };
 /** Tells the log of a failure once until another one comes: each call to the daemon can meet it again. */
 export function warnOnce(words: string, error: unknown): void {
     const failure = String((isRecord(error) && error.code) || error);
