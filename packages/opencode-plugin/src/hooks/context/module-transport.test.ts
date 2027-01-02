@@ -4538,6 +4538,33 @@ describe("the connection of one process", () => {
             });
         });
 
+        // Rejects a silence that no word of the daemon ends, since it was noted in a pause that a stop began behind an answer.
+        test("waits its time again behind a stop that came after the daemon's answer", async () => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                const { it } = await behindACall(still);
+                const turn = new AbortController();
+                ask("transform", "t", { signal: turn.signal });
+                await pass(100);
+                it.answers = true;
+                const word = ask("session.status", "u");
+                await pass();
+                expect(word.outcome).toBe("served");
+                turn.abort();
+                await pass();
+                it.answers = false;
+                ask("session.status", "u", { timeoutMs: 300 });
+                await pass(300);
+                it.answers = true;
+                ask("session.status", "v");
+                await pass();
+                it.answers = false;
+                const next = ask("transform", "w");
+                await pass(REQUEST_WAIT_MS);
+                expect(next.outcome).toBe("waits");
+            });
+        });
+
         // Rejects the word of a start check for another daemon than the one that is silent.
         test("is behind a silent connection still though a start check finds another daemon", async () => {
             await stoodStill(async (still) => {

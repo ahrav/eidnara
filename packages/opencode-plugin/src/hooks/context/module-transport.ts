@@ -2378,10 +2378,11 @@ export class HostModuleTransport {
         return { at: performance.now(), words: this.words };
     }
 
-    /** A caller's time ran out over `asked`. What began the pause stays what it says. */
+    /** A caller's time ran out over `asked`. What began the pause stays what it says. A silence has a
+     * failure in any case, by which the daemon's next word ends it. */
     private noteSilence(asked: Question | undefined, failure: unknown = NO_ANSWER): void {
         if (asked?.words !== this.words || performance.now() - asked.at < PROMPT_WAIT_MS) return;
-        if (!this.isPaused()) this.failure = failure;
+        if (!this.failure || !this.isPaused()) this.failure = failure;
         this.hush(true);
     }
 
