@@ -711,6 +711,22 @@
             ]
         },
         {
+            "path": "tests/transient-write-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a memory and a note that OpenCode's model writes in the answer to a result of read, which the user lists as transient, against the direct-host fixture: the daemon is away for the pass of the request that carries the result and back for the writes, and both are refused; in the step behind the answer both are taken",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/transient-write-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a memory and a note that Pi's model writes in the answer to a result of ls, which the user lists as transient, against the direct-host fixture: the daemon is away for the pass of the request that carries the result and back for the writes, and both are refused; in the step behind the answer both are taken",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/whole-history.test.ts",
             "tier": "pi-rust",
             "rationale": "a message that the model had before is in the request behind it or under a summary: every request of long OpenCode and Pi conversations is searched for messages that it tells neither themselves nor under a summary, while they grow to a thousand messages over restarts, where Eidnara meets them in the middle, and behind a recomp, an undo, an edit of the first prompt, a compaction of the harness's own and a change of hands",

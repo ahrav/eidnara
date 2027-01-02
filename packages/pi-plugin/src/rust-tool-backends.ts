@@ -56,6 +56,7 @@ export function createPiRustToolBackends(moduleClient: RustModeModuleClient): Pi
             limit,
             offset,
             noteId,
+            answers,
             signal,
         }) =>
             moduleClient.call({
@@ -75,6 +76,7 @@ export function createPiRustToolBackends(moduleClient: RustModeModuleClient): Pi
                         offset,
                         note_id: noteId,
                     },
+                    answers: answers,
                 },
                 ...(signal ? { signal } : {}),
             }),

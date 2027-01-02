@@ -36,6 +36,8 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::codec;
@@ -60,7 +62,7 @@ const SHELL_TOOL: &str = "bash";
 /// The tool whose result what was read of a file is that the user gave.
 pub(crate) const FILE_TOOL: &str = "read";
 
-/// The two paths that refuse a write made while a transient result waits for its answer: the memory tool's, a `kernel.commit`, and the note tool's.
+/// The two paths that refuse a write made while a transient result waits for its answer, or that says that it answers one ([`Answers`]): the memory tool's, a `kernel.commit`, and the note tool's.
 pub(crate) const MEMORY_WRITE: &str = "memory_write";
 pub(crate) const NOTE_WRITE: &str = "note_write";
 /// What the note tool answers there. The plugins print the same sentence for the memory tool's refusal (`MEMORY_STATE_GUIDANCE` in `kernel-client/state.ts`).
@@ -70,6 +72,8 @@ const MAX_ENTRIES: usize = 64;
 /// The entry of a list that could not be read. A file cannot hold it.
 const EVERY: &str = "*";
 const MAX_ENTRY_BYTES: usize = 256;
+/// The most ids or names in one list of a write's `answers`.
+const MAX_ANSWERED: usize = 1024;
 const NO_NAME: &str = "is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references";
 
 /// The transient tools of a route, and which paths have told the log that they left a result of one out.
@@ -895,6 +899,49 @@ pub(crate) fn stored_wait(answers: &TransientAnswers, suffix_follows: bool) -> O
 pub(crate) fn step_answers(meta: &ModuleMeta) -> bool {
     let behind = meta.transient_behind.as_deref();
     behind.is_some_and(|behind| !behind.ends_with(SUFFIX_FOLLOWS))
+}
+
+/// What a memory or note write says of the step that makes it: the results that the step answers, each by the id of its
+/// message, its own tool and each tool that this called or whose saved output it read, and the sessions whose reports it
+/// answers (Section 7.21 of `docs/host-wire-protocol.md`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Answers {
+    results: Vec<String>,
+    tools: Vec<String>,
+    sessions: Vec<String>,
+}
+
+/// Reads the member `answers` and holds it to its bounds.
+pub(crate) fn read_answers<'de, D: Deserializer<'de>>(
+    member: D,
+) -> Result<Option<Answers>, D::Error> {
+    // By itself a struct is read from an array too.
+    let member = Value::Object(Deserialize::deserialize(member)?);
+    let answers: Answers = serde_json::from_value(member).map_err(D::Error::custom)?;
+    for list in [&answers.results, &answers.tools, &answers.sessions] {
+        if list.len() > MAX_ANSWERED || list.iter().any(|text| text.len() > MAX_ENTRY_BYTES) {
+            return Err(D::Error::custom("answers is beyond its bounds"));
+        }
+    }
+    Ok(Some(answers))
+}
+
+impl Answers {
+    /// Whether one of these results is kept out: a listed tool's, one that a pass has withheld, or the report of a subagent whose session waits for the answer to one. What cannot be read counts as one.
+    pub(crate) fn name_one(
+        &self,
+        tools: &TransientTools,
+        store: &MemoryStore,
+        session: &str,
+    ) -> bool {
+        let mids: Vec<_> = self.results.iter().map(String::as_str).collect();
+        let is_one = |at: &BlockIdentity| at.kind_tag == "tool_result" && is_held(at);
+        let known = || store.load_block_identities(session, &mids);
+        self.tools.iter().any(|tool| tools.matches(tool))
+            || (self.sessions.iter()).any(|one| store.load_transient_wait(one).unwrap_or(true))
+            || known().map_or(true, |known| known.values().flatten().any(is_one))
+    }
 }
 
 /// Whether the model made `message`: the daemon's own to-do pair and a harness's own summary are no answers.

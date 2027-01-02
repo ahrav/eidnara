@@ -387,6 +387,7 @@ const server: Plugin = async (ctx) => {
         ctx,
         pluginConfig,
         admission,
+        withholdsResults: loadedPluginConfig.withholdsResults,
         liveSessionState,
         rustModeModuleClient: moduleClient,
         lifetime: lifetime.signal,

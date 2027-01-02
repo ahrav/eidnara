@@ -56,6 +56,12 @@ import {
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
+import {
+    answersOf,
+    forgetRequest,
+    noteRequestBegun,
+    noteRequestRead,
+} from "@eidnara/opencode/shared/request-answers";
 import { CAPTURE_OFF_FILES, saidWhileOff } from "@eidnara/opencode/testing/capture-off-files";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
@@ -196,6 +202,41 @@ describe("Pi fork token caches across session lifecycle events", () => {
         await beforeSwitch({ reason: "resume" }, contextFor("ses-fork"));
 
         expect(piSessionTokenCacheForTest("ses-fork")).toBeDefined();
+    });
+});
+
+// Pi evaluates the extension anew at a reload, so what it kept is lost to the next runtime in any case.
+describe("what a session's writes say, across its lifecycle events", () => {
+    it.each([
+        "reload",
+        "quit",
+        "new",
+        "resume",
+        "fork",
+    ])("is released at a shutdown for %s", async (reason) => {
+        const { shutdown } = await registeredHandlers();
+        noteRequestBegun("ses-names", true);
+        noteRequestRead("ses-names", [], () => undefined);
+        expect(answersOf("ses-names")).toBeDefined();
+        await shutdown({ reason }, contextFor("ses-names"));
+        expect(answersOf("ses-names")).toBeUndefined();
+    });
+
+    it("are unknown behind a request ahead of which the project's configuration cannot be resolved", async () => {
+        const { registrations } = await registeredHandlers();
+        noteRequestBegun("ses-names", true);
+        noteRequestRead("ses-names", [], () => undefined);
+        try {
+            const send = registrations.handlers.get("context") as (
+                event: object,
+                ctx: object,
+            ) => Promise<unknown>;
+            // Without a directory there is no project.
+            await send({ messages: [] }, contextFor("ses-names"));
+            expect(answersOf("ses-names")).toBeUndefined();
+        } finally {
+            forgetRequest("ses-names");
+        }
     });
 });
 

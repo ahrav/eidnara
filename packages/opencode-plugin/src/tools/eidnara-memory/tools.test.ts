@@ -14,6 +14,12 @@ import { KernelClient, LaneFullError, TokenCache } from "../../shared/kernel-cli
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { renderMemoryList } from "../../shared/memory-list";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
+import {
+    answersOf,
+    forgetRequest,
+    noteRequestBegun,
+    noteRequestRead,
+} from "../../shared/request-answers";
 import { EidnaraRpcServer } from "../../shared/rpc-server";
 import { ASKED_AGAIN } from "../../testing/asked-again-table";
 import { freshPluginServer, HOST_CONFIG_ENV, isolateEnv } from "../../testing/plugin-server";
@@ -3179,6 +3185,31 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
             }) as Promise<string>;
         return { execute, asked, sentWhileOpen, roots, transport, kernel };
     }
+
+    // Rejects a tool that reads it behind the look for the session's directory or behind the question.
+    test("names what stood as its call began, whatever request begins while the question stands open", async () => {
+        noteRequestBegun(SESSION, true);
+        noteRequestRead(SESSION, [{ role: "toolResult", toolName: "vault" }], () => undefined);
+        const before = { results: [], tools: ["vault"], sessions: [] };
+        expect(answersOf(SESSION)).toEqual(before);
+        const goesOn = () => {
+            noteRequestBegun(SESSION, true);
+            noteRequestRead(SESSION, [], () => undefined);
+        };
+        try {
+            const { execute, transport } = asking(goesOn, async () => {
+                goesOn();
+                return ROOT;
+            });
+            expect(await execute(createArgs("Keep it lit."), "call-names")).toContain("applied");
+            const commits = transport.calls.filter(({ method }) => method === "kernel.commit");
+            const named = commits.map(({ body }) => (body as Record<string, unknown>).answers);
+            expect(named).toEqual([before]);
+            expect(answersOf(SESSION)).toEqual({ results: [], tools: [], sessions: [] });
+        } finally {
+            forgetRequest(SESSION);
+        }
+    });
 
     function question(action: EidnaraMemoryAction, ids = {}) {
         const metadata = { action, ...ids };
