@@ -3120,6 +3120,7 @@ async fn an_own_statement_in_the_block_takes_no_minute_where_a_listed_file_dates
         &canonical_memory::Stood {
             ids: vec![OwnSession::id(1)],
             lines: Vec::new(),
+            beside: None,
         },
         None,
     );
@@ -3584,6 +3585,7 @@ fn look_for_a_fold(
         &canonical_memory::Stood {
             ids: stood,
             lines: Vec::new(),
+            beside: None,
         },
         Some(&|_, message| sent != message),
     )?;
@@ -3636,37 +3638,131 @@ fn is_in_m0(pass: &Value, turn: usize) -> bool {
     is_in_block(&m0.concat().concat(), &OwnSession::rule(turn))
 }
 
-/// The user's newest message states a rule, and a summary ends on it, then behind it. The block has the rule each time, and
-/// the answer has the message beside the summary. Rejects a block that takes such a message for one that is sent behind the
-/// summary, and an answer without it. The look has no time here: a host that is held up gives another block.
+/// The user's newest message states a rule, and a summary ends on it, then behind it. The answer has the message beside the
+/// summary, so the block has neither the rule nor its contest, in each request of that turn and of the next one while the
+/// message is served. The next summary takes the message away, and the block has the rule from there on, with its contest.
+/// The session is given the rule once in each answer. The look has no time here: a host that is held up gives another block.
 #[tokio::test(flavor = "current_thread")]
-async fn a_rule_of_the_message_served_beside_a_summary_stands_in_the_block_too() {
+async fn a_rule_of_the_message_served_beside_a_summary_comes_into_the_block_behind_it() {
     for end in [5, 6] {
         let mut s = OwnSession::new().await;
         canonical_memory::untime_looks_for_test(&s.0.bound.kernel_project);
         for turn in 1..=3 {
-            s.turn(turn, turn == 3).await;
+            s.say(turn, turn == 3);
         }
+        s.approved(3, &OwnSession::said_in(3), None);
+        s.state(20, json!({ "session": "another", "message": "m1" }));
+        let contested = s.contest(&OwnSession::id(3), 20);
         // The answer behind the message is made of the rows that stand where the agent has this tool.
-        let pass = || s.pass_of(0..6, json!({ "tool_present": true }));
-        pass().await;
-        assert_eq!(OwnSession::shown(&pass().await, 3), IN_MESSAGE);
+        let tool = || json!({ "tool_present": true });
+        s.pass_of(0..6, tool()).await;
+        assert_eq!(
+            OwnSession::shown(&s.pass_of(0..6, tool()).await, 3),
+            IN_MESSAGE
+        );
         s.summarize(1, (1, end));
         s.flush().await;
-        for pass in [pass().await, pass().await] {
+        let mut passes = vec![s.pass_of(0..6, tool()).await, s.pass_of(0..6, tool()).await];
+        s.say(4, false);
+        passes.push(s.pass_of(0..8, tool()).await);
+        for pass in passes {
             assert_eq!(pass["boundary"]["mid"], format!("{end:08x}"), "{pass}");
-            assert!(is_in_m0(&pass, 3), "{end}: {pass}");
             assert_eq!(prompts_of(&pass, 3), 1, "{end}: {pass}");
+            assert!(!is_in_m0(&pass, 3), "{end}: {pass}");
+            assert!(!pass.to_string().contains(&contested), "{end}: {pass}");
+        }
+        s.summarize(2, (end + 1, 8));
+        s.flush().await;
+        for pass in [s.pass_of(0..8, tool()).await, s.pass_of(0..8, tool()).await] {
+            assert_eq!(pass["boundary"]["mid"], "00000008", "{pass}");
+            assert_eq!(prompts_of(&pass, 3), 0, "{end}: {pass}");
+            assert!(is_in_m0(&pass, 3), "{end}: {pass}");
+            assert!(
+                pass.to_string().contains(&format!("{contested} (stated ")),
+                "{pass}"
+            );
         }
     }
 }
 
-/// The look of a real fold gets no reader in its time, and the three rules that stand are read by their ids. The one whose
-/// message stands behind the summary's end goes. The one whose message is served beside the summary stays, and so does the
-/// one whose message the user undid. Only the walk that finds no reader has a time: the walk ahead of it and the read by the
-/// ids behind it go on for as long as they take.
+/// A window that other messages follow begins at the last summary, so it does not show the message that the earlier answers
+/// held beside that summary. The next summary ends the serving of it, and the block of that very answer has its rule. Rejects
+/// a rule that waits for a window to show the message: none does any more.
 #[tokio::test(flavor = "current_thread")]
-async fn a_fold_whose_look_fails_drops_the_rule_of_a_message_behind_its_end_alone() {
+async fn a_rule_of_the_message_served_beside_a_summary_joins_in_a_window_that_others_follow() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=6 {
+        s.say(turn, turn == 3);
+    }
+    s.state(3, OwnSession::said_in(3));
+    let tool = json!({ "tool_present": true });
+    s.pass_of(0..6, tool.clone()).await;
+    s.pass_of(0..6, tool.clone()).await;
+    s.summarize(1, (1, 6));
+    s.flush().await;
+    let first = s.pass_of(0..6, tool).await;
+    assert_eq!((prompts_of(&first, 3), is_in_m0(&first, 3)), (1, false));
+    s.summarize(2, (7, 8));
+    s.flush().await;
+    let fields = json!({
+        "boundary": first["boundary"], "suffix_follows": true, "tool_present": true
+    });
+    let capped = s.pass_of(5..10, fields).await;
+    assert_eq!(capped["boundary"]["mid"], "00000008", "{capped}");
+    assert_eq!((prompts_of(&capped, 3), is_in_m0(&capped, 3)), (0, true));
+}
+
+/// The user goes over to a model whose window the message served beside the summary alone is over, and back. While the
+/// answers leave the message out, the block that is composed has its rule. The first answer that holds the message again
+/// composes the block anew without the rule, and the pass behind it changes nothing. Rejects a look at what is sent that is
+/// made at a fold alone, and one that takes a message which is noted for one that is served.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_of_the_message_served_beside_a_summary_leaves_the_block_when_the_message_is_back() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=2 {
+        s.say(turn, false);
+    }
+    let long = format!(
+        "{} {}",
+        "Sort the pears. ".repeat(8_000),
+        OwnSession::rule(3)
+    );
+    s.say_words(3, &long);
+    s.state(3, OwnSession::said_in(3));
+    let under = |limit: usize| {
+        json!({
+            "tool_present": true,
+            "usage": { "current_total_input_tokens": 1_000, "context_limit_tokens": limit },
+        })
+    };
+    s.pass_of(0..6, under(200_000)).await;
+    s.pass_of(0..6, under(200_000)).await;
+    s.summarize(1, (1, 5));
+    s.flush().await;
+    let of = |pass: &Value| (prompts_of(pass, 3), is_in_m0(pass, 3));
+    assert_eq!(of(&s.pass_of(0..6, under(200_000)).await), (1, false));
+    s.state(20, json!({ "session": "another", "message": "m1" }));
+    for limit in [20_000, 200_000, 20_000] {
+        let small = s.pass_of(0..6, under(limit)).await;
+        let served = limit == 200_000;
+        assert_eq!(prompts_of(&small, 3), usize::from(served), "{small}");
+        assert!(!(served && is_in_m0(&small, 3)), "{limit}");
+        if limit == 20_000 && small["action"] == "HARD" {
+            assert!(is_in_m0(&small, 3), "{small}");
+        }
+        let steady = s.pass_of(0..6, under(limit)).await;
+        assert_ne!(steady["action"], "HARD", "{limit}: {steady}");
+        assert_eq!(of(&steady), of(&small), "{limit}");
+        s.0.store.arm_soft_refresh("ses").unwrap();
+    }
+}
+
+/// The look of a real fold gets no reader in its time, and the three rules that stand are read by their ids. Each one whose
+/// message is sent goes: the one of a message behind the summary's end, and the one of the message served beside the summary.
+/// The one whose message the user undid stays. Only the walk that finds no reader has a time: the walk ahead of it and the
+/// read by the ids behind it go on for as long as they take.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_whose_look_fails_drops_the_rule_of_each_message_that_is_sent() {
     use crate::transform::tests::{item, pctx, req};
     let s = OwnSession::new().await;
     let project = s.0.bound.kernel_project.clone();
@@ -3741,7 +3837,7 @@ async fn a_fold_whose_look_fails_drops_the_rule_of_a_message_behind_its_end_alon
     assert_eq!(folded.boundary_id, "00000005#0");
     let shown = [beside, behind, undone, unread].map(|turn| in_block(&folded, turn));
     // The walk alone would find the line of the last one.
-    assert_eq!(shown, [true, false, true, false]);
+    assert_eq!(shown, [false, false, true, false]);
     let kept = serde_json::to_string(&folded.messages()[1..]).unwrap();
     assert_eq!(kept.matches(&OwnSession::rule(beside)).count(), 1, "{kept}");
 }

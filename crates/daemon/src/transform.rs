@@ -728,12 +728,14 @@ impl ProducerContext<'_> {
 
     /// The context whose read has the session's own statements as well: those that stand in the m0 of `stored`, and with
     /// `joins` each one that it admits. The lines that tell of changed ones stand as `standing` has them, the context
-    /// of [`Self::as_stored`], or else as that m0 has them. `None` where there is none to ask for.
+    /// of [`Self::as_stored`], or else as that m0 has them. A statement of the message `beside` has no line: the answer
+    /// holds that message beside the history. `None` where there is none to ask for.
     fn with_own(
         &self,
         stored: &CoreState,
         standing: Option<&Self>,
         joins: Option<&MayJoin<'_>>,
+        beside: Option<&str>,
     ) -> Option<Self> {
         let stood = m0_inventory(stored).filter(|stood| stood.project == self.memory_project);
         let stood = stood.map_or_else(Vec::new, |stood| stood.own);
@@ -751,7 +753,12 @@ impl ProducerContext<'_> {
             let m0 = stored.frozen_units.iter().find(|unit| unit.key == "m0");
             m0.map_or_else(Vec::new, |m0| delivered_changes(&m0.frozen_payload))
         });
-        let stood = Stood { ids: stood, lines };
+        let beside = beside.map(str::to_owned);
+        let stood = Stood {
+            ids: stood,
+            lines,
+            beside,
+        };
         Some(Self {
             project_memory: Some(ask(common, &stood, joins)),
             ..self.clone()
@@ -761,21 +768,22 @@ impl ProducerContext<'_> {
     /// The context of a pass that finds `stored`: each own statement of its m0 is read again, so one that was withdrawn,
     /// or reads otherwise now, changes the block as any other line does. A look that fails does not prove that it
     /// stands, so it withholds the read of the pass.
-    fn as_stored(&self, stored: &CoreState) -> Self {
-        (self.with_own(stored, None, None)).unwrap_or_else(|| self.clone())
+    fn as_stored(&self, stored: &CoreState, beside: Option<&str>) -> Self {
+        (self.with_own(stored, None, None, beside)).unwrap_or_else(|| self.clone())
     }
 
-    /// The context for an m0 whose history ends at message `end`. An own statement joins unless its message stands in the
-    /// window behind that end. One of a message that the history covers joins, and it does so too where the answer holds
-    /// that message beside the history. A window that a suffix follows does not show all that is sent: there a statement
-    /// joins only if its message is seen ahead of the end, or if it stood in m0 already. Where those that stood cannot be
-    /// read for it either, m0 keeps what `standing` has, the context of [`Self::as_stored`].
+    /// The context for an m0 whose history ends at message `end`. An own statement joins where the answer does not hold its
+    /// message, neither behind that history nor `beside` it. A window that a suffix follows does not show all that is sent:
+    /// there a statement joins only if its message is seen ahead of the end or is `left`, the one that the earlier answers
+    /// held beside the history, or if it stood in m0 already. Where those that stood cannot be read for it either, m0 keeps
+    /// what `standing` has, the context of [`Self::as_stored`].
     fn as_folded(
         &self,
         standing: &Self,
         req: &TransformRequest,
         stored: &CoreState,
         end: Option<u64>,
+        [left, beside]: [Option<&str>; 2],
     ) -> Self {
         let Some(end) = end else {
             return self.clone();
@@ -783,9 +791,11 @@ impl ProducerContext<'_> {
         let window = || req.messages.iter();
         let cut = (req.coverage.iter()).flat_map(|coverage| &coverage.cut_prefix);
         let sent = |id: &str| window().any(|message| message.ordinal > end && message.mid == id);
-        let seen = |id: &str| window().chain(cut.clone()).any(|message| message.mid == id);
+        let seen = |id: &str| {
+            left == Some(id) || window().chain(cut.clone()).any(|message| message.mid == id)
+        };
         let joins = |stood: bool, id: &str| !sent(id) && (stood || !req.suffix_follows || seen(id));
-        match self.with_own(stored, Some(standing), Some(&joins)) {
+        match self.with_own(stored, Some(standing), Some(&joins), beside) {
             Some(folded) if folded.project_memory_revision().is_none() => standing.clone(),
             folded => folded.unwrap_or_else(|| self.clone()),
         }
@@ -4746,8 +4756,29 @@ fn apply_once(
         }));
     }
     stamp_fold_authority(&mut loaded, &authority)?;
+    let effective_usage = effective_usage(
+        req.usage.as_ref(),
+        loaded.meta.last_usage.as_ref(),
+        req.geometry.as_ref(),
+    );
+    let context_limit_tokens =
+        effective_context_limit_tokens(&effective_usage, req.geometry.as_ref());
     let common = ctx;
-    let ctx = &common.as_stored(&loaded.core);
+    let left = loaded.meta.carried_message.as_ref();
+    let most = context_limit_tokens;
+    let count = crate::decay_render::counting(estimate_tokens);
+    let beside = left.filter(|carried| {
+        is_served_beside(
+            req,
+            carried,
+            loaded.meta.coverage_ordinal,
+            &tag_rows,
+            most,
+            count,
+        )
+    });
+    let beside = beside.map(|carried| carried.message_id.as_str());
+    let ctx = &common.as_stored(&loaded.core, beside);
     let coverage = req.coverage.as_deref().expect("the request was resolved");
     let overlay_frontier = transform_snapshot.overlay_frontier;
     let transition_detection_started_at = Instant::now();
@@ -5210,13 +5241,6 @@ fn apply_once(
         Some(&mut m1_revision_read_timings),
         ctx,
     )?;
-    let effective_usage = effective_usage(
-        req.usage.as_ref(),
-        loaded.meta.last_usage.as_ref(),
-        req.geometry.as_ref(),
-    );
-    let context_limit_tokens =
-        effective_context_limit_tokens(&effective_usage, req.geometry.as_ref());
     let hard_context_limit_tokens =
         effective_hard_context_limit_tokens(req.geometry.as_ref(), context_limit_tokens);
     let usage_input_tokens = effective_usage.current_total_input_tokens as f64;
@@ -5968,6 +5992,19 @@ fn apply_once(
         todo_ms += elapsed_ms(todo_started_at);
     }
 
+    // What the answers hold from this pass on beside a summary that ends at `end`: a pass that moves the end, or that is
+    // the first to render a seeded one, chooses it.
+    let carried_behind = |meta: &ModuleMeta, end: Option<u64>, is_seeded: bool| {
+        if !is_seeded && end == loaded.meta.coverage_ordinal {
+            return meta.carried_message.clone();
+        }
+        let tail = crate::boundary::derive_resting_tail_token_target(
+            context_limit_tokens,
+            ctx.execute_threshold_percentage,
+        );
+        let earlier = meta.carried_message.as_ref();
+        message_to_carry(req, end?, earlier, &tag_rows, tail.ceiling_n, count)
+    };
     let mut coverage_shrunk_on_bust = false;
     let compose_m0m1_started_at = Instant::now();
     let mut note_deliveries: Vec<NoteDelivery> = Vec::new();
@@ -6046,6 +6083,17 @@ fn apply_once(
                 read.filter(|read| matches!(read, ProjectMemoryComposition::Withheld { .. }));
         }
     } else {
+        // The context of an m0 whose history ends at `end`, which the pass knows ahead of what it serves beside it.
+        let fold_to = |meta: &ModuleMeta, end: Option<u64>| {
+            let is_first = loaded.meta.bootstrap_seed_fold_pending && plan != PassPlan::Soft;
+            let chosen = carried_behind(meta, end, is_first);
+            let beside = chosen.filter(|carried| {
+                is_served_beside(req, carried, end, &tag_rows, context_limit_tokens, count)
+            });
+            let beside = beside.as_ref().map(|carried| carried.message_id.as_str());
+            let left = left.map(|carried| carried.message_id.as_str());
+            common.as_folded(ctx, req, &loaded.core, end, [left, beside])
+        };
         match plan {
             PassPlan::Reject => return Err(TransformError::SessionStateUnsupported),
             PassPlan::Hard | PassPlan::MigrateHard => {
@@ -6064,7 +6112,7 @@ fn apply_once(
                     ctx.transient_tools,
                 );
                 let end = coverage_bounds.map(|(_, end)| end);
-                let mut folded = common.as_folded(ctx, req, &loaded.core, end);
+                let mut folded = fold_to(&meta, end);
                 let mut comp = compose_fold(
                     store,
                     &crate::m0_compose::M0ComposeInputs {
@@ -6199,7 +6247,7 @@ fn apply_once(
                                 ctx.transient_tools,
                             );
                             let end = recut_coverage_bounds.map(|(_, end)| end);
-                            folded = common.as_folded(ctx, req, &loaded.core, end);
+                            folded = fold_to(&meta, end);
                             comp = compose_fold(
                                 store,
                                 &crate::m0_compose::M0ComposeInputs {
@@ -6388,7 +6436,7 @@ fn apply_once(
                 note_deliveries = m1.note_deliveries.clone();
                 // A summary that takes the message of an own statement brings the statement into m0 with it.
                 let end = m1.new_coverage.as_ref().map(|(_, end)| *end);
-                let folded = end.map(|_| common.as_folded(ctx, req, &loaded.core, end));
+                let folded = end.map(|_| fold_to(&meta, end));
                 let mut takes_own = folded.as_ref().is_some_and(|folded| {
                     folded.project_memory_revision() != ctx.project_memory_revision()
                 });
@@ -6422,7 +6470,7 @@ fn apply_once(
                     );
                     let mut folded = folded.unwrap_or_else(|| {
                         let end = coverage_bounds.map(|(_, end)| end);
-                        common.as_folded(ctx, req, &loaded.core, end)
+                        fold_to(&meta, end)
                     });
                     let had_own = folded.has_own_statements();
                     let comp = compose_fold(
@@ -6683,14 +6731,7 @@ fn apply_once(
         ));
     }
     let is_seeded = loaded.meta.bootstrap_seed_fold_pending && !meta.bootstrap_seed_fold_pending;
-    if is_seeded || meta.coverage_ordinal != loaded.meta.coverage_ordinal {
-        let tail = crate::boundary::derive_resting_tail_token_target(
-            context_limit_tokens,
-            ctx.execute_threshold_percentage,
-        );
-        let count = crate::decay_render::counting(estimate_tokens);
-        meta.carried_message = message_to_carry(req, &meta, &tag_rows, tail.ceiling_n, count);
-    }
+    meta.carried_message = carried_behind(&meta, meta.coverage_ordinal, is_seeded);
     if lineage_anchor_failure {
         core.reconcile_pending = true;
     }
@@ -6946,18 +6987,12 @@ fn apply_once(
     }
     // The user can have gone over to a model whose window the carried message alone is over. This answer leaves it out
     // then, and the note of it stays. Behind the summary its rows are served, also while the window holds it.
-    if let Some(carried) = &meta.carried_message {
-        let coverage = revert_output_coverage(meta.coverage_ordinal, req);
-        let mut live = req.projection.live_messages();
-        let held = live
-            .find(|message| message.mid == carried.message_id)
-            .filter(|_| coverage.is_none_or(|coverage| carried.ordinal >= coverage));
-        let stored = || stored_texts(&tag_rows, &carried.message_id).into_values();
-        let text = held.map_or_else(|| stored().collect(), user_hint_message_text);
-        if estimate_tokens.count(&text) as f64 > context_limit_tokens {
-            let served = served_meta.get_or_insert_with(|| meta.clone());
-            served.carried_message = None;
-        }
+    if let Some(carried) = &meta.carried_message
+        && carried_tokens(req, carried, meta.coverage_ordinal, &tag_rows, count)
+            > context_limit_tokens
+    {
+        let served = served_meta.get_or_insert_with(|| meta.clone());
+        served.carried_message = None;
     }
     let output_meta = served_meta.as_ref().unwrap_or(&meta);
     let mut built_output = build_output_with_tags(
@@ -7022,7 +7057,10 @@ fn apply_once(
             true,
         )?;
     }
-    if let Some(message) = carried_ahead_of_the_window(req, output_meta, &tag_rows) {
+    if let Some(carried) = &output_meta.carried_message
+        && let Some(message) =
+            carried_ahead_of_the_window(req, carried, output_meta.coverage_ordinal, &tag_rows)
+    {
         // Behind m0, m1 and a to-do pair that no message carries. The message has that place too where the window holds it.
         let ahead = built_output.messages.iter();
         let place = ahead.take_while(|ahead| ahead.meta.synthetic).count();
@@ -8716,18 +8754,19 @@ fn is_typed_message(message: &IngressMessage, tools: &TransientTools) -> Option<
     (is_typed || !holds_result).then_some(is_typed && !holds_result)
 }
 
-/// The message that the answers hold from now on beside the summary that ends on the new coverage of `meta`: the newest
+/// The message that the answers hold from now on beside the summary that ends on the new `coverage`: the newest
 /// one that the user typed, where that coverage reaches it and its text has at most `most_tokens`. Where the summary
 /// ends behind it, the next window lacks it, so each of its texts has to stand in the tag rows as the store would keep
-/// it now. A turn that began ahead of the window keeps the message that an earlier pass chose, while that fits as well.
+/// it now. A turn that began ahead of the window keeps the message `earlier`, which an earlier pass chose, while that fits
+/// as well.
 fn message_to_carry(
     req: &TransformIngress<'_>,
-    meta: &ModuleMeta,
+    coverage: u64,
+    earlier: Option<&memory_store::CarriedMessage>,
     tag_rows: &[Arc<TagRow>],
     most_tokens: f64,
     estimate_tokens: impl Fn(&str) -> usize,
 ) -> Option<memory_store::CarriedMessage> {
-    let coverage = meta.coverage_ordinal?;
     let fits = |texts: &BTreeMap<usize, &str>| {
         let tokens = texts.values().map(|text| estimate_tokens(text));
         tokens.sum::<usize>() as f64 <= most_tokens
@@ -8737,7 +8776,7 @@ fn message_to_carry(
     let newest = newest_first.find_map(|message| Some((message, is_typed(message)?)));
     let Some((message, is_typed)) = newest else {
         let head = req.projection.live_messages().next()?.ordinal;
-        let earlier = (meta.carried_message.as_ref()).filter(|earlier| earlier.ordinal < head)?;
+        let earlier = earlier.filter(|earlier| earlier.ordinal < head)?;
         return fits(&stored_texts(tag_rows, &earlier.message_id)).then(|| earlier.clone());
     };
     let stored = stored_texts(tag_rows, &message.mid);
@@ -8799,11 +8838,11 @@ fn tell_a_secret_together(texts: &[&str]) -> bool {
 /// join them so.
 fn carried_ahead_of_the_window(
     req: &TransformIngress<'_>,
-    meta: &ModuleMeta,
+    carried: &memory_store::CarriedMessage,
+    coverage: Option<u64>,
     tag_rows: &[Arc<TagRow>],
 ) -> Option<ServedMessage> {
-    let coverage = revert_output_coverage(meta.coverage_ordinal, req)?;
-    let carried = (meta.carried_message.as_ref()).filter(|carried| carried.ordinal < coverage)?;
+    revert_output_coverage(coverage, req).filter(|coverage| carried.ordinal < *coverage)?;
     let texts = Vec::from_iter(stored_texts(tag_rows, &carried.message_id).into_values());
     let served = |joint| served_text::served_parts(&texts, joint);
     let texts = Some(served("\n")).filter(|texts| !texts.is_empty() && *texts == served(""))?;
@@ -8813,6 +8852,55 @@ fn carried_ahead_of_the_window(
     let mut message = WireMessage::synthetic_user_text("");
     *message.content_mut() = blocks.collect::<Option<_>>()?;
     Some(ServedMessage::from_message(message))
+}
+
+/// The tokens of the message `carried` as an answer whose coverage ends on `coverage` holds it: from the window, or behind
+/// the end from its tag rows.
+fn carried_tokens(
+    req: &TransformIngress<'_>,
+    carried: &memory_store::CarriedMessage,
+    coverage: Option<u64>,
+    tag_rows: &[Arc<TagRow>],
+    estimate_tokens: impl Fn(&str) -> usize,
+) -> f64 {
+    let coverage = revert_output_coverage(coverage, req);
+    let mut live = req.projection.live_messages();
+    let held = live
+        .find(|message| message.mid == carried.message_id)
+        .filter(|_| coverage.is_none_or(|coverage| carried.ordinal >= coverage));
+    let stored = || stored_texts(tag_rows, &carried.message_id).into_values();
+    let text = held.map_or_else(|| stored().collect(), user_hint_message_text);
+    estimate_tokens(&text) as f64
+}
+
+/// Whether the message `carried` stands in the window, the coverage ends on it, and a user typed it still: an edit can have
+/// put a command or a tool's result there since it was chosen.
+fn is_carried_in_the_window(
+    req: &TransformIngress<'_>,
+    carried: &memory_store::CarriedMessage,
+    coverage: Option<u64>,
+    message: &IngressMessage,
+) -> bool {
+    carried.message_id == message.mid
+        && Some(message.ordinal) == coverage
+        && is_typed_message(message, &req.transient_tools) == Some(true)
+}
+
+/// Whether an answer whose coverage ends on `coverage` holds the message `carried` beside its summary. One that is over
+/// `most_tokens` alone is left out of it.
+fn is_served_beside(
+    req: &TransformIngress<'_>,
+    carried: &memory_store::CarriedMessage,
+    coverage: Option<u64>,
+    tag_rows: &[Arc<TagRow>],
+    most_tokens: f64,
+    estimate_tokens: impl Fn(&str) -> usize,
+) -> bool {
+    let end = revert_output_coverage(coverage, req);
+    let mut live = req.projection.live_messages();
+    (live.any(|message| is_carried_in_the_window(req, carried, end, message))
+        || carried_ahead_of_the_window(req, carried, coverage, tag_rows).is_some())
+        && carried_tokens(req, carried, coverage, tag_rows, estimate_tokens) <= most_tokens
 }
 
 /// The first covered ordinal and the coverage end, from the set's oldest and newest rows.
@@ -14426,14 +14514,9 @@ fn build_output_with_tags(
         .as_deref()
         .and_then(split_block_id)
         .map(|(mid, _)| mid);
-    // The coverage ends on the carried message, so the window holds it. An edit can have put a command or a tool's
-    // result there since it was chosen.
     let is_carried = |message: &IngressMessage| {
-        (meta.carried_message.as_ref()).is_some_and(|carried| {
-            carried.message_id == message.mid
-                && Some(message.ordinal) == output_coverage
-                && is_typed_message(message, &req.transient_tools) == Some(true)
-        })
+        (meta.carried_message.as_ref())
+            .is_some_and(|carried| is_carried_in_the_window(req, carried, output_coverage, message))
     };
     let output_mids = req
         .projection

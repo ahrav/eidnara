@@ -577,13 +577,9 @@ fn a_message_over_what_the_summarizer_keeps_goes_under_the_summary() {
 fn at_a_large_window_a_message_of_96_000_tokens_is_carried_and_one_more_is_not() {
     let bound = crate::boundary::derive_resting_tail_token_target(1_000_000.0, 65.0).ceiling_n;
     let request = Session::new(SerializerProfile::Pi).request(&window(WORDS));
-    let meta = ModuleMeta {
-        coverage_ordinal: Some(3),
-        ..ModuleMeta::default()
-    };
     let request = TransformIngress::original(&request);
     for (tokens, is_carried) in [(96_000, true), (96_001, false)] {
-        let carried = message_to_carry(&request, &meta, &[], bound, |_| tokens);
+        let carried = message_to_carry(&request, 3, None, &[], bound, |_| tokens);
         assert_eq!(carried.is_some(), is_carried, "{tokens}");
     }
 }

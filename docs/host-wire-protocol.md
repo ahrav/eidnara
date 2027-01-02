@@ -2905,13 +2905,15 @@ again. The `<project-memory>` block of a session's m0 holds the live, positive-c
 that are kept for the project and, on a route that names a principal, those kept for that principal alone (Section 7.2),
 selected newest first until `memory.injection_budget_tokens` is spent and rendered grouped by category,
 and leaves out facts captured from that session's own messages, with one exception. Where a pass that Eidnara folds
-composes m0 behind a summary, the block can have a lasting fact of the session's own, unless its message stands in the
-window behind the message that the summary ends on. These facts take a quarter of the budget at most, the newest first, and they stand ahead of
-the others in it: work in progress gives way first, and then the last facts of the order. A line that finds no room is
+composes m0 behind a summary, the block can have a lasting fact of the session's own whose message the request does not
+send behind that summary, or beside it (Section 7.10.4). These facts take a quarter of the budget at most, the newest
+first, and they stand ahead of the others in it: work in progress gives way first, and then the last facts of the order. A line that finds no room is
 passed over, so a shorter one behind it can stay. The newest 64 that a block may
 hold are fitted, whatever else the session recorded for the search alone, and the line that tells of more counts none of
 these facts. Where the fold changes which of the session's own facts the block holds, it composes m0 anew for that,
-with the `materialize_reason` `coverage_fold` where no other reason composes it. Between two compositions the ones that have a line are read again
+with the `materialize_reason` `coverage_fold` where no other reason composes it. A fact whose message an answer holds
+beside the summary has no line in that answer's block, and it can have one from the fold on that takes the message out
+of the answers. Between two compositions the ones that have a line are read again
 by their ids at each pass, so one that is withdrawn or reads otherwise composes the block anew as any other line does,
 and one that has no line waits. The block of such a session can also hold the element `<CHANGED_SINCE_STATED>`, inside
 the budget, with at most 8 lines for lasting facts of the session's own that had a line in its block and have since been
@@ -2943,7 +2945,7 @@ a subagent and of a piece of a message over the capture limit. So does work in p
 whose message is not in the window and that has no line yet, until a window shows it. The question for these facts goes over the newest 8,192
 decisions of the project's scope and 64 MiB of their payloads, and takes 250 ms at most with the reads of what it
 finds. Where the walk over the decisions fails, those that had a line are read by their ids, for 250 ms more at most,
-and each one whose message stands in the window behind the message that the summary ends on goes. Where the reads fail, the block keeps those that it had. In each case the next
+and each one whose message is sent goes. Where the reads fail, the block keeps those that it had. In each case the next
 composition asks again. Where the look by ids at the head of a pass fails, the pass goes as with any withheld read, unless it composes
 m0 behind a summary and the question of that composition succeeds.
 These facts join where m0 is shorter than 256 KiB with them. From there on the pass goes as it does for a session that has
@@ -3697,9 +3699,9 @@ fails is withheld as any failed read of the pass is. Every session whose block h
 the contest, the one whose message recorded it included, because that
 session's observation of the newer value can leave its conversation at a
 fold while the statement stays in its block. The session whose message made
-the statement gets the statement and its visible contest together where its
-block admits the statement by the rule above, also where the answer serves that
-message beside a segment.
+the statement is delivered neither the statement nor its contest while its
+conversation holds that message, and both once its block has the statement
+(above).
 `eidnara_search` renders a contested statement with a line
 `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the
 contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form
@@ -5102,7 +5104,7 @@ The answer then carries `block_left_out`, an array with the `object_id` of each 
 left out of this one for its room, in the order in which a block takes them and 8,192 at most. The block is fitted for the answer and
 kept nowhere: the read, the order and the token budget are those of a pass, for a session that has stated none of
 the memories. So a rule that the asking session has stated itself is judged as any other, though its own block
-admits it only by the rule for a session's own facts above. The answer is no word of what a session that is open now was given.
+leaves it out while its messages hold it. The answer is no word of what a session that is open now was given.
 
 `block_left_out` is absent where `block_room` is not `true`; where memory is off for the route and `user_list` is not `true`; where the
 configuration, as it stands now, gives the next session no block, by `memory.enabled` or

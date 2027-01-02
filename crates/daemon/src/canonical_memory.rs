@@ -976,21 +976,28 @@ pub(crate) struct Stood {
     pub(crate) ids: Vec<String>,
     /// The lines that tell what became of the ones that changed.
     pub(crate) lines: Vec<String>,
+    /// The message that the answer holds beside the summary which covers it. What it states has no line meanwhile.
+    pub(crate) beside: Option<String>,
 }
 
 /// `common`, the read of a pass, with lasting statements that its session `session_id` recorded itself, read at the same
 /// commit. Without `joins` those are the ones that `stood` in the stored block, read by their ids. With it, the project's
-/// decisions are asked as well, and each one that it admits has a line while there is room, the newest first. One that was
-/// withdrawn is served by neither. Where the decisions cannot be asked, `joins` judges those that stood alone. Any other
-/// failure proves nothing of any of them. One that stood and that the store serves no more has a line that tells what became
-/// of it ([`told_changes`]) while their share has room, and its id stays behind those of the ones that are served.
+/// decisions are asked as well, and each one that it admits has a line while there is room, the newest first. None is of
+/// the message `beside` the summary, and one that was withdrawn is served by neither. Where the decisions cannot be asked,
+/// `joins` judges those that stood alone. Any other failure proves nothing of any of them. One that stood and that the store
+/// serves no more has a line that tells what became of it ([`told_changes`]) while their share has room, and its id stays
+/// behind those of the ones that are served.
 pub(crate) fn with_own_statements(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
     session_id: &str,
     budget: f64,
     common: &CanonicalMemorySnapshot,
-    Stood { ids: stood, lines }: &Stood,
+    Stood {
+        ids: stood,
+        lines,
+        beside,
+    }: &Stood,
     joins: Option<&MayJoin<'_>>,
 ) -> Result<CanonicalMemorySnapshot, KernelOutcome> {
     let store = kernel.kernel_store()?;
@@ -1000,7 +1007,9 @@ pub(crate) fn with_own_statements(
     let stood = [lined, parts.next().unwrap_or_default()].concat();
     let is_standing = |id: &str| stood.iter().any(|own| own == id);
     let admits = |id: &str, rationale: &str| {
-        own_message(rationale, session_id).is_some_and(|message| match joins {
+        let message = own_message(rationale, session_id);
+        let message = message.filter(|message| beside.as_ref() != Some(message));
+        message.is_some_and(|message| match joins {
             Some(joins) => joins(is_standing(id), &message),
             // One without a line waits for the next fold.
             None => lined.iter().any(|own| own == id),

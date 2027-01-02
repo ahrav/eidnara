@@ -120,7 +120,7 @@ impl OwnSession {
     /// Stores the rule of turn `turn`, which capture took from `source`, in the place of the one of turn `corrected` where
     /// that is given. It is approved on a record of the user's words, as capture approves one: those alone does capture or a
     /// session review write again.
-    fn approved(&self, turn: usize, source: &Value, corrected: Option<usize>) {
+    pub(super) fn approved(&self, turn: usize, source: &Value, corrected: Option<usize>) {
         let (id, revision) = (Self::id(turn), 1_000 + turn as i64);
         self.approve((&id, revision), &stored(turn), source, corrected);
     }
@@ -212,7 +212,7 @@ impl OwnSession {
     }
 
     /// The memory of turn `later` contests the memory `id`.
-    fn contest(&self, id: &str, later: usize) -> String {
+    pub(super) fn contest(&self, id: &str, later: usize) -> String {
         let project = &self.0.bound.kernel_project;
         self.rewrite(id, |envelope, row| {
             let later = Self::id(later);
@@ -397,6 +397,7 @@ async fn a_changed_rule_is_told_of_where_its_line_takes_the_room_of_its_own_word
             let stood = canonical_memory::Stood {
                 ids: ids.to_vec(),
                 lines: Vec::new(),
+                beside: None,
             };
             let of = (kernel, project, "ses", budget as f64);
             canonical_memory::with_own_statements(of.0, of.1, of.2, of.3, &common, &stood, None)
@@ -455,6 +456,7 @@ async fn the_files_keep_their_share_beside_a_line_on_a_changed_rule() {
         let stood = canonical_memory::Stood {
             ids: vec![OwnSession::id(1)],
             lines: Vec::new(),
+            beside: None,
         };
         let told = canonical_memory::with_own_statements(
             kernel, project, "ses", budget, &common, &stood, None,
@@ -929,6 +931,7 @@ fn look(
     let stood = &canonical_memory::Stood {
         ids: ids.to_vec(),
         lines: changes.to_vec(),
+        beside: None,
     };
     canonical_memory::with_own_statements(kernel, project, "ses", 4_000.0, &common, stood, None)
         .unwrap()
