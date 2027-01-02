@@ -1622,3 +1622,93 @@ fn h716_s_store_that_lost_the_references() {
         gate.end();
     }
 }
+
+/// A floor that goes in parts, with a restart of the daemon between two of them, behind a pass that two gateways of the
+/// host share: `H716_N` live records (100) and `H716_DEAD` deleted ones (12,000), of which a part of 10,000 is ended by
+/// the first send.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_f_floor_in_parts_across_a_restart() {
+    let (live, dead) = (number("H716_N", 100), number("H716_DEAD", 12_000));
+    let mut world = World::new();
+    let root = world.root();
+    let mut gate = Gate::of_references(&root);
+    let size = format!("n={live}\tdead={dead}");
+    for at in 0..live + dead {
+        let (key, word) = if at < live {
+            (format!("r-{at:06}"), format!("w{at}x"))
+        } else {
+            (format!("d-{:06}", at - live), format!("dead{}x", at - live))
+        };
+        let answer = gate.refer(&key, 1, at + 1, &[ALL.to_owned(), word]);
+        assert_eq!(told(&answer), format!("written({key},1)"));
+    }
+    // The suite's own end of a gateway refuses a log of more than a mebibyte, which this many lines pass.
+    drop(gate);
+    // The pass, its first half through one gateway and its second through another.
+    let mut count = Count::Clock(0);
+    let first = count.next();
+    let mut written = 0;
+    for half in [0..live / 2, live / 2..live] {
+        let mut gate = Gate::of_references(&root);
+        for at in half {
+            let fields = [ALL.to_owned(), format!("w{at}x")];
+            let answer = gate.refer(&format!("r-{at:06}"), 1, count.next(), &fields);
+            written += u64::from(told(&answer).starts_with("written"));
+        }
+        gate.end();
+    }
+    row(&[
+        "F",
+        &size,
+        "pass-through-two-gateways",
+        &format!("written={written}/{live}"),
+    ]);
+    let mut gate = Gate::of_references(&root);
+    let from = mark(&world, &gate);
+    let answer = told(&gate.refer(FLOOR, 0, first, &[]));
+    let sampled = number("H716_DEAD_STEP", 1);
+    let standing = standing_dead(&mut gate, dead);
+    let of_dead = format!("dead={standing} of each {sampled}th");
+    row(&[
+        "F",
+        &size,
+        "floor-first-send",
+        &answer,
+        &cost(&world, &gate, from),
+        &of_dead,
+    ]);
+    let (live_named, _) = gate.find("w7x");
+    row(&[
+        "F",
+        &size,
+        "a-live-record-between-the-parts",
+        &format!("named={}", live_named.len()),
+    ]);
+    drop(gate);
+    world.set(StoreState::Restarted);
+    let mut gate = Gate::of_references(&root);
+    let from = mark(&world, &gate);
+    let (answer, sends) = floor(&mut gate, first);
+    let standing = standing_dead(&mut gate, dead);
+    let of_dead = format!("dead={standing} of each {sampled}th");
+    let sends = format!("sends={sends}");
+    row(&[
+        "F",
+        &size,
+        "floor-behind-a-restart",
+        &answer,
+        &sends,
+        &cost(&world, &gate, from),
+        &of_dead,
+    ]);
+    let late = told(&gate.refer("d-000001", 1, 5, &[ALL.to_owned(), "lateword".to_owned()]));
+    let (live_named, _) = gate.find("w7x");
+    row(&[
+        "F",
+        &size,
+        "behind-the-floor",
+        &format!("late-refer={late}"),
+        &format!("live-named={}", live_named.len()),
+    ]);
+}

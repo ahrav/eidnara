@@ -1,0 +1,4 @@
+run 1 exit 0 (235d75d39d) test result: ok. 88 passed; 0 failed; 15 ignored; 0 measured; 0 filtered out; finished in 123.45s
+run 2 exit 0 (235d75d39d) test result: ok. 88 passed; 0 failed; 15 ignored; 0 measured; 0 filtered out; finished in 123.40s
+run 3 exit 0 (235d75d39d) test result: ok. 88 passed; 0 failed; 15 ignored; 0 measured; 0 filtered out; finished in 122.94s
+done
