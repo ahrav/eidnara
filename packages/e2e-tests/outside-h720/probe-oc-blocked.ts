@@ -32,7 +32,7 @@ try {
         if (turn >= 16) console.log(`  last passes: ${JSON.stringify(h.readRustPasses().slice(-2))}`);
     }
     console.log("--- the plugin's log, its last lines that name a pass or a wait:");
-    console.log(h.diagnosticLog().split("\n").filter((line) => /declin|wait|deadline|timeout|fail|emergency|bare|unchanged/i.test(line)).slice(-14).join("\n").slice(0, 4000));
+    console.log(h.diagnosticLog().split("\n").filter((line) => !/rust pass: decision=SOFT/.test(line)).slice(-24).map((line) => line.slice(0, 420)).join("\n"));
     await h.host.releaseBlockedBackendCall();
 } finally {
     await h.dispose();
