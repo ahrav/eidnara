@@ -4898,9 +4898,9 @@ describe("an answer with a placeholder in the place of the history", () => {
         const told = answer([whole], FIRST);
         const withTextAhead = (value: unknown, text: string) => ({ ...(value as object), text });
         for (const isRefused of [stays.isRefused, undefined])
-            for (const [reply, first] of [
-                [unread, whole],
-                [answer([PLACEHOLDER]), HISTORY],
+            for (const [reply, { text, ...said }] of [
+                [unread, { text: whole, hasMemoryBlock: true }],
+                [answer([PLACEHOLDER]), { text: HISTORY }],
             ] as const) {
                 const busy: Reply = () => ({ status: "session_busy" });
                 const { send, say, texts } = talk(6, [told, told, reply, busy]);
@@ -4911,8 +4911,12 @@ describe("an answer with a placeholder in the place of the history", () => {
                 for (const count of [11, 12]) {
                     say(count);
                     const answered = await send({ withTextAhead, isRefused });
-                    expect(answered).toEqual({ kind: "declined", servedLastApplied: true });
-                    expect(texts()[0]).toBe(first);
+                    expect(answered).toEqual({
+                        kind: "declined",
+                        servedLastApplied: true,
+                        ...said,
+                    });
+                    expect(texts()[0]).toBe(text);
                 }
             }
     });
