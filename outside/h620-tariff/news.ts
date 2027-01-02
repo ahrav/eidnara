@@ -103,6 +103,13 @@ if (readingsAt >= 0) {
     console.log(`  ${kind}: ${spread(held)}; pull requests ${[...new Set(held.map((unit) => `#${unit.pull}`))].join(" ")}`);
   }
   console.log(`of the ${inSections.length} under ${binding.map((name) => `"${name}"`).join(" or ")}, read ${inSections.filter((unit) => read.has(unit.id)).length}: ${tally(inSections)}`);
-  const party = own.filter((unit) => /\b(?:a|the) (?:client|host|caller)\b/i.test(unit.text));
-  console.log(`of the ${own.length}, those that name a client, a host or a caller ${party.length}: ${tally(party)}`);
+  // Two rules by a sentence's words, for the count of what each would name and what it would let pass.
+  const rules: [string, RegExp][] = [
+    ["name a client, a host or a caller", /\b(?:a|the) (?:client|host|caller)\b/i],
+    ["hold a word of leave or of limit (may, only, until, unless, except, alone, no longer)", /\b(?:may|only|until|unless|except|alone|no longer)\b/i],
+  ];
+  for (const [name, pattern] of rules) {
+    const named = own.filter((unit) => pattern.test(unit.text));
+    console.log(`of the ${own.length}, those that ${name} ${named.length}: ${tally(named)}`);
+  }
 }
