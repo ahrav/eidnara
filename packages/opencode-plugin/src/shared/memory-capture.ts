@@ -1234,8 +1234,7 @@ export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
 /** Records `true` under `eidnara-typed-ran` beside the typed line on each text part of a command whose text ran a shell line, as `ran` says: nothing in the part tells the template's words from what the line printed. The daemon reads it. A look that fails records nothing and logs nothing, since what was thrown can quote what was given. */
 export function markShellLineRan(parts: Iterable<unknown>, ran: () => boolean): void {
     try {
-        for (const value of parts) {
-            const meta = record(sourceTextPart(value)?.metadata);
+        for (const meta of Array.from(parts, (part) => record(sourceTextPart(part)?.metadata))) {
             if (typeof meta?.[TYPED_RECORD] === "string" && ran()) meta["eidnara-typed-ran"] = true;
         }
     } catch {}

@@ -169,23 +169,26 @@ for (const [when, transient_tools, told, home] of [
         const { pi, allHandlers } = createCountingPi();
         await eidnaraPiExtension(pi);
         const given = '<file name="/notes.md">\na lantern hums\n</file>\nWhat does it say?';
-        /** Gives `text` as Pi does: to the handlers of the input, and then as the prompt of the run that starts. Each handler
-         * leaves the prompt as it is, and the input says nothing yet, since another extension can still take the prompt away. */
-        const give = (text: string, session: string, hasUI = false) => {
+        /** Gives `text` as Pi does. First to the handlers of the input, each of which leaves the prompt as it is. A message
+         * that joins a run already going (`joins`) starts none and is told there. Of a prompt that starts a run the input
+         * says nothing, since another extension can still take it away: it goes to the handlers of the run's start. */
+        const give = (text: string, session: string, hasUI = false, joins?: "steer") => {
             const ui = { notify: () => undefined, setStatus: () => undefined };
             const ctx = { ...fakeContext(session, process.cwd()), hasUI, ui };
-            const events = {
-                input: { type: "input", text, source: "interactive" },
-                before_agent_start: { messageType: "user", prompt: text, systemPromptOptions: {} },
-            };
+            const call = (name: string, event: object) =>
+                (allHandlers.get(name) ?? []).map((handler) =>
+                    (handler as (event: object, ctx: object) => unknown)(event, ctx),
+                );
             const ahead = said().length;
-            for (const [name, event] of Object.entries(events)) {
-                for (const handler of allHandlers.get(name) ?? [])
-                    expect(
-                        (handler as (event: object, ctx: object) => unknown)(event, ctx),
-                    ).toBeUndefined();
-                if (name === "input") expect(said()).toHaveLength(ahead);
-            }
+            const input = { type: "input", text, source: "interactive", streamingBehavior: joins };
+            for (const answer of call("input", input)) expect(answer).toBeUndefined();
+            if (joins) return;
+            expect(said()).toHaveLength(ahead);
+            call("before_agent_start", {
+                messageType: "user",
+                prompt: text,
+                systemPromptOptions: {},
+            });
         };
         const errors = spyOn(console, "error");
         const logs = everyLogCall(spyOn);
@@ -213,6 +216,9 @@ for (const [when, transient_tools, told, home] of [
             );
             for (const word of ["lantern", "notes.md", "piped words"])
                 expect(logs.text()).not.toContain(word);
+            // A message that joins a run already going is told as it comes in, since no run starts for it.
+            give(`piped words${given}`, "ses-d", false, "steer");
+            expect(said()).toEqual(Array(4 * told).fill(line));
             expect(wordsIn(PIPED_FILE_KEPT)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
         } finally {
             logs.restore();

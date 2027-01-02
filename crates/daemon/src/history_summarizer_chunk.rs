@@ -19,6 +19,7 @@ use tokenizer::estimate_tokens;
 
 use crate::boundary::BoundaryResolution;
 use crate::canonical_memory::CanonicalMemoryRead;
+use crate::harness_sources::line_of_a_command_that_ran;
 use crate::history_summarizer::{
     ChunkSnapshotItem, HistorySummarizerFireRequest, HistorySummarizerProducerDriver,
     compute_chunk_fingerprint, retry_key,
@@ -1462,11 +1463,13 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
             BlockKind::Media(_) if block.transient => None,
             BlockKind::Text { text } => {
                 let shown = block.shown_text(message.blocks.iter().copied());
+                // The line of a command whose text ran a shell line is the user's own, on the part that the plugin wrote it on: it stands ahead of the mark and is cited as typed.
+                let line = line_of_a_command_that_ran(&block.wire);
+                let line = line.filter(|_| marks && !block.transient && !is_added(block));
                 // A shell line's command is the user's own, whatever it holds.
                 let cleaned = if message.role == "user" && !block.transient {
                     if marks && let Some(range) = not_typed_range(block, has_a_prompt) {
-                        let typed = crate::harness_sources::line_of_a_command_that_ran(&block.wire);
-                        clean_user_text(typed.unwrap_or_default()) + " " + &with_a_mark(text, range)
+                        clean_user_text(line.unwrap_or_default()) + " " + &with_a_mark(text, range)
                     } else {
                         clean_user_text(&shown)
                     }
@@ -1490,6 +1493,8 @@ fn text_parts<'a>(message: &FlatMessage<'a>, marks: bool) -> Vec<(String, Option
                 let is_typed = (native.get(..typed_bytes))
                     .is_some_and(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed));
                 let typed = is_typed.then_some((native, typed_bytes));
+                let cited = |line| (Cow::Owned(cleaned.clone()), clean_user_text(line).len());
+                let typed = line.map(cited).or(typed);
                 (!normalized.is_empty()).then_some((normalized, typed))
             }
             BlockKind::Media(media) => Some((media_placeholder(media), None)),
@@ -1506,7 +1511,7 @@ fn not_typed_range(block: &FlatBlock, has_a_prompt: bool) -> Option<std::ops::Ra
     if let Some(output) = block.wire.shell_output.as_deref() {
         return block.text().get(output.clone()).map(|_| output.clone());
     }
-    let ran = crate::harness_sources::line_of_a_command_that_ran(&block.wire).is_some();
+    let ran = line_of_a_command_that_ran(&block.wire).is_some();
     (ran || is_added(block) || (is_attached(block) && has_a_prompt)).then(|| 0..block.text().len())
 }
 
@@ -1561,7 +1566,8 @@ fn has_text_parts(message: &FlatMessage<'_>) -> bool {
 }
 
 fn has_meaningful_user_text(message: &FlatMessage<'_>) -> bool {
-    text_parts(message, false)
+    let ran = |block: &&FlatBlock| line_of_a_command_that_ran(&block.wire).is_some();
+    text_parts(message, message.blocks.iter().any(ran))
         .iter()
         .any(|(text, _)| !text.is_empty() && !is_system_directive(text))
 }
