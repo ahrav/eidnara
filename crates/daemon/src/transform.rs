@@ -6831,7 +6831,7 @@ fn apply_once(
     if serves_own_m0 {
         let compose_started_at = Instant::now();
         // An m1 that this pass rendered holds no memory, and one that was stored can.
-        let keeps_m1 = (ctx.memory_enabled || plan == PassPlan::Soft)
+        let keeps_m1 = (ctx.injects_memory() || plan == PassPlan::Soft)
             && !project_moved
             && !m0_lacks_inventory(&core)
             && core.frozen_units.iter().any(|unit| unit.key == "m1");

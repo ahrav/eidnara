@@ -1215,7 +1215,7 @@ fn an_answer_without_a_summary_asks_for_no_statement_of_the_session() {
     }
 }
 
-/// While the route's memory is on, the answer keeps the stored m1, and the m0 beside it holds the summaries up to the
+/// While the route's memory is on and injected, the answer keeps the stored m1, and the m0 beside it holds the summaries up to the
 /// stored fold and no later one. With memory off for both roots, or with no m1 stored, m0 holds each summary and m1 none.
 /// Memory that is off is in no answer, also where the pass has a read. An m1 that the pass composes holds no memory, so it
 /// stays with memory off too, and m0 takes up the system message that the summary of it covers.
@@ -1229,15 +1229,21 @@ fn a_deferred_answer_of_another_root_holds_each_summary_once() {
         (true, true, true),
         (false, true, true),
     ];
-    for (profile, (memory, has_m1, composes)) in
-        (PROFILES.into_iter()).flat_map(|profile| cases.map(|case| (profile, case)))
+    for (profile, (memory, has_m1, composes), is_enabled) in PROFILES
+        .into_iter()
+        .flat_map(|profile| cases.map(|case| (profile, case, case.0)))
+        .chain(PROFILES.map(|profile| (profile, cases[1], true)))
     {
-        let case = format!("{profile:?}, memory {memory}, m1 {has_m1}, composes {composes}");
+        let case = format!(
+            "{profile:?}, memory {memory}, m1 {has_m1}, composes {composes}, enabled {is_enabled}"
+        );
         let s = Roots::new(profile, true);
         let covers_system = profile != SerializerProfile::ClaudeCodeAnthropic;
         let pass = |root, tokens| {
             let mut ctx = s.ctx(root);
-            ctx.memory_enabled = memory;
+            // The switch of memory itself, or that of its injection alone.
+            ctx.memory_enabled = is_enabled;
+            ctx.memory_auto_inject = memory;
             ctx.project_memory = canonical_read(5, &[("mem", "PROJECT_RULES", "A rule of both.")]);
             let mut request = s.request(tokens);
             // Under the profile of Claude Code a system message that is covered calls for a fold.
