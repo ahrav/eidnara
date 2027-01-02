@@ -314,6 +314,8 @@ pub struct GatewayConfig {
     reserved_probe: PathBuf,
     home: Option<PathBuf>,
     data_root: Option<String>,
+    own_payload: Option<String>,
+    goes_by_word_alone: bool,
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
     #[cfg(feature = "test-support")]
@@ -341,6 +343,8 @@ impl GatewayConfig {
             reserved_probe: PathBuf::from(RESERVED_PATH),
             home: std::env::home_dir(),
             data_root: None,
+            own_payload: None,
+            goes_by_word_alone: false,
             #[cfg(feature = "test-support")]
             between_resolutions: None,
             #[cfg(feature = "test-support")]
@@ -353,6 +357,23 @@ impl GatewayConfig {
     pub fn with_data_root(self, data_root: &Path) -> Self {
         let data_root = Some(data_root.to_string_lossy().into_owned());
         Self { data_root, ..self }
+    }
+
+    /// The same configuration with the digest of the payload manifest of the package that this program stands in. A daemon
+    /// that runs another payload is then one of another build, also where the two share their wire word. A program that
+    /// stands in none goes by that word alone, and its log says so where it names the data root.
+    pub fn with_own_payload(self, own_payload: Option<String>) -> Self {
+        let goes_by_word_alone = own_payload.is_none();
+        Self {
+            own_payload,
+            goes_by_word_alone,
+            ..self
+        }
+    }
+
+    /// What the log's line of a bound Bind and of a tool launch says where the daemon is held to its wire word alone.
+    fn build_check(&self) -> Option<&'static str> {
+        self.goes_by_word_alone.then_some("wire_word")
     }
 
     /// The same configuration running `hook` once a route stands and before the identity is derived again, so a
@@ -703,7 +724,7 @@ impl Gateway {
     /// An unbound gateway on the daemon at the configured connection file, with the scan bound
     /// [`DEFAULT_SCAN_BOUND`]. Nothing reaches the daemon before a Bind.
     pub fn new(config: GatewayConfig) -> Self {
-        let daemon = Wire::new(config.connection_file());
+        let daemon = Wire::new(&config);
         Self::on(config, daemon)
     }
 

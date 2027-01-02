@@ -66,7 +66,8 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
-/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, `form` on
+/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, beside it
+/// `build_check` where the daemon is held to its wire word alone, `form` on
 /// the line of a `refer` or a `retire` of `host_references`, which is that word, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
@@ -178,7 +179,10 @@ async fn respond<D: Daemon>(
         let took = (gateway.clock)().saturating_duration_since(received.at);
         let mut line = Note::answered(&answered, took, waited);
         let root = gateway.config.data_root.as_deref();
-        line.data_root = root.filter(|_| answered.outcome == "bound");
+        if answered.outcome == "bound" {
+            line.data_root = root;
+            line.build_check = gateway.config.build_check();
+        }
         note(log, &line);
         note_another_build(gateway, log);
     }
@@ -623,6 +627,8 @@ pub(crate) struct Note<'a> {
     wait_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     data_root: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) build_check: Option<&'static str>,
 }
 
 impl<'a> Note<'a> {
@@ -639,6 +645,7 @@ impl<'a> Note<'a> {
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
             data_root: None,
+            build_check: None,
         }
     }
 
@@ -654,6 +661,7 @@ impl<'a> Note<'a> {
             duration_us: None,
             wait_us: None,
             data_root: None,
+            build_check: None,
         }
     }
 }

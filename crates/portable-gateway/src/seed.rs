@@ -222,7 +222,7 @@ pub async fn seed_as(
     statement: &SeedStatement<'_>,
     standing: SeedStanding,
 ) -> Result<Written, SeedError> {
-    let wire = Wire::new(config.connection_file());
+    let wire = Wire::new(config);
     let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
         wire.open(root, session, principal).await
     };
@@ -1456,7 +1456,7 @@ impl SeedLine {
             let connected = Client::connect_accepting(config.connection_file(), accept).await;
             // The mode connects once, also where the daemon is busy, and reports no cause.
             let client = connected.map_err(|_| Unreachable::Down(Cause::ConnectFailed))?;
-            Route::opened(client, root, session, principal).await
+            Route::opened(&Wire::new(config), client, root, session, principal).await
         };
         let written = seed_on(config, &bind, &statement, standing, open_route).await;
         match written {

@@ -1,6 +1,8 @@
 #![allow(dead_code)]
 
 pub mod applied;
+#[cfg(unix)]
+pub mod bound_payload;
 #[cfg(target_os = "linux")]
 pub mod command_gate;
 pub mod data_files;

@@ -31,7 +31,10 @@ use crate::instance::{
     is_safe_ancestor, is_secure_regular, mode_bits, open_secure_dir_existing, owner_uid,
     read_all_fd, repair_owner_access, secure_runtime_dir,
 };
-use crate::lifecycle::{LifecycleTransactionLock, is_canonical_payload_digest, lifecycle_dir_path};
+use crate::lifecycle::{
+    LifecycleTransactionLock, ProbeFreshness, is_canonical_payload_digest, lifecycle_dir_path,
+    probe_lifecycle,
+};
 use crate::store_fs::{
     HARDENED_DIR_FLAGS, MAX_PATH_COMPONENTS, hash_copy, hash_copy_from, is_stale_mtime,
     is_temp_name, open_created_dir, open_or_create_parents, open_rel_nofollow,
@@ -289,6 +292,11 @@ impl GenerationManifest {
 
     pub fn canonical_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("manifest serialization cannot fail")
+    }
+
+    /// Whether the generation was staged from the payload whose manifest has the digest `expected`.
+    pub fn is_staged_from(&self, expected: &str) -> bool {
+        self.source_payload_manifest_sha256.as_deref() == Some(expected)
     }
 
     pub fn digest(&self) -> String {
@@ -756,6 +764,26 @@ fn check_file_shape(fd: &OwnedFd, entry: &ManifestFile) -> Result<(), Generation
         return Err(invalid("file size diverges from the manifest"));
     }
     Ok(())
+}
+
+/// Whether the daemon with the id `daemon` runs a generation that was staged from the payload whose manifest has the digest
+/// `expected`: its lifecycle record names the generation, and that one's manifest the payload. A record that is gone or is
+/// another daemon's, and a generation that names no payload or cannot be read, show no match. The look blocks.
+pub(crate) fn daemon_runs_payload(
+    data_dir_override: Option<&Path>,
+    daemon: &[u8],
+    expected: &str,
+) -> bool {
+    let observed = probe_lifecycle(data_dir_override, &ProbeFreshness::default()).ok();
+    let record = observed.and_then(|observed| observed.record);
+    let record = record.filter(|record| record.daemon_id == hex(daemon));
+    let store = GenerationStore::open_probe(data_dir_override)
+        .ok()
+        .flatten();
+    record.zip(store).is_some_and(|(record, store)| {
+        let manifest = store.manifest(&record.payload_manifest_digest);
+        manifest.is_ok_and(|manifest| manifest.is_staged_from(expected))
+    })
 }
 
 pub struct GenerationStore {
@@ -2528,6 +2556,40 @@ mod tests {
             )
             .expect("a staging without a promotion");
         assert!(!is_live());
+    }
+
+    /// Rejects a look that takes a record for the daemon's without its id, one that goes by the current generation and not
+    /// by the record's, and one that reads a daemon with no record, no store or no such generation as a match.
+    #[test]
+    fn a_daemon_runs_the_payload_that_its_own_record_leads_to() {
+        let (root, src) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (ours, theirs) = ("c".repeat(64), "d".repeat(64));
+        let store = store_at(root.path());
+        let staged = |source: &str| {
+            let meta = StageMeta {
+                source_payload_manifest_sha256: source.to_owned(),
+                ..meta()
+            };
+            let staged = store.stage_and_promote(&sources_in(src.path()), &meta, &BTreeSet::new());
+            staged.expect("staged")
+        };
+        let running = staged(&ours);
+        // An update staged this one behind the daemon's start, and it is the current one.
+        staged(&theirs);
+        let guard = crate::instance::InstanceGuard::acquire(Some(root.path()), &running)
+            .expect("the daemon's guard");
+        let daemon = *guard.daemon_id();
+        let runs =
+            |daemon: &[u8], payload: &str| daemon_runs_payload(Some(root.path()), daemon, payload);
+        assert!(!runs(&daemon, &ours), "no record stands yet");
+        guard
+            .write_lifecycle_record(crate::lifecycle::LifecyclePhase::Running)
+            .expect("the record");
+        assert!(runs(&daemon, &ours));
+        assert!(!runs(&daemon, &theirs));
+        assert!(!runs(&[0; 16], &ours), "another daemon's record");
+        std::fs::rename(store.root(), root.path().join("aside")).expect("the store goes");
+        assert!(!runs(&daemon, &ours), "no generation stands");
     }
 
     fn sources_in(dir: &Path) -> Vec<SourceSpec> {

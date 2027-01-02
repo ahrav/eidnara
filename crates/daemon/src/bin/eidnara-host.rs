@@ -772,6 +772,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
         let project_root = std::env::current_dir().map_err(|error| error.to_string())?;
         let body = serde_json::to_vec(&operation.body(&project_root))
             .map_err(|error| error.to_string())?;
+        let own_payload = own_payload();
         runtime.inner.block_on(async move {
             tokio::time::timeout(SEARCH_DEADLINE, async move {
                 let client = Client::connect(&publication).await.map_err(|error| {
@@ -785,7 +786,12 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
                 let answer = async {
                     let status = client.host_status().await;
                     let word = status.map_err(|error| error.to_string())?.wire_digest;
-                    if !host_runtime::is_own_wire(word.as_deref()) {
+                    let mut is_own = host_runtime::is_own_wire(word.as_deref());
+                    if is_own && let Some(own) = &own_payload {
+                        let looked = client.runs_payload(None, own).await;
+                        is_own = looked.map_err(|error| error.to_string())?;
+                    }
+                    if !is_own {
                         return Err(portable_gateway::ANOTHER_BUILD.to_owned());
                     }
                     let route = client
@@ -1009,7 +1015,7 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
         let notice = format!("eidnara-host gateway: {why}, so Bind answers daemon_unreachable\n");
         let _ = log.write_all(notice.as_bytes());
     }
-    let mut config = portable_gateway::GatewayConfig::new(connection_file);
+    let mut config = gateway_config(connection_file);
     if let Ok(root) = host_runtime::data_dir_path(None) {
         config = config.with_data_root(&root);
     }
@@ -1125,6 +1131,11 @@ impl Write for QueuedLog {
     }
 }
 
+/// The configuration of the gateway and of each command that opens a route as it does.
+fn gateway_config(connection_file: PathBuf) -> portable_gateway::GatewayConfig {
+    portable_gateway::GatewayConfig::new(connection_file).with_own_payload(own_payload())
+}
+
 /// The managed directory under the default data root and the connection file in it, or why a command that goes through
 /// its daemon takes none: no data root is named or its spelling is refused, which both read `no data directory`, its path is
 /// too long, or the rule of owner, mode and link refuses it. The reason is one line, whatever the path holds.
@@ -1175,7 +1186,7 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = gateway_config(connection_file);
         let answer = runtime.inner.block_on(erase.send(&config));
         runtime.inner.shutdown_background();
         let answer = answer?;
@@ -1222,7 +1233,7 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = gateway_config(connection_file);
         let settled = runtime.inner.block_on(order.send(&config));
         runtime.inner.shutdown_background();
         let (line, done) = settled?;
@@ -1265,7 +1276,7 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
     let read = (|| {
         let (_, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = gateway_config(connection_file);
         let shown = runtime.inner.block_on(show.send(&config));
         runtime.inner.shutdown_background();
         let refused = |word: &str| format!("show refused with {word}");
@@ -1290,7 +1301,7 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
     let done = (|| {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = gateway_config(connection_file);
         let sent = export.send(&config, print_line);
         let written = runtime.inner.block_on(sent);
         runtime.inner.shutdown_background();
@@ -1314,7 +1325,7 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
     let done = (|| -> Result<_, String> {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
-        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let config = gateway_config(connection_file);
         let imported = runtime.inner.block_on(import.send(&config));
         runtime.inner.shutdown_background();
         let imported = imported?;
@@ -1361,7 +1372,7 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
             return 1;
         }
     };
-    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let config = gateway_config(connection_file);
     let written = runtime.block_on(statement.seed(&config, &managed));
     runtime.shutdown_background();
     let written = match written {
@@ -2234,9 +2245,17 @@ const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 /// filesystem holds past the bound does not hold the result: the process exits behind its one line. The query dials only
 /// the daemon whose publication the probe judged: where discovery reads a successor's, the query has no usable reply and
 /// the verdict stays the probe's.
-/// A reply with a mismatched or absent `wire_digest` fails the result with `incompatible_daemon`.
+/// A reply with a mismatched or absent `wire_digest` fails the result with `incompatible_daemon`, and so does a daemon of
+/// another payload than the one that this program stands in, which is asked nothing.
 fn cmd_status() -> DaemonResult {
-    let (mut result, id) = probed(None);
+    let (mut result, id) = probed(own_payload().as_deref());
+    if result.state == "running" && result.reason == INVALID_PAYLOAD.1 {
+        let build = DaemonBuild {
+            version: result.versions.daemon.unwrap_or_default(),
+            wire: result.versions.wire,
+        };
+        return build.refused(result.command);
+    }
     if !result.ok || result.state != "running" {
         return result;
     }
@@ -3005,10 +3024,9 @@ fn resolve_generation(
                     generation_identity_matches(&validated.manifest, target)
                         .map_err(|differs| another_builds(differs, payload_manifest_digest))?;
                     // When `payload_manifest_digest` is supplied, `resolve_generation` rejects a generation whose `source_payload_manifest_sha256` differs or is absent.
-                    if payload_manifest_digest.is_some_and(|expected| {
-                        validated.manifest.source_payload_manifest_sha256.as_deref()
-                            != Some(expected)
-                    }) {
+                    if payload_manifest_digest
+                        .is_some_and(|expected| !validated.manifest.is_staged_from(expected))
+                    {
                         let cause = "the current payload does not record the named digest, and no --payload-dir is given";
                         return Err(refused(INVALID_PAYLOAD, cause, &staged_payloads()));
                     }
@@ -3098,7 +3116,7 @@ fn generation_staged_from(
     let manifest = store
         .manifest(digest)
         .map_err(|error| generation_failure(&error).1)?;
-    if manifest.source_payload_manifest_sha256.as_deref() != Some(expected) {
+    if !manifest.is_staged_from(expected) {
         let cause = "the running daemon's payload does not record the named digest";
         return Err(refused(INVALID_PAYLOAD, cause, store.root()).1);
     }
@@ -3173,14 +3191,8 @@ fn payload_sources(
     })
 }
 
-/// The files that the payload manifest under `dir` binds, where the manifest is the one of the digest and of this
-/// build. The error is the cause in words of this file, since a decoder's own text quotes the manifest.
-fn trusted_payload_sources(
-    dir: &Path,
-    expected_manifest_digest: &str,
-) -> Result<PayloadSources, &'static str> {
-    use sha2::Digest;
-
+/// The bytes of the payload manifest under `dir` without one trailing newline, which its digest is taken over.
+fn payload_manifest(dir: &Path) -> Result<Vec<u8>, &'static str> {
     let invalid = "it is no readable file of 1 byte to 1 MiB";
     let manifest_path = dir.join(PAYLOAD_MANIFEST_NAME);
     let mut file = std::fs::OpenOptions::new()
@@ -3205,7 +3217,36 @@ fn trusted_payload_sources(
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
         return Err(invalid);
     }
-    let canonical = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
+    if bytes.last() == Some(&b'\n') {
+        bytes.pop();
+    }
+    Ok(bytes)
+}
+
+/// The digest of the payload manifest of the package that this program stands in, as `<package>/payload/bin/eidnara-host`.
+/// `None` for a program elsewhere, as one that Cargo built. Ask ahead of the first connect: an update can put another
+/// package there while this program runs.
+fn own_payload() -> Option<String> {
+    use sha2::Digest as _;
+
+    let program = std::env::current_exe().ok()?;
+    if !program.ends_with("payload/bin/eidnara-host") {
+        return None;
+    }
+    let manifest = payload_manifest(program.ancestors().nth(3)?).ok()?;
+    Some(format!("{:x}", sha2::Sha256::digest(manifest)))
+}
+
+/// The files that the payload manifest under `dir` binds, where the manifest is the one of the digest and of this
+/// build. The error is the cause in words of this file, since a decoder's own text quotes the manifest.
+fn trusted_payload_sources(
+    dir: &Path,
+    expected_manifest_digest: &str,
+) -> Result<PayloadSources, &'static str> {
+    use sha2::Digest;
+
+    let manifest = payload_manifest(dir)?;
+    let canonical = manifest.as_slice();
     // The digest binds the manifest's exact bytes, so serialization must match the producer byte-for-byte.
     if format!("{:x}", sha2::Sha256::digest(canonical)) != expected_manifest_digest {
         return Err("its SHA-256 without the last newline is not the named digest");

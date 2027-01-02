@@ -57,7 +57,7 @@ impl WorkspaceShow {
     pub async fn send(&self, config: &GatewayConfig) -> Result<Shown, String> {
         let bind = operator_bind(ACT, &self.workspace, self.directory.as_deref());
         let identity = Identity::of(&bind).map_err(|_| word(&Refusal::MalformedRequest))?;
-        let daemon = Wire::new(config.connection_file());
+        let daemon = Wire::new(config);
         let (route, root) = (route::open(&daemon, config, &identity).await)
             .map_err(|failed| not_opened(&failed))?;
         let answer = route.request(&route.body("kernel.project.show")).await;

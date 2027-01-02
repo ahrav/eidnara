@@ -1307,7 +1307,10 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build. The
   line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
   `outcome`, `duration_us` and `wait_us`, and a gateway built from this checkout's source writes, on the line of a bound
-  Bind, `data_root`, the directory whose memory the gateway serves.
+  Bind, `data_root`, the directory whose memory the gateway serves. Such a gateway that stands in a package, as the
+  installed one does, takes a daemon that runs another package's payload for one of another build. One that stands in
+  none, as where Cargo built it, goes by the wire document that the two were built from alone, and that line then holds
+  `build_check` with `wire_word`.
   `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
   least coverage word among the sources that a Find asks for and the binding serves (`unavailable`, `partial` or
   `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for

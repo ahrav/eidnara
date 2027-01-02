@@ -68,7 +68,7 @@ impl RecordErase {
             None => Identity::of(&bind),
         };
         let identity = identity.map_err(|_| refused(&Refusal::MalformedRequest))?;
-        let daemon = Wire::new(config.connection_file());
+        let daemon = Wire::new(config);
         let (route, root) = route::open(&daemon, config, &identity).await.map_err(
             |(refusal, cause)| match cause {
                 Some(cause @ Cause::AnotherBuild) => refused_with(&word(&cause)),

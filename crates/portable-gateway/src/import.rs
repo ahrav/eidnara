@@ -209,7 +209,7 @@ impl WorkspaceImport {
         });
         let entries: Option<Vec<_>> = entries.collect();
         let entries = entries.ok_or_else(|| refused(&word(&Refusal::MalformedRequest)))?;
-        let (daemon, met) = (Wire::new(config.connection_file()), Met::default());
+        let (daemon, met) = (Wire::new(config), Met::default());
         let mut routes = Vec::new();
         open_all_beside(&daemon, config, &met, route, &entries, &mut routes)
             .await

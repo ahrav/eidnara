@@ -1001,11 +1001,12 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     let answered = ["bound", "complete", "content", "malformed_request"];
     assert_eq!(outcomes(&log), [answered, answered].concat());
     // I3: a line of the log holds the members that it held ahead of the sentences, the launch's the
-    // data root as well and a refused call's its fault, and a session holds no further line.
+    // data root and, in no package, the check of the build as well, and a refused call's its fault, and a session holds no
+    // further line.
     let of_a_call = ["duration_us", "event", "outcome", "request_id", "wait_us"];
     #[rustfmt::skip]
     let of_a_session = [
-        vec!["capabilities", "data_root", "duration_us", "event", "mapped", "outcome", "request_id", "version", "wait_us"],
+        vec!["build_check", "capabilities", "data_root", "duration_us", "event", "mapped", "outcome", "request_id", "version", "wait_us"],
         vec!["event", "offered", "served"],
         of_a_call.to_vec(),
         of_a_call.to_vec(),

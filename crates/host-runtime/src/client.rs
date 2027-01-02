@@ -600,6 +600,22 @@ impl Client {
         self.inner.daemon_id
     }
 
+    /// Whether this daemon runs the payload whose manifest has the digest `expected`, by its record and its staged
+    /// generation under the data root of `data_dir_override`. Two builds can share a wire word, and no two payloads share
+    /// this. An error says that the look itself did not end.
+    pub async fn runs_payload(
+        &self,
+        data_dir_override: Option<&Path>,
+        expected: &str,
+    ) -> Result<bool, tokio::task::JoinError> {
+        let (daemon, expected) = (self.daemon_id(), expected.to_owned());
+        let data_dir = data_dir_override.map(Path::to_path_buf);
+        tokio::task::spawn_blocking(move || {
+            crate::generation::daemon_runs_payload(data_dir.as_deref(), &daemon, &expected)
+        })
+        .await
+    }
+
     /// Returns the daemon version obtained during authentication.
     pub fn daemon_ver(&self) -> &str {
         &self.inner.daemon_ver

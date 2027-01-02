@@ -92,7 +92,7 @@ pub enum Cause {
     /// open for its holder to close.
     RouteNotOpened,
     /// The connect succeeded, and the daemon answered `host.status` with another wire word than this build's or with
-    /// none. No route was asked for.
+    /// none, or it runs another payload than the one that this program stands in. No route was asked for.
     AnotherBuild,
 }
 
@@ -453,13 +453,28 @@ pub trait Daemon: Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wire {
     connection_file: PathBuf,
+    own_payload: Option<String>,
 }
 
 impl Wire {
-    pub(crate) fn new(connection_file: &Path) -> Self {
+    pub(crate) fn new(config: &GatewayConfig) -> Self {
         Self {
-            connection_file: connection_file.to_path_buf(),
+            connection_file: config.connection_file.clone(),
+            own_payload: config.own_payload.clone(),
         }
+    }
+
+    /// Whether the daemon behind `client` is of this build: by its wire word, and where this program stands in a payload, by
+    /// the one that the daemon runs too. An error is a look that did not end.
+    async fn is_own(&self, client: &Client) -> Result<bool, ()> {
+        let status = client.host_status().await.map_err(drop)?;
+        let is_own = is_own_wire(status.wire_digest.as_deref());
+        let Some(payload) = self.own_payload.as_deref().filter(|_| is_own) else {
+            return Ok(is_own);
+        };
+        // `<data root>/eidnara/run/connection.json`.
+        let data_root = self.connection_file.ancestors().nth(3);
+        client.runs_payload(data_root, payload).await.map_err(drop)
     }
 
     /// The daemon whose connection file is `connection_file`, so a test can wrap the seam; a production gateway
@@ -467,7 +482,7 @@ impl Wire {
     /// identities and those of its `reach` only.
     #[cfg(feature = "test-support")]
     pub fn at(connection_file: &Path) -> Self {
-        Self::new(connection_file)
+        Self::new(&GatewayConfig::new(connection_file))
     }
 }
 
@@ -484,7 +499,7 @@ impl Daemon for Wire {
         let client = Client::connect_accepting(&self.connection_file, own)
             .await
             .map_err(|error| connect_failed(error.code()))?;
-        Route::opened(client, root, session, principal).await
+        Route::opened(self, client, root, session, principal).await
     }
 
     async fn open_beside(
@@ -772,10 +787,11 @@ fn still_at(
 }
 
 impl Route {
-    /// The route of `client` at `root` with `session`, on the module `context` with harness `cli`, whose identity names
-    /// `principal` where there is one; the client is
+    /// The route of `client`, a connection to the daemon of `wire`, at `root` with `session`, on the module `context` with
+    /// harness `cli`, whose identity names `principal` where there is one; the client is
     /// closed where the route does not open. A daemon of another build is asked for no route.
     pub(crate) async fn opened(
+        wire: &Wire,
         client: Client,
         root: &Path,
         session: &str,
@@ -784,13 +800,13 @@ impl Route {
         let client = Arc::new(client);
         let opening = async {
             let down = |cause| Err(Unreachable::Down(cause));
-            match client.host_status().await {
-                Ok(status) if is_own_wire(status.wire_digest.as_deref()) => {
+            match wire.is_own(&client).await {
+                Ok(true) => {
                     let route = Self::on(&client, root, session, principal).await?;
                     route.held().await.map(|()| route)
                 }
-                Ok(_) => down(Cause::AnotherBuild),
-                Err(_) => down(Cause::RouteNotOpened),
+                Ok(false) => down(Cause::AnotherBuild),
+                Err(()) => down(Cause::RouteNotOpened),
             }
         };
         // One bound for both: the contract's document says how long a host waits for a Bind.

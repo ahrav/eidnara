@@ -189,7 +189,7 @@ pub(crate) async fn open_for(
     if let (Some(given), Some(root)) = (directory, identity.root_above(config)) {
         return Err(refused_below(words, Path::new(given), &root));
     }
-    let daemon = Wire::new(config.connection_file());
+    let daemon = Wire::new(config);
     let (route, root) = (route::open(&daemon, config, &identity).await)
         .map_err(|failed| refused_with(act, &not_opened(&failed)))?;
     // A Bind applies `..` ahead of each link, and the directory can be another one since the check above. So behind the

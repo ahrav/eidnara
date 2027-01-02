@@ -23,8 +23,9 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use portable_conformance::{BuildProvider, Stored};
-use serde_json::Value;
+use portable_conformance::{BuildProvider, Launch, Provider as _, Statement, Stored};
+use serde_json::{Value, json};
+use support::bound_payload::write_payload_bound_to;
 use support::gateway_process::{
     GatewayProcess, TEST_SEEDER_BIN, bind, find, private_dir, read, test_seeder,
 };
@@ -235,4 +236,116 @@ fn a_gateway_of_another_build_at_this_builds_daemon_is_refused_by_its_word_or_re
         assert_eq!(refusal, "daemon_unreachable", "{log}");
         assert!(log.contains(r#""cause":"another_build""#), "{log}");
     }
+}
+
+/// Two packages that hold one program and say another thing beside it: they share the wire word and differ in the digest of
+/// their manifests. The daemon runs the first one's payload. What goes by the wire word alone serves the second one's
+/// gateway from it, erases through it and calls it healthy, and each fails here.
+#[test]
+fn a_program_of_one_payload_asks_nothing_of_a_daemon_that_runs_another_of_the_same_word() {
+    let scene = Scene::new();
+    let data = scene.data_root();
+    let package = |name: &str| {
+        let dir = scene.scratch.path().join(name);
+        let digest = write_payload_bound_to(&dir, Path::new(OWN), name);
+        // A package's manifest ends with a newline, which its digest leaves out.
+        let manifest = dir.join("payload-manifest.json");
+        let text = std::fs::read_to_string(&manifest).expect("the manifest");
+        std::fs::write(&manifest, text + "\n").expect("its last newline");
+        (dir.join("payload/bin/eidnara-host"), dir, digest)
+    };
+    let (own, dir, digest) = package("the first");
+    let (other, ..) = package("the second");
+    let launch = Launch {
+        launcher: own.clone(),
+        start_args: vec![
+            "--payload-dir".into(),
+            dir.into_os_string(),
+            "--payload-manifest-digest".into(),
+            digest.into(),
+        ],
+        env: vec![("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into())],
+    };
+    let mut provider = BuildProvider::new(launch, &data).expect("the build's provider");
+    provider.open(None).expect("the daemon starts");
+    (provider.seed(&Statement::workspace(WORKSPACE))).expect("the workspace is stated");
+    // The seeding mode of the same package writes: its daemon is its own.
+    let stored = put(&mut provider, WORKSPACE, FIRST);
+
+    let asked = |program: &Path| {
+        let mut gateway = GatewayProcess::spawn(build_command(program, &data, &["gateway"]));
+        let bound = gateway.exchange(&bind("b-1", WORKSPACE));
+        let again = gateway.exchange(&bind("b-2", WORKSPACE));
+        let lines: Vec<Value> = (gateway.finish().2.lines())
+            .map(|line| serde_json::from_str(line).expect("a log line is JSON"))
+            .collect();
+        (bound, again, lines)
+    };
+    let ran = |program: &Path, args: &[&str]| {
+        let output = (build_command(program, &data, args).stdin(Stdio::null()))
+            .output()
+            .expect("the program runs");
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.code(), output.stdout, said)
+    };
+    let status = |program: &Path| {
+        let (code, answer, _) = ran(program, &["status"]);
+        let answer: Value = serde_json::from_slice(&answer).expect("the status is JSON");
+        (code, answer["state"].clone(), answer["reason"].clone())
+    };
+    let key = stored.key.as_str();
+    let erase = [
+        "workspace",
+        "erase-record",
+        "--workspace",
+        WORKSPACE,
+        "--key",
+        key,
+        "--operator",
+        "me",
+    ];
+    let memory = json!({"category": "FACT", "summary": "a second one", "rationale": "", "source_kind": "assistant", "lineage": "eidnara_memory"});
+    let seed = json!({"workspace": WORKSPACE, "write": {"put": {"name": "m-2", "memory": memory}}});
+    let seed = seed.to_string();
+
+    let (bound, again, log) = asked(&other);
+    for refused in [bound, again] {
+        assert_eq!(
+            refused["refusal"], "daemon_unreachable",
+            "{refused} {log:?}"
+        );
+    }
+    let named = log.iter().filter(|line| line["event"] == "another_build");
+    assert_eq!(named.count(), 1, "two refused Binds, one line: {log:?}");
+    let causes = log.iter().filter(|line| line["cause"] == "another_build");
+    assert_eq!(causes.count(), 2, "{log:?}");
+    let refused = (Some(1), json!("running"), json!("incompatible_daemon"));
+    assert_eq!(status(&other), refused);
+    for args in [
+        &erase[..],
+        &["search", "status"],
+        &["gateway", "--seed", &seed],
+    ] {
+        let (code, _, said) = ran(&other, args);
+        let is_named = said.contains("another_build") || said.contains("is of another build");
+        assert_eq!((code, is_named), (Some(1), true), "{args:?}: {said}");
+    }
+
+    // The package whose payload runs is served, and so is a program that stands in no package, whose log says by what it goes.
+    for (program, build_check) in [(own.as_path(), None), (Path::new(OWN), Some("wire_word"))] {
+        let (bound, _, log) = asked(program);
+        assert!(bound["handle"].is_string(), "{bound} {log:?}");
+        assert_eq!(
+            log[0].get("build_check"),
+            build_check.map(Value::from).as_ref(),
+            "{log:?}"
+        );
+        assert_eq!(status(program).0, Some(0));
+    }
+    let (_, line, said) = ran(&own, &erase);
+    assert!(
+        !line.is_empty(),
+        "the memory still stood and is erased: {said}"
+    );
+    provider.stop().expect("the daemon stops");
 }
