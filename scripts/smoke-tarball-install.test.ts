@@ -30,7 +30,7 @@ describe("README's install", () => {
     });
 
     test("takes one package.json and one command, from its own section alone", () => {
-        const block = '```bash\nnpm install\nexport PATH="$PWD/node_modules/.bin:$PATH"\n```\n';
+        const block = '```bash\nnpm install\nexport PATH="$PATH:$PWD/node_modules/.bin"\n```\n';
         const elsewhere = `# Title\n\n## Before\n\n${block}\n${readme}`;
         expect(readmeInstall(elsewhere, "/packs")).toEqual(readmeInstall(readme, "/packs"));
         const twice = readme.replace("\n## Install\n", `\n## Install\n\n${block}`);

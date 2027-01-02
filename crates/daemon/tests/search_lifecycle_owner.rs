@@ -3708,7 +3708,7 @@ async fn a_drain_bound_read_on_the_rotation_path_is_retained() {
         &manifest_json_with(
             &identity,
             &ProjectionHook::ALL,
-            &[("physical_drain_ms", 4_000)],
+            &[("physical_drain_ms", 60_000)],
         ),
         &campaign_json(&identity),
     );
@@ -3725,9 +3725,9 @@ async fn a_drain_bound_read_on_the_rotation_path_is_retained() {
         vec![("project:a".to_owned(), scope.clone())]
     }));
     let _ = owner.run_slice(&slice_budget());
-    let mut short = rebuild(home);
-    short.deadline = now() + 4_000;
-    owner.request(&short, now(), &slice_budget()).unwrap();
+    owner
+        .request(&rebuild(home), now(), &slice_budget())
+        .unwrap();
     for _ in 0..2 {
         let _ = owner.run_slice(&slice_budget());
     }
@@ -3784,7 +3784,7 @@ async fn a_partial_reload_does_not_change_the_drain_grace() {
         &manifest_json_with(
             &identity,
             &ProjectionHook::ALL,
-            &[("physical_drain_ms", 4_000)],
+            &[("physical_drain_ms", 60_000)],
         ),
         &campaign_json(&identity),
     );
@@ -3801,9 +3801,9 @@ async fn a_partial_reload_does_not_change_the_drain_grace() {
         vec![("project:a".to_owned(), scope.clone())]
     }));
     let _ = owner.run_slice(&slice_budget());
-    let mut short = rebuild(home);
-    short.deadline = now() + 4_000;
-    owner.request(&short, now(), &slice_budget()).unwrap();
+    owner
+        .request(&rebuild(home), now(), &slice_budget())
+        .unwrap();
     for _ in 0..2 {
         let _ = owner.run_slice(&slice_budget());
     }
@@ -3830,15 +3830,13 @@ async fn a_partial_reload_does_not_change_the_drain_grace() {
     let SliceOutcome::RotateMaintenance(handle) = owner.run_slice(&slice_budget()) else {
         panic!("a changed identity hands the supervisor back");
     };
-    let started = Instant::now();
-    let stopped = owner.stop_maintenance(&handle).await;
-    let waited = started.elapsed();
+    let stop = owner.stop_maintenance(&handle);
+    let stopped = tokio::time::timeout(Duration::from_secs(3), stop).await;
     TestEngine::release(&held);
     let _ = owner.shutdown().await;
-    assert!(stopped.is_err(), "{stopped:?}");
     assert!(
-        waited >= Duration::from_secs(3),
-        "the stop waited {waited:?}, the unapproved 500 ms rather than the approved 4 s"
+        stopped.is_err(),
+        "the stop took the unapproved 500 ms rather than the approved minute: {stopped:?}"
     );
 }
 
