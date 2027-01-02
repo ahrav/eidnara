@@ -1895,7 +1895,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const tellingOfRefusal = new Set<string>();
     /** Where Eidnara does not fold, OpenCode's own compaction answers a refusal as it is configured. */
     const isNeverToldOfRefusals = (sessionId: string): boolean =>
-        isCompactionOff() || isDeleted(sessionId) || subagentSessions.has(sessionId);
+        isCompactionOff() ||
+        (deps.liveSessionState?.isAutoUnset === true && !summarizes(sessionId)) ||
+        isDeleted(sessionId) ||
+        subagentSessions.has(sessionId);
     /** The session's own status, by the read that `/eidnara-flush` makes; `undefined` where it does not come. */
     const statusAtRefusal = async (sessionId: string) => {
         try {
@@ -2292,7 +2295,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     /** Whether Eidnara makes the summaries of the session: so until a pass says otherwise. OpenCode makes those of a subagent. */
     const summarizes = (sessionId: string): boolean => {
-        if (subagentSessions.has(sessionId)) return false;
+        if (subagentSessions.has(sessionId) || deps.liveSessionState?.isUnserved?.()) return false;
         const pass = rustTransform.getState(sessionId);
         if (pass.nativeAuthority || pass.isUnfoldedByFile) return false;
         // Its requests go out as OpenCode made them. Those of a folded session may yet have their summary back.

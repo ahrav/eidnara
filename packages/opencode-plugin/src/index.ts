@@ -318,8 +318,8 @@ const server: Plugin = async (ctx) => {
         });
     };
     let isUnfoldedByRoute = false;
-    /** As that one, but not for a route that only waits for OpenCode's word on its addresses. */
     let isUnserved = false;
+    liveSessionState.isUnserved = () => isUnserved;
     const turns = createRunningTurns();
     /** Looks once at what the plugins behind this one have made of OpenCode's compaction. */
     let lookAgain: (() => void) | undefined;
@@ -712,20 +712,22 @@ const server: Plugin = async (ctx) => {
                     const compaction = {
                         ...own,
                         get auto() {
-                            const isHeld = !isUnserved && turns.some(eidnara.summarizes);
-                            return own.auto ?? (isHeld ? false : undefined);
+                            return own.auto ?? (turns.some(eidnara.summarizes) ? false : undefined);
                         },
                         // A plugin behind this one can set it, and is then the one who wrote it.
                         set auto(said) {
                             own.auto = said;
+                            liveSessionState.isAutoUnset = false;
                             foldAuthority.judge(own, handed.plugin);
                         },
                     };
                     handed.compaction = compaction;
+                    liveSessionState.isAutoUnset = true;
                     lookAgain = () => {
                         lookAgain = undefined;
                         const { compaction: last, plugin } = handed;
                         if (last === compaction) return;
+                        liveSessionState.isAutoUnset = false;
                         foldAuthority.judge({ ...last, auto: last?.auto ?? true }, plugin);
                     };
                     const why = `${reason}; nobody set OpenCode's compaction.auto, so it is off while Eidnara makes the summaries`;

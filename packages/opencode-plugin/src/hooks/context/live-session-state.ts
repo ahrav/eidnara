@@ -88,6 +88,10 @@ export interface LiveSessionState {
      * process got no daemon behind it.
      */
     foldsNothing?: () => boolean;
+    /** As that one by the route's answer alone, but not while OpenCode has yet to say where it calls its providers. */
+    isUnserved?: () => boolean;
+    /** Whether nobody set OpenCode's `compaction.auto`: it then compacts each session that Eidnara makes no summary of. */
+    isAutoUnset?: boolean;
     /** Whether a terminal has taken the notice that this process gets no daemon, and none has served since. */
     isRefusalShown?: () => boolean;
     /** What a notice said of a session whose requests go out as OpenCode made them, until one goes out with what

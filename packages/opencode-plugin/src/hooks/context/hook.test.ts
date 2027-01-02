@@ -10674,6 +10674,18 @@ describe("eidnara hook", () => {
             const native = refusing({ compaction: { enabled: false } });
             await native.refuse("ses-refused-native", "m-1");
             expect(native.toasts).not.toHaveBeenCalled();
+            // Nobody set OpenCode's compaction, and the daemon can make no summary, or can again.
+            const unset = refusing();
+            let isUnserved = true;
+            Object.assign(unset.liveSessionState, {
+                isAutoUnset: true,
+                isUnserved: () => isUnserved,
+            });
+            await unset.refuse("ses-refused-unserved", "m-1");
+            expect(unset.toasts).not.toHaveBeenCalled();
+            isUnserved = false;
+            await unset.refuse("ses-refused-served", "m-1");
+            expect(unset.toasts.mock.calls).toEqual([[TOAST]]);
         });
 
         it("is named by /eidnara-flush until an answer or a compaction", async () => {
