@@ -22,7 +22,11 @@ import { BedrockPeer } from "../src/bedrock-peer/server";
 import { Install, missingPackages, piUser } from "../src/installed-update";
 
 const DECISION = "Name every temporary file with the prefix zq17.";
-const CORRECTION = "Name every temporary file with the prefix kw83.";
+/** The correction as she types it: the decision with the new value, or with `NIGHT_CORRECTION` her own words. */
+const CORRECTION =
+    process.env.NIGHT_CORRECTION || "Name every temporary file with the prefix kw83.";
+/** A word of the correction by which a record that holds it is told. */
+const NEW = process.env.NIGHT_NEW || "kw83";
 const SEARCH = "temporary file prefix";
 /** A directory for the whole text of the screen at each step, where one is named. */
 const out = process.env.NIGHT_SCREEN_DIR;
@@ -83,6 +87,8 @@ async function main(): Promise<number> {
                 ...text.matchAll(/Memory capture: [^│─\r\n]{0,80}/g),
                 ...text.matchAll(/Warning: [^─]{0,700}/g),
                 ...text.matchAll(/\*\*Memory:\*\*[^─╰]{0,700}/g),
+                ...text.matchAll(/block: User stated: [^│─\r\n]{0,120}/g),
+                ...text.matchAll(/\d+ memor(?:y|ies) of /g),
             ];
             for (const [piece] of pieces) {
                 const shown = piece.replace(/\s+/g, " ").trim();
@@ -118,8 +124,21 @@ async function main(): Promise<number> {
         pi.press("\x1b");
         peer.holds = undefined;
         held.resolve();
-        await watch("the reading is answered", 60, () => task().includes("kw83"));
+        await watch("the reading is answered", 60, () => task().includes(NEW));
         say("the task, begun now", task());
+        await pi.say("/eidnara-memory-mark list");
+        await watch("she asks /eidnara-memory-mark list", 8);
+        pi.press("\x1b");
+        const listed = spawnSync(
+            "node",
+            [join(install.package("cli"), "dist/index.js"), "projects"],
+            {
+                encoding: "utf8",
+                timeout: 60_000,
+                env: { PATH: process.env.PATH ?? "", HOME: home, XDG_DATA_HOME: user.dataDir },
+            },
+        );
+        say("eidnara projects", listed.stdout.replaceAll(home, "<home>").trim());
         await watch("the correction is stored, 10 s more", 10);
         await pi.quit();
         return 0;
