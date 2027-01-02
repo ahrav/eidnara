@@ -1147,8 +1147,6 @@ export class HostLifecyclePolicy {
         if (failure === "data_dir_insecure" || failure === "data_dir_too_long") {
             return { ok: false, result: localResult(command, false, "unavailable", failure) };
         }
-        // The gate already resolved which qualified target this host is, so the
-        // aggregate comes from that rather than from a Linux-shaped default.
         const aggregate = this.outerAggregateMs ?? OUTER_AGGREGATE_MS;
         const deadlineMs = aggregate - (monotonicNow() - startedAt);
         if (deadlineMs <= 0) {

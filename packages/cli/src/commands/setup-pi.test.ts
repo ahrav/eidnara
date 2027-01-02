@@ -18,7 +18,7 @@ import { basename, dirname, join } from "node:path";
 
 import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
-import { platformOf } from "@eidnara/opencode/shared/platform";
+import { ownPlatform } from "@eidnara/opencode/shared/platform";
 import { piMemoryCaptureExecutor } from "@eidnara/pi/memory-capture-native";
 import { parse as parseJsonc } from "comment-json";
 import { installedPluginEntry } from "../adapters/opencode";
@@ -2169,7 +2169,7 @@ describe("runSetup", () => {
     });
 });
 
-describe.if(platformOf() !== undefined)("the fetch of a Pi for the daemon's own calls", () => {
+describe.if(ownPlatform() !== undefined)("the fetch of a Pi for the daemon's own calls", () => {
     const setUp = async (last: boolean, dryRun = false) => {
         const root = makeTempRoot();
         setConfigEnv(root, join(root, ".pi", "agent"));

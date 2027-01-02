@@ -119,8 +119,10 @@ async function fixtureRoot(dir: string): Promise<string> {
     const lockPath = join(dir, "release/production-inputs.lock.json");
     const lock = JSON.parse(readFileSync(lockPath, "utf8")) as {
         inputs: Record<string, Record<string, unknown>>;
+        platforms: Record<string, { inputs: Record<string, Record<string, unknown>> }>;
     };
-    for (const [key, input] of Object.entries(lock.inputs)) {
+    const own = Object.values(lock.platforms).flatMap(({ inputs }) => Object.entries(inputs));
+    for (const [key, input] of [...Object.entries(lock.inputs), ...own]) {
         const bytes = Buffer.from(`fixture ${key}\n`);
         writeFileSync(join(dir, "fixture-inputs", key), bytes);
         input.sha256 = sha256(bytes);
@@ -393,6 +395,16 @@ describe("build-host-payload", () => {
             }),
         ).rejects.toThrow(/unsafe payload path/);
         expect(() => verifyPayloadDir(built.outDir, built.manifest)).not.toThrow();
+    });
+
+    test("a platform with certified embeddings is refused without its ONNX Runtime", () => {
+        const { shadow } = shadowRoot("shadow-no-runtime");
+        expect(() => loadReleaseContext(shadow)).not.toThrow();
+        const lockPath = join(shadow, "release/production-inputs.lock.json");
+        const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+        lock.platforms[PAYLOAD_TARGET.target].inputs = {};
+        writeFileSync(lockPath, JSON.stringify(lock));
+        expect(() => loadReleaseContext(shadow)).toThrow(/has certified_cpu embeddings and no ort_runtime/);
     });
 
     test("debug-profile addon is refused", async () => {

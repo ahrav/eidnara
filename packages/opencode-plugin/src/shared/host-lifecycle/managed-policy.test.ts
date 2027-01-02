@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
 import { type AuthenticatedPeer, type CatalogEntry, HostClient } from "../host-client";
+import { platformOf } from "../platform";
 import { evaluateCompatibility, WIRE_DIGEST } from "./compatibility";
 import {
     awsCredentialsObservation,
@@ -468,7 +469,7 @@ describe("managed payload discovery", () => {
                 join(
                     external,
                     "node_modules",
-                    ...hostRelease.platforms.supported[0].package.split("/"),
+                    ...(platformOf("linux", "x64")?.package ?? "").split("/"),
                 ),
                 {
                     recursive: true,

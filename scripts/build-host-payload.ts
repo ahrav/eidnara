@@ -224,7 +224,12 @@ export function loadReleaseContext(rootDir: string, platform: Platform = OWN_PLA
             `${packageJsonPath}: version must be the release version ${contract.release.version}`,
         );
     }
-    return { contract, contractSha256, lockSha256, platform, inputs: lockedInputs(rootDir, platform.target) };
+    const inputs = lockedInputs(rootDir, platform.target);
+    const { local_embeddings } = platformRow(contract, platform.target);
+    if (local_embeddings === "certified_cpu" && !inputs.some(({ key }) => key === "ort_runtime")) {
+        fail(`${PRODUCTION_INPUTS_LOCK_PATH}: ${platform.target} has ${local_embeddings} embeddings and no ort_runtime`);
+    }
+    return { contract, contractSha256, lockSha256, platform, inputs };
 }
 
 function platformRow(contract: ReleaseContract, target: string): ReleasePlatform {
