@@ -2114,7 +2114,7 @@ describe("createEidnaraCommandHandler", () => {
                 const previews = event === "mark_stale" ? [judged] : [judged, judged];
                 const asked = await answerWired(`${event} ${id}`);
                 expect(asked).toStartWith("Eidnara Memory: Confirmation Needed");
-                expect(asked).toContain(`User stated: Keep ${id}.`);
+                expect(asked).toContain(`A user stated: Keep ${id}.`);
                 // The question's read by id is the only read of a mark's target.
                 const question = { method: "kernel.read", user_list: true, object_ids: [id] };
                 expect(sent()).toEqual([...previews, question]);
