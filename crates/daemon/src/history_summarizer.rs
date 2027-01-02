@@ -2774,7 +2774,7 @@ pub(crate) fn start_effect_proven(err: &HistorySummarizerProducerError) -> bool 
     }
 }
 
-/// How long the first look at a run's answer has where the run's name came behind the end of its time.
+/// How long a run that is at work still has where its name came behind the end of its time.
 const LATE_LOOK: Duration = Duration::from_secs(1);
 
 /// `awaited` to its end, or to `ends_at`, whatever bound the driver has of its own. Only that end is told as [`HistorySummarizerProducerError::harness_limit`], where `limit` is one that the harness sets.
@@ -3130,21 +3130,24 @@ where
         // Behind the harness's limit nobody looks again, and its end is told as a provider that is busy, so the next model is asked.
         let limit = limit.filter(|_| by_a_model);
         let ends_at = sent + limit.unwrap_or_else(completion_wait_budget);
-        // Where the run's name came behind that end, as by a send that was repeated, the first look at its answer has a bound of its own: the run can have ended in time, and its answer, a refusal among them, stands at the host until the subscription is open.
+        // Where the run's name came behind that end, as by a send that was repeated, the run can have ended in time: its answer, a refusal among them, stands at the host then and is read however long that takes. One that is at work still has a last second.
         let wait = async {
             if named_at < ends_at {
                 return within_bound(limit, ends_at, producer.await_output(&handle.run_id)).await;
             }
-            // A run that is at work still has passed its end, whatever it fails with now, and so has one whose connection breaks. Of one that is over, the failure is its own.
-            let look = async {
-                let state = producer.status(&handle.run_id).await;
-                let is_over = matches!(state, Ok(RunState::Terminal));
-                match producer.await_output(&handle.run_id).await {
-                    Err(err) if !(is_over && tells_why(&err)) => Err(at_its_bound(limit)),
-                    looked => looked,
-                }
+            let last = tokio::time::Instant::now() + LATE_LOOK;
+            let state = within_bound(limit, last, producer.status(&handle.run_id)).await;
+            let is_over = matches!(state, Ok(RunState::Terminal));
+            let look = producer.await_output(&handle.run_id);
+            let looked = match is_over {
+                true => look.await,
+                false => within_bound(limit, last, look).await,
             };
-            within_bound(limit, tokio::time::Instant::now() + LATE_LOOK, look).await
+            // A run that was at work has passed its end, whatever it failed with since, and so has one whose connection broke.
+            looked.map_err(|err| match is_over && tells_why(&err) {
+                true => err,
+                false => at_its_bound(limit),
+            })
         };
         let mut awaited = tokio::select! { biased;
             () = retirement(request.retired) => {
@@ -11558,6 +11561,8 @@ mod tests {
         start_takes: Duration,
         /// The opening of the subscription to a run's answer yields once, as one over a connection does.
         subscription_yields: bool,
+        /// How long the reading of an answer takes behind that.
+        reading_takes: Duration,
         /// The connection breaks so long behind the opening of the subscription.
         breaks_after: Option<Duration>,
         /// The answer to the first send is lost, and the send is repeated so long behind it. `sends` counts those that the gate let go. The host has taken the run at the first send where `first_send_is_taken` says so, and else at the one whose answer comes.
@@ -11677,6 +11682,7 @@ mod tests {
             if self.subscription_yields {
                 tokio::task::yield_now().await;
             }
+            tokio::time::sleep(self.reading_takes).await;
             if let Some(breaks_after) = self.breaks_after {
                 tokio::time::sleep(breaks_after).await;
                 return Err(HistorySummarizerProducerError::UnexpectedStreamEnd);
@@ -12075,7 +12081,7 @@ mod tests {
         }
     }
 
-    /// A run whose name came behind the limit's end, by a send that was repeated, can have ended in time. Its answer stands at the host then, and the first look takes it, though the opening of the subscription yields: a summary is stored, and an error that can be about the content ends the chain there and counts for the fourth failure, as it does without a limit.
+    /// A run whose name came behind the limit's end, by a send that was repeated, can have ended in time. Its answer stands at the host then, and the first look takes it, though the opening of the subscription yields and the reading takes longer than a second: a summary is stored, and an error that can be about the content ends the chain there and counts for the fourth failure, as it does without a limit.
     #[tokio::test(start_paused = true)]
     async fn an_answer_that_stands_at_the_host_is_taken_where_the_runs_name_came_behind_the_limit()
     {
@@ -12088,11 +12094,12 @@ mod tests {
                 first_send_is_taken: true,
                 answers_after: BTreeMap::from([("anthropic/a", ms(500))]),
                 subscription_yields: true,
+                reading_takes: ms(1_100),
                 refused,
                 ..Default::default()
             };
             let (stored, elapsed, state) = fire_under(limits.clone(), &chain, &mut provider).await;
-            assert_eq!((stored, elapsed), (refused.is_none(), ms(1_500)));
+            assert_eq!((stored, elapsed), (refused.is_none(), ms(2_600)));
             assert_eq!(provider.asked, ["anthropic/a"], "no next model is asked");
             assert_eq!(counts(&state), counted);
             assert_eq!(held_short(&state), [None; 4]);
