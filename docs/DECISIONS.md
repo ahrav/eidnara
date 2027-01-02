@@ -1874,9 +1874,10 @@ repository.
   the next: the daemon stops that run and gives its place to the next one. The second pass begins no other run for the
   same messages. A session whose folds the daemon leaves to another binding does not wait.
 - Beside it: a request that is left whole and is not known to be too long goes out at once. At the second one in a row of
-  a session that has a summary, a notice says so, once in a session. While the daemon is not up, the notice about the
-  project's memory takes its place, at the first one. The reasons are a daemon that is gone, a look that
-  fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that starts anew. A
+  a session that has a summary, a notice says so, once in a session. While the daemon is not up, or where it gave no
+  answer, the notice about the project's memory takes its place, at the first one. The reasons are a daemon that is
+  gone, a look that fails, a limit of bytes, a store that cannot be read. One such request is the price of a daemon that
+  starts anew. A
   repeated one is a fault that only the log told of. A request that is told of otherwise, as too long or behind a wait,
   begins the row anew, and so does one in which the harness's own row tells the history. Nothing is said where no answer
   of the daemon to this process has named the summary, or the last one said that it does not know the boundary, and
@@ -2598,18 +2599,23 @@ serve versions 1 and 2 already.
 
 ### D115. While the daemon is not up, the plugins say so by what a failed call says of it
 
-- State: in force with the pull request that adds this entry. It adds to D41, D84 and D105.
+- State: in force with the pull request that adds this entry. It adds to D41, D84 and D105. Since #2344 its limit of one
+  notice a session holds no longer: an outage is told anew once the end of the one before it was told.
 - Choice: *not up* is a failed call that the transport reads as `starting`, or as `absent` where no route of the
   session stands. Pi's footer, OpenCode's toast, a notice on the first request without the project's memory, one on the
   first that has it again, and `/eidnara-status` go by that. Neither plugin keeps a state of the daemon's start. A call
-  that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent.
+  that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent. A
+  pass that got no answer, also one lost so, has notices of its own: on the request, and on the first that is served.
+- In OpenCode a request that has the daemon's last output once more is told so where that output holds the memory of
+  then, and as one without the memory where it holds none.
 - A status asked for where the session has no route waits two seconds, a working value, and says in OpenCode by a toast
   that the daemon is still starting. A dialog there took the message that the user typed meanwhile.
 - Once a drain of memory capture has its answer, Pi's footer says "unconfirmed" and no longer that the daemon starts: it
   is up then, and the checkpoint that failed is still not accepted.
 - In OpenCode the two notices wait for their turn (D114). Each is told while the session's latest request has ended as
   the one it tells of: a first one that still waits is dropped once the daemon has answered a request of the session,
-  and the second comes only behind a first that was shown.
+  and the second comes only behind a first that was shown. Where none of Eidnara's terminals that show the session
+  takes one of these words, OpenCode's own toast has it, which every terminal draws.
 - Reason: in a first start that was held, a status answered after 15 seconds as a dialog, and a message typed a minute in
   went into it. With the change the status came after 2.1 seconds and the message reached the provider. One run each.
 - Rejected: a new reader of the start's state in the transport. The client says whether a route of the session stands,
@@ -2617,14 +2623,15 @@ serve versions 1 and 2 already.
   minutes behind the latest failure at the most, a route that the daemon answers makes it again whenever that happens
   but for one minute behind such a round that left a session waiting, and a close makes it once more. The toast
   promises nothing of it.
-- Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file` names
-  and that was stopped, and of one that refuses a session without a route as busy. The first status of a session beside
-  a daemon that needs more than two seconds is not waited for. Each notice comes once a session, so a second outage is
-  silent. Where toasts are turned off, a terminal that has the status's answer and is slow to handle it can still open
-  its dialog late: the frame carries no deadline. The toast on capture is worded from the failure that began the outage
-  and from whether the session has a route at the toast's turn. So a toast that waits can name a start that has ended;
-  and where the failure said only that nothing answered and a route stands by its turn, it has the general words and
-  not those of a start.
+- Known limits: "still starting" is also said where nothing starts a daemon, as for one that `host.connection_file`
+  names and that was stopped, and of one that refuses a session without a route as busy. The first status of a session
+  beside a daemon that needs more than two seconds is not waited for. Where toasts are turned off, a terminal that has
+  the status's answer and is slow to handle it can still open its dialog late: the frame carries no deadline. The toast
+  on capture is worded from the failure that began the outage and from whether the session has a route at the toast's
+  turn. So a toast that waits can name a start that has ended; and where the failure said only that nothing answered
+  and a route stands by its turn, it has the general words and not those of a start. Where a start is refused for a
+  reason that stays, the daemon's last output goes out without the memory, and none of these words says so beside the
+  one on that start. A notice can be missed; `/eidnara-status` and the doctor say the same at any time.
 - Evidence: `packages/opencode-plugin/src/hooks/context/hook.test.ts` and `command-handler.test.ts` beside it,
   `packages/pi-plugin/src/daemon-still-starting.test.ts`, and the two runs in the pull request.
 
