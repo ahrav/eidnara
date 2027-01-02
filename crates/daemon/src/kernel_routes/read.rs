@@ -2609,6 +2609,7 @@ mod tests {
         let named = |secret: &str| format!("GPG_PASSPHRASE={secret}");
         let object = |secret: &str| json!({"password": secret}).to_string();
         let set = |secret: &str| format!("{} set", named(secret));
+        let edge = |word: &str| format!("-----{word} PRIVATE {}-----", "KEY");
         for (stored, shown, deploys) in [
             (
                 json!([set(&secret), "deploy"]),
@@ -2635,10 +2636,14 @@ mod tests {
                 json!([named(mark), UNJUDGED, UNJUDGED]),
                 false,
             ),
-            // By itself the first two letters are too short for a secret.
+            // Neither half of a private key is one by itself.
             (
-                json!([named("la"), "ntern!kq7-9", "deploy"]),
-                json!([named(mark), UNJUDGED, UNJUDGED]),
+                json!([
+                    format!("it is {} {half}", edge("BEGIN")),
+                    format!("{} {}", "kq7-9 ".repeat(11), edge("END")),
+                    "deploy"
+                ]),
+                json!([format!("it is {UNJUDGED}"), UNJUDGED, UNJUDGED]),
                 false,
             ),
         ] {
