@@ -17,7 +17,7 @@ import {
     MIN_EXECUTE_THRESHOLD_TOKENS,
     parseEidnaraConfig,
     shownFilePath,
-    UnknownConfigKeyError,
+    shownUnknownKeys,
     unknownConfigKeyGroups,
 } from "./schema/eidnara";
 
@@ -955,9 +955,10 @@ export function whatCountsOfProject<
     if (isProjectUsersAlone(path, loaded.opened)) return loaded;
     const { raw, unread, isCaptureMisread } = noesAlone(loaded, outcome);
     dropRemovedConfigKeys(config);
-    const groups = unknownConfigKeyGroups(parseEidnaraConfig(config));
-    const { keys, unknownKeyCount } = new UnknownConfigKeyError(groups, loaded);
-    const more = unknownKeyCount > keys.length ? ` and ${unknownKeyCount - keys.length} more` : "";
+    const groups = unread ? [] : unknownConfigKeyGroups(parseEidnaraConfig(config));
+    // The names are looked up in the text, which a file that gave no object can hold too deeply nested for a parse.
+    const { keys, total } = shownUnknownKeys(groups, unread ? undefined : loaded);
+    const more = total > keys.length ? ` and ${total - keys.length} more` : "";
     const unknown =
         keys.length > 0 ? ` Eidnara does not know "${keys.join('", "')}"${more} in it.` : "";
     const told = `${shownFilePath(path)} can only turn a memory switch, the review or the shortening of older text off: ${shownFilePath(dirname(dirname(path)))}, its .eidnara directory or the file is not yours alone.${unknown}`;
@@ -1037,7 +1038,7 @@ export function keepMemorySwitchOptOuts(
     return warnings;
 }
 
-type TierText = ConfigKeySource & { config: Record<string, unknown> };
+type TierText = ConfigKeySource & { config: Record<string, unknown>; opened?: Stats };
 
 /** Reads the `eidnara.json` beside an `eidnara.jsonc` at `path`. It is the tier's file where the other went between the look and the open. */
 export function loadBeside<T>(path: string, load: (beside: string) => T | null): T | null {
@@ -1054,10 +1055,10 @@ export function loadBeside<T>(path: string, load: (beside: string) => T | null):
  */
 export function optOutsBeside(beside: TierText | null): Partial<TierText> {
     if (!beside) return {};
-    const { path, writtenText, config } = beside;
+    const { path, writtenText, config, opened } = beside;
     dropRemovedConfigKeys(config);
     if (unknownConfigKeyGroups(parseEidnaraConfig(config)).length > 0)
-        return { path, writtenText, config };
+        return { path, writtenText, config, opened };
     const { enabled, memory } = config;
     // An object goes too where it holds no `false` or stands in a switch's place, since it would lie over the other tier's value.
     const isBlock = (key: string, value: unknown) =>
@@ -1070,7 +1071,7 @@ export function optOutsBeside(beside: TierText | null): Partial<TierText> {
         if (beside.tokensSubstituted && Object.hasOwn(config, key)) off[key] = config[key];
     // The file that cannot be read may turn the agent off, and a block without `disable` runs on the host's model.
     if (off.context_researcher !== undefined) off.context_researcher = { disable: true };
-    return { path, config: off };
+    return { path, config: off, opened };
 }
 
 /**

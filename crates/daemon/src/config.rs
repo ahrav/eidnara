@@ -743,6 +743,11 @@ impl TierConfig {
         }
     }
 
+    /// Whether this is what counts of a file that others could write, and holds a no.
+    fn is_anothers_no(&self) -> bool {
+        self.is_anothers && self.value != Some(serde_json::json!({}))
+    }
+
     /// Puts each word of [`Self::noes_alone`] into `settings`, where no greater length stands in its place.
     fn keeps_noes_in(&self, settings: &mut Value) {
         for key in ConfigKey::ALL {
@@ -943,7 +948,7 @@ struct KeptList {
 /// How long the file of a held document that turns memory or the review off, or a user's that lists transient tools, is gone, from one lookup to another, before a route's load takes it for removed. A save that moves the file aside or removes it ahead of writing leaves none for an instant.
 pub const REMOVAL_WAIT: Duration = Duration::from_millis(250);
 
-/// The admitted projects a cache holds, with and without a document. Past it, the oldest entry of a root without a config file gives way first, also the one just loaded and however few documents are held, and then the root whose load merged longest ago. An entry without a document leaves its place to [`ConfigCache::unheld_absence`] and moves no fence.
+/// The admitted projects a cache holds, with and without a document. A no of a file that others could write is held beside them and takes none of their places ([`TierConfig::is_anothers_no`]). Past it, the oldest entry of a root without a config file gives way first, also the one just loaded and however few documents are held, and then the root whose load merged longest ago. An entry without a document leaves its place to [`ConfigCache::unheld_absence`] and moves no fence.
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
 
 /// Upper bound on the bytes the merged-config memo retains: two tiers and one
@@ -1684,6 +1689,10 @@ impl ConfigCache {
             authority_rejections(project, false, &mut project_rejections);
             key_warnings.extend(key_warning(project, false, &self.project.shown));
             key_warnings.extend(self.project.repeated_keys.iter().cloned());
+            // Told once. What is held of such a file is read for its noes alone, and the line can be long.
+            if self.project.is_anothers {
+                Arc::make_mut(&mut self.project).repeated_keys.clear();
+            }
             let file = format!("config file {}", self.project.shown);
             key_warnings.extend(wrong_form_warnings(project, "project", &file));
         }
@@ -1726,15 +1735,17 @@ impl ConfigCache {
         } else {
             let mut settings = project.as_ref().and_then(without_authority_blocks);
             // What others could write stands in for nothing, and a refused file undoes no no of it.
-            if let Some(held) = &retained {
+            if let Some(held) = retained.as_ref().filter(|held| held.tier.is_anothers_no()) {
                 held.tier.keeps_noes_in(settings.get_or_insert_default());
+                let shown = &held.tier.shown;
+                key_warnings.push(format!("an earlier no of config file {shown} still holds"));
             }
             (settings, retained)
         };
         self.admitted_projects
             .extend(project_root.map(Path::to_path_buf).zip(admitted_project));
-        // What others could write is kept past the bound, since nothing else holds a no of it and it is a few words.
-        let may_go = |it: &(PathBuf, Admitted)| !it.1.tier.is_anothers;
+        // A no of what others could write is kept past the bound, since nothing else holds it and it is a few words.
+        let may_go = |it: &(PathBuf, Admitted)| !it.1.tier.is_anothers_no();
         let held = self.admitted_projects.iter().filter(|it| may_go(it));
         if held.count() > ADMITTED_PROJECT_CAPACITY {
             let mut admitted = self.admitted_projects.iter();
@@ -1842,7 +1853,7 @@ impl ConfigCache {
             }
             clauses.push(match (whole, &held) {
                 (false, _) if document.is_none() => {
-                    format!("no admitted document of the {name} tier is held, so its settings outside memory stand at their defaults, but for a no of an earlier version")
+                    format!("no admitted document of the {name} tier is held, so its settings outside memory stand at their defaults")
                 }
                 (true, None) => format!("no admitted document of the {name} tier is held, so the file applies without its history_summarizer and compaction blocks"),
                 _ if unread => {
@@ -1897,10 +1908,13 @@ impl ConfigCache {
         let guidance_read = guidance_path
             .as_deref()
             .and_then(|path| resolve_user_guidance_override(&mut effective, path, &mut warnings));
-        // A file of another's that the daemon can read stops no fold, and no review begins beside it while it gives no object.
-        if self.project.is_anothers && self.project.gives_no_object() {
+        // No review begins beside a project's file that gives no object, and nothing stays on that the review alone turned on.
+        if self.project.gives_no_object() {
             let off = serde_json::json!({ "memory_reviewer": { "enabled": false } });
             narrow_review(&mut effective, user.as_ref(), Some(&off));
+        }
+        // A file of another's that the daemon can read stops no fold.
+        if self.project.is_anothers && self.project.gives_no_object() {
             project_rejections.clear();
         }
         let rejections = [user_rejections, project_rejections].concat();
@@ -6782,7 +6796,7 @@ mod tests {
                     "config file .eidnara/{name} of the bound project {fault}; it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it"
                 );
                 let unresolved = format!(
-                    "configuration unresolved ({refusal}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults, but for a no of an earlier version; no session newly takes Eidnara's folding"
+                    "configuration unresolved ({refusal}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"
                 );
                 let (_, warnings) = cache.effective_with_warnings(None, project.path());
                 assert_eq!(warnings, [off.clone(), refusal, unresolved]);
@@ -8301,8 +8315,8 @@ mod memory_switch {
 
     const USER_HELD: &str = "the last admitted document of the user tier stays in effect";
     const PROJECT_HELD: &str = "the last admitted document of the project tier stays in effect";
-    const USER_UNREAD: &str = "no admitted document of the user tier is held, so its settings outside memory stand at their defaults, but for a no of an earlier version";
-    const PROJECT_UNREAD: &str = "no admitted document of the project tier is held, so its settings outside memory stand at their defaults, but for a no of an earlier version";
+    const USER_UNREAD: &str = "no admitted document of the user tier is held, so its settings outside memory stand at their defaults";
+    const PROJECT_UNREAD: &str = "no admitted document of the project tier is held, so its settings outside memory stand at their defaults";
     const USER_IN_PART: &str = "no admitted document of the user tier is held, so the file applies without its history_summarizer and compaction blocks";
     const PROJECT_IN_PART: &str = "no admitted document of the project tier is held, so the file applies without its history_summarizer and compaction blocks";
 
@@ -14554,9 +14568,9 @@ mod users_own {
 
     /// A directory that no other account can enter, whatever the umask, so that one which a test opens stays the test's own.
     fn private_dir() -> tempfile::TempDir {
-        let directory = tempfile::tempdir().unwrap();
-        set_mode(directory.path(), 0o700);
-        directory
+        let owner_only = fs::Permissions::from_mode(0o700);
+        let made = tempfile::Builder::new().permissions(owner_only).tempdir();
+        made.unwrap()
     }
 
     /// A project's root with no file, inside a directory of its own.
@@ -14748,6 +14762,9 @@ mod users_own {
     /// Rejects a refusal that withdraws the folds, below an open root and of an open file, and a look that adds a second warning to the one on a file that does not parse.
     #[test]
     fn a_refused_file_of_such_a_root_takes_no_fold_authority() {
+        let user = r#"{ "memory_reviewer": { "enabled": true }, "history_summarizer": { "model": "a/b" } }"#;
+        assert!(load(user, "{}", OWN).0.eidnara_folds());
+        assert!(!load(user, "{", OWN).0.eidnara_folds());
         for (text, on, warning) in [
             ("{", false, "is not valid JSONC"),
             ("[]", false, "gives no JSON object"),
@@ -14755,8 +14772,8 @@ mod users_own {
             (r#"{ "compaction": { "no_such_key": 1 } }"#, true, LOOK),
         ] {
             for modes in [OPEN_ROOT, OPEN_FILE] {
-                let (config, named) = load(REVIEWS, text, modes);
-                assert_eq!(config.admission, ConfigAdmission::Admitted, "{text}");
+                let (config, named) = load(user, text, modes);
+                assert!(config.eidnara_folds(), "{text}");
                 assert_eq!(switches(&config), [on; 5], "{text}");
                 assert_eq!(named.len(), 1, "{text}: {named:?}");
                 assert!(named[0].contains(warning), "{text}: {named:?}");
@@ -14897,29 +14914,60 @@ mod users_own {
     /// The daemon accepted a version below a root of the user's alone, and then others can write the root and the file does not parse. Rejects a daemon that drops that version, one that withdraws the folds, one that begins a review beside such a file or keeps what the review alone turned on, and one that says nothing of the file.
     #[test]
     fn a_version_read_while_the_user_alone_could_write_it_stands_in() {
-        let (home, project) = (home_with(REVIEWS), Project::new());
-        let cache = Mutex::default();
-        let read = tiers_with_the_users_in(home.path());
-        let load = || {
-            let (config, warnings) = ConfigCache::load_for_project(&cache, &*read, &project.path());
-            (config, naming_the_file(warnings))
-        };
-        let own = r#"{ "memory": { "auto_promote": false }, "temporal_awareness": false }"#;
-        place(&project.path(), own, OWN);
-        assert_eq!(switches(&load().0), [true, false, true, true, true]);
-        for (broken, warning) in [
-            ("{", "is not valid JSONC"),
-            ("[]", "gives no JSON object; the last version"),
+        let review =
+            r#""memory_reviewer": { "enabled": true }, "history_summarizer": { "model": "a/b" }"#;
+        // Her own word for the source text stays; what the review alone had turned on does not.
+        for (user, captures) in [
+            (format!("{{ {review} }}"), false),
+            (
+                format!(r#"{{ {review}, "source_capture": {{ "enabled": true }} }}"#),
+                true,
+            ),
         ] {
-            place(&project.path(), broken, OPEN_ROOT);
-            let (config, named) = load();
-            assert_eq!(switches(&config), [true, false, true, true, false]);
-            // The review alone had turned the two on.
-            assert!(!config.source_capture_enabled && !config.contradiction_candidates_enabled);
-            assert!(!config.temporal_awareness);
-            assert_eq!(config.admission, ConfigAdmission::Admitted);
-            assert_eq!(named.len(), 1, "{named:?}");
-            assert!(named[0].contains(warning), "{named:?}");
+            let (home, project) = (home_with(&user), Project::new());
+            let cache = Mutex::default();
+            let read = tiers_with_the_users_in(home.path());
+            let load = || {
+                let (config, warnings) =
+                    ConfigCache::load_for_project(&cache, &*read, &project.path());
+                (config, naming_the_file(warnings))
+            };
+            let own = r#"{ "memory": { "auto_promote": false }, "temporal_awareness": false }"#;
+            place(&project.path(), own, OWN);
+            let (config, _) = load();
+            assert_eq!(switches(&config), [true, false, true, true, true]);
+            assert!(config.source_capture_enabled && config.contradiction_candidates_enabled);
+            for (broken, modes, folds, warning) in [
+                (&b"{"[..], OPEN_ROOT, true, "is not valid JSONC"),
+                (
+                    b"[]",
+                    OPEN_ROOT,
+                    true,
+                    "gives no JSON object; the last version",
+                ),
+                (b"{", OWN, false, "is not valid JSONC"),
+                (
+                    b"{ \"a\": \"\xff\" }",
+                    OPEN_ROOT,
+                    false,
+                    "could not be read",
+                ),
+            ] {
+                place(&project.path(), "", modes);
+                fs::write(project.path().join(".eidnara/eidnara.jsonc"), broken).unwrap();
+                let (config, named) = load();
+                assert_eq!(
+                    switches(&config),
+                    [true, false, true, true, false],
+                    "{warning}"
+                );
+                assert_eq!(config.source_capture_enabled, captures, "{warning}");
+                assert!(!config.contradiction_candidates_enabled, "{warning}");
+                assert!(!config.temporal_awareness, "{warning}");
+                assert_eq!(config.eidnara_folds(), folds, "{warning}");
+                assert!(named.iter().any(|line| line.contains(warning)), "{named:?}");
+                assert!(!folds || named.len() == 1, "{named:?}");
+            }
         }
     }
 
@@ -14981,24 +15029,6 @@ mod users_own {
         let config = load();
         assert!(!config.memory_enabled && config.opt_out_missing);
 
-        // The refusal counts as a load of the root, so of nine roots another gives way.
-        let others: Vec<_> = (0..ADMITTED_PROJECT_CAPACITY)
-            .map(|_| Project::new())
-            .collect();
-        let load_other = |other: &Project| {
-            place(&other.path(), r#"{ "smart_drops": true }"#, OWN);
-            ConfigCache::load_for_project(&cache, &*read, &other.path());
-        };
-        place(&project.path(), EACH_NO, OPEN_ROOT);
-        load();
-        others[1..].iter().for_each(load_other);
-        place(&project.path(), "{", OWN);
-        load();
-        load_other(&others[0]);
-        fs::remove_file(project.path().join(".eidnara/eidnara.jsonc")).unwrap();
-        let config = load();
-        assert!(!config.memory_enabled && config.opt_out_missing);
-
         // A refused object counts without the blocks that it is refused for, as behind a start of the daemon.
         let refused = r#"{ "compaction": { "no_such_key": 1 }, "temporal_awareness": false }"#;
         place(&project.path(), refused, OPEN_ROOT);
@@ -15013,90 +15043,169 @@ mod users_own {
         let user = r#"{ "memory_reviewer": { "enabled": true }, "terse_text_compression": { "enabled": true, "min_chars": 900 } }"#;
         let refused = |words: &str| format!(r#"{{ "compaction": {{ "no_such_key": 1 }}{words} }}"#);
         let text = |words: &str| format!(r#"{{ "terse_text_compression": {{ {words} }} }}"#);
-        for (shared, own, on, enabled, length) in [
-            (EACH_NO.to_owned(), refused(""), false, true, 900),
-            (EACH_NO.to_owned(), "{".to_owned(), false, true, 900),
-            // A word that is none in the earlier file takes no word of hers away.
-            (
-                text(r#""enabled": 1"#),
-                refused(r#", "terse_text_compression": { "enabled": false }"#),
-                true,
-                false,
-                900,
-            ),
-            (
-                text(r#""min_chars": false"#),
-                refused(r#", "terse_text_compression": { "min_chars": 2000 }"#),
-                true,
-                true,
-                2000,
-            ),
-            // The refused file's own no to memory stands beside the one of a switch below it.
-            (
-                r#"{ "memory": { "auto_capture": false }, "memory_reviewer": { "enabled": false } }"#.to_owned(),
-                refused(r#", "memory": false"#),
-                false,
-                true,
-                900,
-            ),
+        let (on, off) = ([true; 5], [false; 5]);
+        let no = |words: &str| format!(r#"{{ "memory": {{ {words} }} }}"#);
+        let veto = |words: &str| format!(r#", "terse_text_compression": {{ {words} }}"#);
+        for (shared, own, expected, shortening) in [
+            (EACH_NO.to_owned(), refused(""), off, (true, 900)),
+            (EACH_NO.to_owned(), "{".to_owned(), off, (true, 900)),
             (
                 EACH_NO.to_owned(),
                 refused(r#", "memory": { "enabled": true }"#),
-                false,
-                true,
-                900,
+                off,
+                (true, 900),
             ),
-            (text(r#""enabled": false"#), refused(""), true, false, 900),
+            // Each switch alone.
+            (
+                no(r#""enabled": false"#),
+                refused(""),
+                [false, true, true, true, true],
+                (true, 900),
+            ),
+            (
+                no(r#""auto_promote": false"#),
+                refused(""),
+                [true, false, true, true, true],
+                (true, 900),
+            ),
+            (
+                no(r#""auto_capture": false"#),
+                refused(""),
+                [true, true, false, true, true],
+                (true, 900),
+            ),
+            (
+                no(r#""auto_search": { "enabled": false }"#),
+                refused(""),
+                [true, true, true, false, true],
+                (true, 900),
+            ),
+            (
+                r#"{ "memory_reviewer": { "enabled": false } }"#.to_owned(),
+                refused(""),
+                [true, true, true, true, false],
+                (true, 900),
+            ),
+            // The refused file's own no to memory stands beside the one of a switch below it.
+            (
+                no(r#""auto_capture": false"#),
+                refused(r#", "memory": false"#),
+                [false, false, false, false, true],
+                (true, 900),
+            ),
+            (text(r#""enabled": false"#), refused(""), on, (false, 900)),
             (
                 text(r#""enabled": false"#),
                 refused(r#", "terse_text_compression": 5"#),
-                true,
-                false,
-                900,
+                on,
+                (false, 900),
             ),
-            (text(r#""min_chars": 1200"#), refused(""), true, true, 1200),
             (
                 text(r#""enabled": true"#),
-                refused(r#", "terse_text_compression": { "enabled": false }"#),
-                true,
-                false,
-                900,
+                refused(&veto(r#""enabled": false"#)),
+                on,
+                (false, 900),
+            ),
+            (text(r#""min_chars": 1200"#), refused(""), on, (true, 1200)),
+            (
+                text(r#""min_chars": 1200"#),
+                refused(&veto(r#""min_chars": 1000"#)),
+                on,
+                (true, 1200),
             ),
             (
                 text(r#""min_chars": 1200"#),
-                refused(r#", "terse_text_compression": { "min_chars": 2000 }"#),
-                true,
-                true,
-                2000,
+                refused(&veto(r#""min_chars": 2000"#)),
+                on,
+                (true, 2000),
             ),
+            // A word that is none in the earlier file takes no word of hers away.
+            (
+                text(r#""enabled": 1"#),
+                refused(&veto(r#""enabled": false"#)),
+                on,
+                (false, 900),
+            ),
+            (
+                text(r#""min_chars": false"#),
+                refused(&veto(r#""min_chars": 2000"#)),
+                on,
+                (true, 2000),
+            ),
+            ("{}".to_owned(), refused(""), on, (true, 900)),
         ] {
             let (home, project) = (home_with(user), Project::new());
             let cache = Mutex::default();
             let read = tiers_with_the_users_in(home.path());
-            let load = || ConfigCache::load_for_project(&cache, &*read, &project.path()).0;
+            let load_of =
+                |root: &Project| ConfigCache::load_for_project(&cache, &*read, &root.path());
+            let row = format!("{shared}, {own}");
+            let check = |(config, warnings): (Arc<DaemonConfig>, Vec<String>)| {
+                assert_ne!(config.admission, ConfigAdmission::Admitted, "{row}");
+                assert_eq!(switches(&config), expected, "{row}");
+                assert!(config.temporal_awareness, "{row}");
+                let it = &config.terse_text_compression;
+                assert_eq!((it.enabled, it.min_size), shortening, "{row}");
+                let told = warnings
+                    .iter()
+                    .any(|line| line.starts_with("an earlier no of"));
+                // Another form than that of a no is held as none.
+                let holds = !["{}", r#": 1 }"#, r#": true }"#, r#""min_chars": false"#]
+                    .iter()
+                    .any(|none| shared.contains(none));
+                assert_eq!(told, holds, "{row}");
+            };
             place(&project.path(), &shared, OPEN_ROOT);
-            load();
+            load_of(&project);
             place(&project.path(), &own, OWN);
-            load();
-            // More projects than the daemon holds documents of, and each goes ahead of the noes.
+            check(load_of(&project));
+            // More projects than the daemon holds documents of, and each goes ahead of the noes and has none of them.
             for _ in 0..=ADMITTED_PROJECT_CAPACITY {
                 let other = Project::new();
                 place(&other.path(), r#"{ "smart_drops": true }"#, OWN);
-                ConfigCache::load_for_project(&cache, &*read, &other.path());
+                let (config, _) = load_of(&other);
+                assert_eq!(switches(&config), on, "{row}");
+                let it = &config.terse_text_compression;
+                assert_eq!((it.enabled, it.min_size), (true, 900), "{row}");
             }
-            let config = load();
-            assert_ne!(
-                config.admission,
+            check(load_of(&project));
+            // A sound file of hers ends them, also for a later one that is refused.
+            place(&project.path(), "{}", OWN);
+            assert_eq!(
+                load_of(&project).0.admission,
                 ConfigAdmission::Admitted,
-                "{shared}, {own}"
+                "{row}"
             );
-            assert_eq!(switches(&config), [on; 5], "{shared}, {own}");
-            assert!(config.temporal_awareness, "{shared}, {own}");
-            let TerseTextCompressionConfig {
-                enabled: shortens,
-                min_size,
-            } = config.terse_text_compression;
-            assert_eq!((shortens, min_size), (enabled, length), "{shared}, {own}");
+            place(&project.path(), &refused(""), OWN);
+            assert_eq!(switches(&load_of(&project).0), on, "{row}");
         }
+    }
+
+    /// Many roots that others can write, each with a file that says no no, and one whose file says one beside a long key that no schema holds. Rejects a cache that holds an entry for each of them for the daemon's life, and one that holds the line on the file with its no.
+    #[test]
+    fn the_cache_holds_no_more_of_such_files_than_their_noes() {
+        let home = home_with("{}");
+        let cache = Mutex::default();
+        let read = tiers_with_the_users_in(home.path());
+        let key = "k".repeat(1000);
+        let text = format!(r#"{{ "memory": {{ "enabled": false }}, "{key}": 1 }}"#);
+        let projects: Vec<_> = (0..2 * ADMITTED_PROJECT_CAPACITY)
+            .map(|_| Project::new())
+            .collect();
+        for (at, project) in projects.iter().enumerate() {
+            let text = if at == 0 {
+                &*text
+            } else {
+                r#"{ "smart_drops": true }"#
+            };
+            place(&project.path(), text, OPEN_ROOT);
+            let (_, warnings) = ConfigCache::load_for_project(&cache, &*read, &project.path());
+            assert_eq!(warnings.iter().any(|line| line.contains(&key)), at == 0);
+        }
+        let cache = cache.lock().unwrap();
+        assert_eq!(cache.admitted_projects.len(), ADMITTED_PROJECT_CAPACITY + 1);
+        let (root, held) = &cache.admitted_projects[0];
+        assert_eq!(*root, projects[0].path());
+        assert!(!format!("{:?}", held.tier).contains(&key));
     }
 }

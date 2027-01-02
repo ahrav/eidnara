@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { ConfigAdmission } from "../fold-authority";
+import { type ConfigAdmission, foldAuthorityOf } from "../fold-authority";
 import type { EidnaraConfig } from "../schema/eidnara";
 
 /** The part of a plugin loader's result that a reading is taken from. */
@@ -272,17 +272,55 @@ export const readsOfReplacedFile = (load: Load, spyOn: typeof import("bun:test")
         }),
     );
 
+/** What a load says of a switch that a file turns off whose name is gone behind its open, as a save takes it aside. */
+export const readsOfVanishedFile = (load: Load, spyOn: typeof import("bun:test").spyOn) =>
+    withProject(OWN, '{ "memory": { "auto_capture": false } }', (root, file) => {
+        const opened = fs.fstatSync;
+        const { ino } = fs.statSync(file);
+        const mock = spyOn(fs, "fstatSync").mockImplementation(((fd: number) => {
+            const stats = opened(fd);
+            if (stats.ino === ino) rmSync(file);
+            return stats;
+        }) as typeof fs.fstatSync);
+        try {
+            return load(root).config.memory.auto_capture;
+        } finally {
+            mock.mockRestore();
+        }
+    });
+
+/**
+ * Who folds beside a sound file of the user's, one that does not parse below a root that others can write, and the same
+ * one below a root of hers alone.
+ */
+export const foldsBeside = (load: Load) =>
+    (
+        [
+            [OWN, "{}"],
+            [OPEN_ROOT, "{"],
+            [OWN, "{"],
+        ] as const
+    ).map(([modes, text]) =>
+        withProject(
+            modes,
+            text,
+            (root) => foldAuthorityOf(load(root)).kind,
+            '{ "history_summarizer": { "model": "a/b" } }',
+        ),
+    );
+
 /**
  * With the user's own `eidnara.jsonc` a directory, which cannot be read, and an `eidnara.json` beside it that others can
- * write. What a load says of the two: the switches of memory, and the reason of the refusal, which the first alone gives.
+ * write, by the name or by the file that was `opened`. What a load says of the two: the switches of memory, and the reason
+ * of the refusal, which the first alone gives.
  */
-export const readsOfUnreadPair = (load: Load) =>
+export const readsOfUnreadPair = (load: Load, mode = 0o666) =>
     withProject(OWN, "{}", (root, file) => {
         rmSync(file);
         mkdirSync(file);
         const beside = join(root, ".eidnara", "eidnara.json");
         writeFileSync(beside, '{ "no_such_key": 1, "memory": { "auto_promote": false } }');
-        chmodSync(beside, 0o666);
+        chmodSync(beside, mode);
         const { config, admission } = load(root);
         const reason = admission.status === "unresolved" ? admission.reason : "";
         return {

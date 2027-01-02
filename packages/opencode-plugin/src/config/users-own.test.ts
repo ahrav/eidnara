@@ -7,6 +7,7 @@ import { folderFileSaysNo } from "../hooks/context/session-directory";
 import { captureNoStands, memoryAutoCaptureEnabled } from "../shared/memory-capture";
 import vectors from "./__fixtures__/users-own-vectors.json";
 import {
+    foldsBeside,
     misreadLinks,
     misreadNoes,
     misreadPair,
@@ -18,6 +19,7 @@ import {
     placeOfTheLook,
     readsOfReplacedFile,
     readsOfUnreadPair,
+    readsOfVanishedFile,
     UNREAD_PAIR,
     withProject,
 } from "./__tests__/users-own";
@@ -105,6 +107,16 @@ describe("a project's file that is not the user's alone", () => {
         expect(readsOfReplacedFile(load, spyOn)).toEqual([false, true]);
     });
 
+    // Rejects a look at the name behind the read by which a file that was read counts as a missing one.
+    it("a file whose name is gone behind its open keeps its no", () => {
+        expect(readsOfVanishedFile(load, spyOn)).toBe(false);
+    });
+
+    // Rejects a load that clears who folds while it admits the configuration.
+    it("Eidnara folds on beside a file of others' that does not parse", () => {
+        expect(foldsBeside(load)).toEqual(["eidnara", "eidnara", "unresolved"]);
+    });
+
     // Rejects a line that names five keys as if they were all.
     it("the one warning counts the unknown keys that it does not name", () => {
         withProject(
@@ -123,6 +135,19 @@ describe("a project's file that is not the user's alone", () => {
     // stops over a key of the second, and a refusal that the first loses over it.
     it("an unread file keeps its refusal beside one that others can write", () => {
         expect(readsOfUnreadPair(load)).toEqual(UNREAD_PAIR);
+        // The second file is another one by now than the one that was opened. Rejects a look at its name.
+        const opened = fs.fstatSync;
+        const mock = spyOn(fs, "fstatSync").mockImplementation(((fd: number) => {
+            const stats = opened(fd);
+            if (stats.isFile()) stats.mode ^= 0o022;
+            return stats;
+        }) as typeof fs.fstatSync);
+        try {
+            expect(readsOfUnreadPair(load, 0o644)).toEqual(UNREAD_PAIR);
+            expect(() => readsOfUnreadPair(load)).toThrow("no_such_key");
+        } finally {
+            mock.mockRestore();
+        }
         // Setup reads the admission alone.
         const read = (root: string) => ({
             ...load(root),
@@ -387,6 +412,21 @@ describe("the file of a session's own directory below a checkout's root", () => 
         );
     });
 
+    // Rejects a second read of the one file, which a save between the two makes another one.
+    it("a session at the checkout's root goes by one read of its file", () => {
+        withSession("the user", "{}", (sub) => {
+            const root = dirname(sub);
+            const opens = spyOn(fs, "openSync");
+            try {
+                loadSessionConfigDetailed(root);
+                const file = join(root, ".eidnara", "eidnara.jsonc");
+                expect(opens.mock.calls.filter(([path]) => path === file)).toHaveLength(1);
+            } finally {
+                opens.mockRestore();
+            }
+        });
+    });
+
     // Rejects a session's own file that turns a switch on, one whose no takes the place of the root's, and a load that tells
     // of a recovery where the file says no.
     it("the noes of the file at another account's root and of the session's own hold together", () => {
@@ -416,6 +456,7 @@ describe("the file of a session's own directory below a checkout's root", () => 
                 '{ "memory": "off" }',
                 '{ "enabled": 0 }',
                 '{ "enabled": null }',
+                '{ "enabled": true }',
                 '{ "memory": { "auto_promote": false } }',
                 '{ "temporal_awareness": false }',
                 '{ "future_ui_option": false }',
@@ -423,7 +464,16 @@ describe("the file of a session's own directory below a checkout's root", () => 
                 place(text);
                 return folderFileSaysNo(sub);
             });
-            expect(says).toEqual([true, true, true, true, true, false, false, false]);
+            expect(says).toEqual([true, true, true, true, true, false, false, false, false]);
+            // The daemon reads neither of the two, and decides on the folder's route what then holds.
+            const file = join(sub, ".eidnara", "eidnara.jsonc");
+            writeFileSync(file, Buffer.from([0x7b, 0x22, 0xff, 0x22, 0x3a, 0x31, 0x7d]));
+            expect(folderFileSaysNo(sub)).toBe(true);
+            writeFileSync(join(sub, "target.jsonc"), "{}");
+            fs.rmSync(file);
+            fs.symlinkSync(join(sub, "target.jsonc"), file);
+            expect(folderFileSaysNo(sub)).toBe(true);
+            fs.rmSync(file);
             // In a file of hers alone a key that no schema holds can be a misspelled no.
             fs.chmodSync(sub, 0o755);
             place('{ "future_ui_option": false }');

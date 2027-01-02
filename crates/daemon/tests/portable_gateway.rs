@@ -992,7 +992,7 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
             format!("daemon: config warning: the project tier ({file} of the bound project) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads"),
             format!("daemon: config warning: {refused}"),
             format!(
-                "daemon: config warning: configuration unresolved ({refused}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults, but for a no of an earlier version; no session newly takes Eidnara's folding"
+                "daemon: config warning: configuration unresolved ({refused}); no admitted document of the project tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding"
             ),
         ]
     })

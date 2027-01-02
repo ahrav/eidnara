@@ -619,7 +619,8 @@ export function loadSessionConfigDetailed(directory: string): LoadResultDetailed
     const left = sessionOwnFile(directory, root);
     const loaded = loadPluginConfigDetailed(root, directory);
     // The root's own file can be the user's alone below `directory` and not below `root`, behind a link to its `.eidnara`.
-    if (left === undefined && loaded.admission.status === "admitted") {
+    const isFolder = physicalIdentityPath(directory) !== root;
+    if (isFolder && left === undefined && loaded.admission.status === "admitted") {
         loaded.admission = loadProjectTierAdmission(directory);
         const refused = withdrawUnresolvedFoldAuthority(loaded.config, loaded.admission);
         if (refused.length > 0)
@@ -680,7 +681,7 @@ function loadProjectTier(
 
 /**
  * Whether the project's file of `directory` says no to memory or to capture, in any form that the daemon takes for one, or
- * gives no object. It throws for a key that no schema holds in a file of the user's alone, since such a key can be a
+ * gives no object, or none that the daemon reads. It throws for a key that no schema holds in a file of the user's alone, since such a key can be a
  * misspelled no. In a file that others can write, a key counts as a no where the daemon takes it for one.
  */
 export function projectFileSaysNo(directory: string): boolean {
@@ -690,7 +691,8 @@ export function projectFileSaysNo(directory: string): boolean {
     assertKnownConfigKeys(loaded.config, loaded);
     const noes = [noesAlone(loaded, loaded.outcome)];
     const isOff = memoryOffSources(noes) ?? memoryOffSources(noes, "auto_capture");
-    return isOff !== undefined || ("enabled" in loaded.config && loaded.config.enabled !== true);
+    const { isUnreadByDaemon, config } = loaded;
+    return !!(isUnreadByDaemon || isOff) || ("enabled" in config && config.enabled !== true);
 }
 
 /**

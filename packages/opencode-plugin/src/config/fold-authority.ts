@@ -227,7 +227,8 @@ export function readTierFile(
     } catch {
         rejections.push("not valid UTF-8, so Eidnara's daemon does not read it");
     }
-    if (tier === "project" && lstatSync(path).isSymbolicLink()) {
+    // A name that is gone by now takes nothing back of what was read.
+    if (tier === "project" && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
         rejections.push(
             "a symbolic link in the place of a project's file, so Eidnara's daemon does not read it",
         );

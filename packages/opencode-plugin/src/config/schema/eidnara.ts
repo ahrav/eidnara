@@ -1149,7 +1149,7 @@ export class UnknownConfigKeyError extends RefusedConfigError {
  * `namesWithheld` is `true` only when a source was supplied and its text does not parse as an
  * object.
  */
-function shownUnknownKeys(
+export function shownUnknownKeys(
     groups: readonly UnknownConfigKeyGroup[],
     source: ConfigKeySource | undefined,
 ): { keys: string[]; total: number; namesWithheld: boolean } {

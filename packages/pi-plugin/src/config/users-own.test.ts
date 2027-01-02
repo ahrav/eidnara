@@ -1,6 +1,8 @@
 import { expect, it, spyOn } from "bun:test";
+import * as fs from "node:fs";
 
 import {
+    foldsBeside,
     misreadLinks,
     misreadNoes,
     misreadPair,
@@ -10,6 +12,7 @@ import {
     placeOfTheLook,
     readsOfReplacedFile,
     readsOfUnreadPair,
+    readsOfVanishedFile,
     UNREAD_PAIR,
 } from "@eidnara/opencode/config/__tests__/users-own";
 import { loadPiConfigDetailed } from "./index";
@@ -38,10 +41,33 @@ it("the look judges the very file that was read", () => {
     expect(readsOfReplacedFile(load, spyOn)).toEqual([false, true]);
 });
 
+// Rejects a look at the name behind the read by which a file that was read counts as a missing one.
+it("a file whose name is gone behind its open keeps its no", () => {
+    expect(readsOfVanishedFile(load, spyOn)).toBe(false);
+});
+
+// Rejects a load that clears who folds while it admits the configuration.
+it("Eidnara folds on beside a file of others' that does not parse", () => {
+    expect(foldsBeside(load)).toEqual(["eidnara", "eidnara", "unresolved"]);
+});
+
 // Rejects a start that stops over a key of a file that others can write beside the user's own unread one, and a refusal
 // that the first loses over it.
 it("an unread file keeps its refusal beside one that others can write", () => {
     expect(readsOfUnreadPair(load)).toEqual(UNREAD_PAIR);
+    // The second file is another one by now than the one that was opened. Rejects a look at its name.
+    const opened = fs.fstatSync;
+    const mock = spyOn(fs, "fstatSync").mockImplementation(((fd: number) => {
+        const stats = opened(fd);
+        if (stats.isFile()) stats.mode ^= 0o022;
+        return stats;
+    }) as typeof fs.fstatSync);
+    try {
+        expect(readsOfUnreadPair(load, 0o644)).toEqual(UNREAD_PAIR);
+        expect(() => readsOfUnreadPair(load)).toThrow("no_such_key");
+    } finally {
+        mock.mockRestore();
+    }
 });
 
 // Rejects a loader that drops the line on an `eidnara.json` which is not read where others can write it.

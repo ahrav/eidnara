@@ -226,10 +226,10 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             scope,
             config:
                 scope === "user" && writesPrincipal(read?.rawText ?? "") ? { principal: null } : {},
+            opened: read?.opened,
             ...optOutsBeside(beside),
             unreadPath: path,
             isUnreadByDaemon: read?.rejections.length !== 0,
-            opened: read?.opened,
             warnings: [warning],
             substitutionFailures: [],
             authorityRejections: [warning],

@@ -249,11 +249,13 @@ async fn a_version_read_while_others_can_write_the_root_stands_in_for_no_emptied
     open(0o755).unwrap();
     daemon.plugin_put(&project, KEPT).await;
     let file = project_tier(&daemon, &project);
-    switch_memory(&daemon, &project, &file, ON).await;
-    for path in [&file, file.parent().unwrap()] {
-        let mode = if path.is_dir() { 0o755 } else { 0o644 };
+    // The user's alone ahead of the first read, whatever the umask.
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, ON).unwrap();
+    for (path, mode) in [(file.parent().unwrap(), 0o755), (&*file, 0o644)] {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
     }
+    switch_memory(&daemon, &project, &file, ON).await;
     let request = mapped("b-1", "ws-fault", &project);
     open(0o777).unwrap();
     Fault::Empty.begin(&file);
