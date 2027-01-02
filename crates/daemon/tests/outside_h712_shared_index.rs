@@ -1458,3 +1458,78 @@ fn layout_one_lexical_table_a_root_beside_one_a_project() {
         (10_001, 6, 6)
     );
 }
+
+/// The dense lane's coverage counts every live row of the table that should have a vector, whoever may see it
+/// (`crates/retrieval/src/dense/oracle.rs`: "A live required row without a vector is a coverage shortfall").
+/// A's rows all have their vectors; B's new rows wait for theirs, as rows do behind a write.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_neighbours_rows_without_vectors_leave_ones_dense_lane_complete() {
+    use support::query_route::{DIMENSION, GENERATION, vector_for};
+    let mut fixture = Fixture::build_with(&[(
+        "a-one",
+        "PROJECT_RULES",
+        "quartz ledger entries stay append only",
+    )])
+    .await;
+    let mut limits = limits();
+    limits.dense = Some(support::query_route::dense_limits(8));
+    // Vectors for every row that is not B's.
+    let own_vectors = |fixture: &Fixture| {
+        let rows: Vec<String> = lexical_rows(fixture)
+            .into_iter()
+            .filter(|(original, _)| !original.starts_with("granite") && original != "kept")
+            .map(|(_, id)| id)
+            .collect();
+        fixture
+            .projection
+            .write(|conn| {
+                for id in &rows {
+                    conn.execute(
+                        "INSERT OR REPLACE INTO occurrence_vectors(occurrence_id,generation_id,vector,vector_dimension,input_bytes,input_tokens,completed_at) VALUES (?1,?2,?3,?4,1,1,1)",
+                        rusqlite::params![id, GENERATION, retrieval::dense::codec::encode(&vector_for(id)), DIMENSION],
+                    )?;
+                    conn.execute("UPDATE embedding_jobs SET state='embedded' WHERE occurrence_id=?1", [id])?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        rows.len()
+    };
+    let own = own_vectors(&fixture);
+    let before = asked_dense(&fixture, &fixture.project, &limits, "mineral bookkeeping");
+    let neighbour = Neighbour::bind(&fixture, 9).await;
+    neighbour
+        .writes(
+            &fixture,
+            "b",
+            &neighbours_rows("b-granite", "granite survey of the north face", 4),
+        )
+        .await;
+    fixture.rebuild_projection();
+    assert_eq!(own_vectors(&fixture), own, "A's rows are the same rows");
+    let after = asked_dense(&fixture, &fixture.project, &limits, "mineral bookkeeping");
+    let lane = |body: &Value| body["lanes"]["dense"].to_string();
+    println!(
+        "RESULT coverage before: dense {} degraded {} {:?}",
+        lane(&before),
+        before["degraded"],
+        objects(&before)
+    );
+    println!(
+        "RESULT coverage after:  dense {} degraded {} {:?}",
+        lane(&after),
+        after["degraded"],
+        objects(&after)
+    );
+    assert_eq!(
+        objects(&before),
+        objects(&after),
+        "A's rows are served as before"
+    );
+    assert_eq!(
+        (lane(&before), before["degraded"].clone()),
+        (lane(&after), after["degraded"].clone()),
+        "B's rows that wait for their vectors changed what A's dense lane reports"
+    );
+    fixture.daemon.shutdown().await;
+}
