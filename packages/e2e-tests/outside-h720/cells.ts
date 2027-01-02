@@ -185,6 +185,10 @@ const cuts: Cell[] = [
     { name: "D6-prompts-with-no-pause-behind-the-applying-turn", steps: [T(81, FULL), settle, { ...T(83), ms: 0 }, { ...T(85), ms: 0 }, { ...T(87), ms: 0 }, T(89), reopen, T(91)] },
     // The same, 20 ms behind the turn's end: inside the eviction's compaction.
     { name: "D7-prompt-20-ms-behind-the-applying-turn", steps: [T(81, FULL), settle, { ...T(83), ms: 20 }, { ...T(85), ms: 20 }, T(87), T(89), reopen, T(91)] },
+    // `/tree` with Pi's own summary of the branch that she leaves, at three moments.
+    { name: "B1-tree-deep-with-pis-branch-summary-under-way", steps: [{ op: "block" }, T(81, FULL), { op: "blocked" }, { op: "tree", n: 41, summarize: true }, T(201, FULL), { op: "release" }, settle, T(203), settle, T(205), reopen, T(207)] },
+    { name: "B2-tree-deep-with-pis-branch-summary-after-fold", steps: [T(81, FULL), settle, T(83), settle, { op: "tree", n: 41, summarize: true }, T(201), T(203), reopen, T(205)] },
+    { name: "B3-tree-last-with-pis-branch-summary-behind-confirmation", steps: [T(81, FULL), settle, T(83), settle, T(85), settle, { op: "tree", n: 85, summarize: true }, T(201), T(203), reopen, T(205)] },
     // For the clock alone: twenty quiet turns behind a fold, and the same with a step back and a return between.
     { name: "Z-timing-plain", steps: [T(81, FULL), settle, T(83), settle, ...Array.from({ length: 20 }, (_, k) => T(85 + 2 * k))] },
     { name: "Z-timing-back-and-return", steps: [T(81, FULL), settle, T(83), settle, { op: "tree", n: 41 }, T(201), T(203), { op: "tree", n: 84 }, ...Array.from({ length: 18 }, (_, k) => T(301 + 2 * k))] },

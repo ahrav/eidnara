@@ -146,7 +146,7 @@ async function runCell(cell: Cell): Promise<void> {
         await awaitStore(stack, root);
         mkdirSync(project, { recursive: true });
         userConfig(configHome, stack.connectionFile);
-        writeSession(file, session, project, COUNT, TOKENS, cell.stored ?? 172_000);
+        writeSession(file, session, project, COUNT, TOKENS, cell.stored ?? 172_000, process.env.H720_TOOL_AT ? Number(process.env.H720_TOOL_AT) : undefined);
         let startStep = 0;
         let forkedFrom: string | undefined;
         for (let phase = 1; phase <= 8 && startStep < cell.steps.length; phase += 1) {

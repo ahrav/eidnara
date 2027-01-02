@@ -119,7 +119,7 @@ if (existsSync(ocDir))
         const later = cell.rows.filter((row) => row.step > (behind?.step ?? 0))[0];
         const bad = cell.rows.filter((row) => !row.ok);
         ocRows.push(
-            `| ${cell.name} | fold × ${cell.name.replace(/^oc-[A-Z]\d?-/, "").replaceAll("-", " ")} | ${OC_MOMENTS[kind]?.[0] ?? (kind === "K" ? "a process killed or started anew between the two" : kind === "X" ? "her own /compact and an undo across each other" : "no act of hers")} | ${bad.length === 0 ? "held" : `NOT in ${bad.length} of ${cell.rows.length}`} | ${say(bad[0] ?? behind)} | ${say(later ?? behind)} | ${say(cell.rows.at(-1))} |`,
+            `| ${cell.name} | fold × ${cell.name.replace(/^oc-[A-Z]\d?-/, "").replaceAll("-", " ")} | ${OC_MOMENTS[kind]?.[0] ?? (kind === "K" ? "a process killed or started anew between the two" : kind === "X" ? "her own /compact and an undo across each other" : kind === "A" ? "while the model answers" : "no act of hers")} | ${bad.length === 0 ? "held" : `NOT in ${bad.length} of ${cell.rows.length}`} | ${say(bad[0] ?? behind)} | ${say(later ?? behind)} | ${say(cell.rows.at(-1))} |`,
         );
     }
 

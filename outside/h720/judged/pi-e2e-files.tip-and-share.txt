@@ -1,0 +1,17 @@
+pi-rust-eviction mode 0: exit 0  8 pass  0 fail 
+pi-rust-eviction mode 1: exit 0  8 pass  0 fail 
+pi-rust-delivery mode 0: exit 0  2 pass  1 skip  0 fail 
+pi-rust-delivery mode 1: exit 0  2 pass  1 skip  0 fail 
+pi-evicted-text mode 0: exit 0  3 pass  0 fail 
+pi-evicted-text mode 1: exit 0  3 pass  0 fail 
+daemon-restart-pi mode 0: exit 0  4 pass  1 skip  0 fail 
+daemon-restart-pi mode 1: exit 0  4 pass  1 skip  0 fail 
+history-edits-pi mode 0: exit 0  5 pass  1 skip  0 fail 
+history-edits-pi mode 1: exit 0  5 pass  1 skip  0 fail 
+named-session-pi mode 0: exit 0  2 pass  1 skip  0 fail 
+named-session-pi mode 1: exit 0  2 pass  1 skip  0 fail 
+pi-smoke mode 0: exit 0  1 pass  2 skip  0 fail 
+pi-smoke mode 1: exit 0  1 pass  2 skip  0 fail 
+compression-fidelity-pi mode 0: exit 0  1 pass  1 skip  0 fail 
+compression-fidelity-pi mode 1: exit 0  1 pass  1 skip  0 fail 
+Sat Jan  2 14:49:21 UTC 2027

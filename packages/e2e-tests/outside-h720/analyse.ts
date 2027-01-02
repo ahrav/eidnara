@@ -73,6 +73,7 @@ export interface Judged {
     stray: number[];
     disorder: boolean;
     unknownRanges: string[];
+    unpaired: string[];
     ok: boolean;
 }
 
@@ -146,7 +147,8 @@ function judgeCell(name: string): { rows: Judged[]; notes: string[]; steps: Json
         const stray = raw.filter((n) => !held.has(n));
         const inOrder = branch.filter((n) => rawSet.has(n));
         const disorder = JSON.stringify(inOrder) !== JSON.stringify(raw.filter((n) => held.has(n)));
-        const ok = !lost.length && !twice.length && !tookBack.length && !stray.length && !disorder && !unknownRanges.length;
+        const unpaired = view.unpaired ?? [];
+        const ok = !lost.length && !twice.length && !tookBack.length && !stray.length && !disorder && !unknownRanges.length && !unpaired.length;
         rows.push({
             cell: name,
             who: String(event.who),
@@ -161,6 +163,7 @@ function judgeCell(name: string): { rows: Judged[]; notes: string[]; steps: Json
             stray,
             disorder,
             unknownRanges,
+            unpaired,
             ok,
         });
     }
@@ -209,7 +212,7 @@ for (const name of names) {
     lines.push(`## ${name}: ${bad.length === 0 ? "held" : `NOT held in ${bad.length} of ${rows.length} requests`}${goneSteps.length ? `; rendered boundary off her branch at the end of ${goneSteps.length} turns` : ""}${notes.length ? `; ${notes.join("; ")}` : ""}`);
     for (const row of rows)
         lines.push(
-            `- ${row.who} step ${row.step} prompt ${row.n} (${row.how}): ${row.ok ? "ok" : "NOT"} · ${row.words}${row.lost.length ? ` · lost ${spans(row.lost)}` : ""}${row.twice.length ? ` · twice ${spans(row.twice)}` : ""}${row.tookBack.length ? ` · a summary stands for taken-back ${spans(row.tookBack)}` : ""}${row.stray.length ? ` · holds taken-back ${spans(row.stray)}` : ""}${row.disorder ? " · out of her order" : ""}${row.unknownRanges.length ? ` · ranges with no row ${row.unknownRanges.join(",")}` : ""}`,
+            `- ${row.who} step ${row.step} prompt ${row.n} (${row.how}): ${row.ok ? "ok" : "NOT"} · ${row.words}${row.lost.length ? ` · lost ${spans(row.lost)}` : ""}${row.twice.length ? ` · twice ${spans(row.twice)}` : ""}${row.tookBack.length ? ` · a summary stands for taken-back ${spans(row.tookBack)}` : ""}${row.stray.length ? ` · holds taken-back ${spans(row.stray)}` : ""}${row.disorder ? " · out of her order" : ""}${row.unknownRanges.length ? ` · ranges with no row ${row.unknownRanges.join(",")}` : ""}${row.unpaired.length ? ` · UNPAIRED ${row.unpaired.join(", ")}` : ""}`,
         );
     for (const step of steps)
         lines.push(

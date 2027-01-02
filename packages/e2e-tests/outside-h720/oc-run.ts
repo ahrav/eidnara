@@ -26,6 +26,8 @@ interface Step {
     /** undo: the number of the user's message that she goes back to; her newest where unset. */
     to?: number;
     agent?: string;
+    /** mid-turn: what she does while the model answers: `undo` of the running prompt, `undo-deep`, `compact` or `fork`. */
+    act?: string;
     count?: number;
 }
 interface Cell {
@@ -74,6 +76,11 @@ const CELLS: Cell[] = [
     // Her own /compact in the state that an undo left, then redo.
     { name: "oc-X-undo-deep-compact-redo-after-fold", steps: [...lead, T(), { op: "settle" }, { op: "undo", to: 11 }, { op: "compact" }, { op: "redo" }, T(), T(), { op: "restart" }, T()] },
     { name: "oc-X-compact-then-undo-the-compaction-after-fold", steps: [...lead, T(), { op: "settle" }, { op: "compact" }, T(), { op: "undo", to: 33 }, T(), T(), { op: "restart" }, T()] },
+    // Her act falls while the model answers: in the turn whose pass chooses and applies the fold, and one turn later.
+    ...["undo", "undo-deep", "compact", "fork"].flatMap((act): Cell[] => [
+        { name: `oc-A-${act}-in-the-applying-turn`, steps: [...lead, { op: "mid-turn", act }, T(), T(), { op: "restart" }, T()] },
+        { name: `oc-A-${act}-in-the-turn-behind-the-fold`, steps: [...lead, T(), { op: "settle" }, { op: "mid-turn", act }, T(), T(), { op: "restart" }, T()] },
+    ]),
 ];
 
 interface Judged {
@@ -144,6 +151,8 @@ async function runCell(cell: Cell): Promise<string[]> {
         if (given.length > 1 || (messages.length === 1 && /OWNSUMMARY/.test(textOf(messages[0])))) {
             const earlier = [...textOf(messages[0]).matchAll(/OWNSUMMARY (\d+)-(\d+)/g)].flatMap((match) => [Number(match[1]), Number(match[2])]);
             const all = [...given, ...earlier];
+            // The request of OpenCode's own compaction is none of hers: it is written down and not judged.
+            (state.seen.at(-1) as { kind: string }).kind = "compaction";
             return { text: `OWNSUMMARY ${Math.min(...all)}-${Math.max(...all)}`, usage: { input_tokens: 500, output_tokens: 20 } };
         }
         if (state.failFirst) {
@@ -274,6 +283,41 @@ async function runCell(cell: Cell): Promise<string[]> {
                     await h.restart();
                 }
                 reverted = undefined;
+            } else if (step.op === "mid-turn") {
+                state.says = QUIET;
+                const n = takeNumber();
+                await heldNow([n]);
+                state.delayMs = 3_000;
+                const before = state.seen.length;
+                const running = h.client.session.prompt({
+                    path: { id: sessionId },
+                    body: { model: { providerID: "mock-anthropic", modelID: "mock-sonnet" }, parts: [{ type: "text", text: `${fill} message ${n} body` }] } as never,
+                });
+                for (const end = Date.now() + 20_000; state.seen.length === before && Date.now() < end; await Bun.sleep(10));
+                state.delayMs = 0;
+                const { ids, numbers } = await look();
+                const api = h.client.session as unknown as Record<string, (args: Json) => Promise<{ data?: Json; error?: unknown }>>;
+                let answer: { data?: Json; error?: unknown } = {};
+                if (step.act === "undo" || step.act === "undo-deep") {
+                    const target = step.act === "undo" ? n : 11;
+                    answer = await (api.revert as (args: Json) => Promise<{ data?: Json; error?: unknown }>)({ path: { id: sessionId }, body: { messageID: ids[numbers.indexOf(target)] } });
+                    if (!answer.error) reverted = target;
+                    state.next = Math.max(state.next, 101) + (state.next > 101 ? 100 : 0);
+                } else if (step.act === "compact")
+                    answer = await (api.summarize as (args: Json) => Promise<{ data?: Json; error?: unknown }>)({ path: { id: sessionId }, body: { providerID: "mock-anthropic", modelID: "mock-sonnet" } });
+                else if (step.act === "fork") {
+                    answer = await (api.fork as (args: Json) => Promise<{ data?: Json; error?: unknown }>)({ path: { id: sessionId }, body: { messageID: ids[numbers.indexOf(n)] } });
+                    out({ ev: "fork", step: state.step, from: sessionId, to: answer.data?.id });
+                }
+                out({ ev: "mid-turn", step: state.step, act: step.act, n, answer: JSON.stringify(answer.error ?? answer.data ?? null).slice(0, 240) });
+                const ended = await Promise.race([running.then(() => "answered", (error: unknown) => `threw ${String(error).slice(0, 120)}`), Bun.sleep(12_000).then(() => "no end in 12 s")]);
+                out({ ev: "mid-turn-end", step: state.step, ended });
+                if (step.act === "fork" && typeof answer.data?.id === "string") {
+                    // A last look at the session that she forked from, whose rows the requests above were read by.
+                    await daemon();
+                    sessionId = answer.data.id;
+                    state.next = Math.max(state.next, 201);
+                }
             } else if (step.op === "block") await h.host.blockNextBackendCall();
             else if (step.op === "blocked") {
                 for (const end = Date.now() + 20_000; (await h.host.backendCounters()).blocked !== 1; await Bun.sleep(10))

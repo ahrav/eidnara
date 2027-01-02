@@ -40,3 +40,10 @@ and the `shm-native` addon; for OpenCode also `bun run --cwd packages/opencode-p
 
 Each cell starts a fixture daemon of its own on a data root under the scratch directory and removes that root at its
 end.
+
+## Added behind the first push
+
+- `judged/tool54.md`, `judged/tool56.md`: the 80 Pi cells with a stored tool call at the fold's edge (`H720_TOOL_AT`).
+- `judged/branchsum.md`: three cells of `/tree` with Pi's own summary of the branch that she leaves.
+- `judged/oc.md` and `records/oc.tar.xz` also hold the eight cells `oc-A-*`: her act while the model answers.
+- `table/pi-branchsum.rows` and `table/oc-mid.rows`: the rows of those cells for the result table.

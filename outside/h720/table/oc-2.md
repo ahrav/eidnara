@@ -1,5 +1,14 @@
 | cell | pair | moment of her act | held or not | the request behind her act | the request after it | the request at the next start |
 |---|---|---|---|---|---|---|
+| oc-M4-agent | fold × agent | right behind the confirmation | held | 11 messages: H 27-37 / summaries 1-26 | 13 messages: H 27-39 / summaries 1-26 | 17 messages: H 27-43 / summaries 1-26 |
+| oc-M4-both | fold × both | right behind the confirmation | held | 11 messages: H 27-36 39 / summaries 1-26 | 15 messages: H 27-36 39-40 37-38 41 / summaries 1-26 | 19 messages: H 27-36 39-40 37-38 41-45 / summaries 1-26 |
+| oc-M4-compact | fold × compact | right behind the confirmation | held | 11 messages: H 27-37 / summaries 1-26 | 13 messages: H 27-39 / summaries 1-26 | 15 messages: H 27-41 / summaries 1-26 |
+| oc-M4-fork | fold × fork | right behind the confirmation | held | 35 messages: H 1-34 201 / no summary | 37 messages: H 1-34 201-203 / no summary | 39 messages: H 1-34 201-205 / no summary |
+| oc-M4-kill-restart | fold × kill restart | right behind the confirmation | held | 11 messages: H 27-37 / summaries 1-26 | 11 messages: H 27-37 39 / summaries 1-26 | 15 messages: H 27-37 39-43 / summaries 1-26 |
+| oc-M4-retry | fold × retry | right behind the confirmation | held | 11 messages: H 27-37 / summaries 1-26 | 13 messages: H 27-39 / summaries 1-26 | 17 messages: H 27-43 / summaries 1-26 |
+| oc-M4-second | fold × second | right behind the confirmation | held | 11 messages: H 27-37 / summaries 1-26 | 13 messages: H 27-39 / summaries 1-26 | 17 messages: H 27-43 / summaries 1-26 |
+| oc-M4-undo-deep-redo | fold × undo deep redo | right behind the confirmation | held | 11 messages: H 27-36 101 / summaries 1-26 | 13 messages: H 27-36 101-103 / summaries 1-26 | 15 messages: H 27-36 101-105 / summaries 1-26 |
+| oc-M4-undo-deep | fold × undo deep | right behind the confirmation | held | 11 messages: H 1-10 101 / no summary | 13 messages: H 1-10 101-103 / no summary | 15 messages: H 1-10 101-105 / no summary |
 | oc-M4-undo-last | fold × undo last | right behind the confirmation | held | 9 messages: H 27-34 101 / summaries 1-26 | 11 messages: H 27-34 101-103 / summaries 1-26 | 13 messages: H 27-34 101-105 / summaries 1-26 |
 | oc-M4-undo-redo | fold × undo redo | right behind the confirmation | held | 11 messages: H 27-36 101 / summaries 1-26 | 13 messages: H 27-36 101-103 / summaries 1-26 | 15 messages: H 27-36 101-105 / summaries 1-26 |
 | oc-X-compact-then-undo-the-compaction-after-fold | fold × compact then undo the compaction after fold | her own /compact and an undo across each other | held | 9 messages: H 27-35 / summaries 1-26 | 3 messages: H 31-32 101 / summaries 1-26,27-30 | 7 messages: H 31-32 101-105 / summaries 1-26,27-30 |

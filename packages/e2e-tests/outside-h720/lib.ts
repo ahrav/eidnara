@@ -68,6 +68,31 @@ export interface RequestView {
     heads: string[];
     /** The `a-b` of each summary of the harness's own that the request shows (the rig's scripted model writes `OWNSUMMARY a-b`). */
     own: string[];
+    /** The results of a tool that stand in the request without their call in the nearest answer ahead of them, and the calls without a result behind them. A provider refuses such a request. */
+    unpaired: string[];
+}
+
+/** For Pi's messages: each result without its call in the nearest answer ahead of it, and each call that no result follows. */
+export function unpairedOf(messages: readonly unknown[]): string[] {
+    const unpaired: string[] = [];
+    let open = new Set<string>();
+    for (const message of messages as { role?: string; content?: unknown; toolCallId?: unknown }[]) {
+        if (message.role === "toolResult") {
+            if (open.has(String(message.toolCallId))) open.delete(String(message.toolCallId));
+            else unpaired.push(`result ${String(message.toolCallId)}`);
+            continue;
+        }
+        for (const id of open) unpaired.push(`call ${id}`);
+        open = new Set(
+            message.role === "assistant" && Array.isArray(message.content)
+                ? (message.content as { type?: string; id?: unknown }[])
+                      .filter((part) => part.type === "toolCall")
+                      .map((part) => String(part.id))
+                : [],
+        );
+    }
+    for (const id of open) unpaired.push(`call ${id}`);
+    return unpaired;
 }
 
 export function requestView(messages: readonly unknown[]): RequestView {
@@ -123,6 +148,7 @@ export function requestView(messages: readonly unknown[]): RequestView {
         bytes: texts.reduce((sum, text) => sum + Buffer.byteLength(text), 0),
         heads,
         own: ownRanges,
+        unpaired: unpairedOf(messages),
     };
 }
 
@@ -189,8 +215,10 @@ export function writeSession(
     count: number,
     tokens: number,
     input: number,
+    /** The number of a stored answer that calls a tool; the message behind it is the tool's result, in the place of her prompt. */
+    toolAt?: number,
 ): void {
-    const message = (n: number, timestamp: number): Json =>
+    const plain = (n: number, timestamp: number): Json =>
         n % 2 === 1
             ? { role: "user", content: [{ type: "text", text: textFor(n, tokens) }], timestamp }
             : {
@@ -203,6 +231,26 @@ export function writeSession(
                   stopReason: "stop",
                   timestamp,
               };
+    const message = (n: number, timestamp: number): Json =>
+        n === toolAt
+            ? {
+                  ...plain(2, timestamp),
+                  content: [
+                      { type: "text", text: textFor(n, tokens) },
+                      { type: "toolCall", id: `call-${n + 1}`, name: "read", arguments: { path: "out-1.txt" } },
+                  ],
+                  stopReason: "toolUse",
+              }
+            : toolAt !== undefined && n === toolAt + 1
+              ? {
+                    role: "toolResult",
+                    toolCallId: `call-${n}`,
+                    toolName: "read",
+                    content: [{ type: "text", text: textFor(n, tokens) }],
+                    isError: false,
+                    timestamp,
+                }
+              : plain(n, timestamp);
     const lines = [
         { type: "session", version: 3, id: session, timestamp: new Date(BASE_MS).toISOString(), cwd: project },
         ...Array.from({ length: count }, (_, index) => ({
