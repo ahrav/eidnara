@@ -982,6 +982,20 @@ fn acknowledgement_and_pruning_bound_what_a_consumer_may_still_read() {
     );
     assert_eq!(page.end, PageEnd::Exhausted);
 
+    // To a reader that stands ahead of the prune, a pruned commit is missing history and an empty one is not.
+    let late = "INSERT INTO outbox_consumers VALUES('late',0,5)";
+    fixture.mutate().execute(late, []).unwrap();
+    let read = |commit_seq| {
+        let mut request = fixture.request(commit_seq - 1, commit_seq);
+        request.consumer_id = "late".to_string();
+        let page = fixture.store.read_complete_commits(&request, wide());
+        page.map(|page| observed(&page.commits))
+    };
+    let commit_seq = seqs[2];
+    let missing = CommitReadError::MissingHistory { commit_seq };
+    assert_eq!(read(commit_seq), Err(missing));
+    assert_eq!(read(seqs[3]), Ok(vec![(seqs[3], Vec::new())]));
+
     // Publisher regressions: `pending_outbox` still answers in position order
     // with commit boundaries, and the read above published nothing.
     let pending = fixture.store.pending_outbox(64).unwrap();
