@@ -245,8 +245,8 @@ impl Rig {
         assert_eq!(written["state"]["kind"], "available", "{written}");
     }
 
-    /// Rejects the one live memory that holds `text`, as its user does on `route`.
-    async fn reject(&self, (channel, session, _): Route, text: &str) {
+    /// The id of the one live memory that holds `text`.
+    fn id_of(&self, text: &str) -> String {
         let kernel = self.handler.kernel.kernel_store().unwrap();
         let tip = kernel.tip().unwrap();
         let mut ids: Vec<String> = Vec::new();
@@ -259,7 +259,12 @@ impl Rig {
             }
         }
         assert_eq!(ids.len(), 1, "{ids:?}");
-        let operations = vec![disposition_of(&ids[0], "explicit_reject")];
+        ids.remove(0)
+    }
+
+    /// Rejects the one live memory that holds `text`, as its user does on `route`.
+    async fn reject(&self, (channel, session, _): Route, text: &str) {
+        let operations = vec![disposition_of(&self.id_of(text), "explicit_reject")];
         let commit = kernel_route_fixtures::commit_request;
         let mut request = commit(&self.project, session, "reject", operations, Vec::new());
         request["source_kind"] = json!("user");
@@ -744,6 +749,70 @@ async fn a_persons_correction_stands_beside_the_workspaces_statement_and_changes
         (&status["pending"], &status["failed"]),
         (&json!(0), &json!(0))
     );
+}
+
+/// The words of a replaced rule are given to whoever may read that rule. What bob or a session of no name types takes no
+/// rule of alice's away, also where the extractor names it by its id, and the answer holds no word of it. Her own
+/// correction takes it, and her session alone is told how it starts. To every other route the question when it was
+/// replaced is answered as one for an id that nobody wrote, and the read ahead of that commit gives no row.
+#[tokio::test]
+async fn the_words_of_a_persons_replaced_rule_are_given_to_that_persons_sessions_alone() {
+    let rig = Rig::new().await;
+    rig.state(ALICE, ("m1", "user", THURSDAY), |_| {
+        classed(THURSDAY, "lasting")
+    })
+    .await;
+    let hers = rig.id_of(THURSDAY);
+    let told = async |(channel, session, _): Route| {
+        end_of_drain(&rig.handler, channel, session, json!({})).await
+    };
+    // A later session of the same name does the work, so the one that the words were typed in is still to be told.
+    let corrects = async |(channel, session, _): Route, works: Route| {
+        let messages = [("m2", "user", TUESDAY)];
+        enqueue(&rig.handler, channel, session, &messages).await;
+        let is_hers = session == ALICE.1;
+        drain(&rig.handler, works.0, works.1, &messages, |_, existing| {
+            let listed = ids_containing(existing, "every Thursday");
+            assert_eq!(listed.is_empty(), !is_hers, "{existing:?}");
+            vec![replacing(TUESDAY, listed.first().unwrap_or(&hers))]
+        })
+        .await;
+    };
+    for (route, works) in [(BOB, BOB_LATER), (NOBODY, NOBODY_LATER)] {
+        corrects(route, works).await;
+        let answer = told(route).await;
+        assert_eq!(answer["state"], "ready", "{answer}");
+        assert_eq!(answer.get("replaced"), None, "{answer}");
+        assert!(!answer.to_string().contains("branches"), "{answer}");
+    }
+    corrects(ALICE, ALICE_LATER).await;
+    for route in [BOB, NOBODY, ALICE_LATER] {
+        assert_eq!(told(route).await.get("replaced_starts"), None);
+    }
+    let answer = told(ALICE).await;
+    assert_eq!(answer["replaced_starts"], json!({hers.as_str(): THURSDAY}));
+
+    let asks = async |(channel, session, _): Route, method: &str, more: Value| {
+        let mut request = kernel_route_fixtures::route_request(method, session, &rig.project);
+        let members = request.as_object_mut().unwrap();
+        members.extend(more.as_object().unwrap().clone());
+        let answer = rig
+            .handler
+            .dispatch_value_for_test(test_route(channel), request);
+        body(answer.await)
+    };
+    let replaced = |id: &str| json!({"ids": [id], "replaced": true});
+    let answer = asks(ALICE, "kernel.chain", replaced(&hers)).await;
+    let before = answer["replaced"][0]["seq"].as_i64().unwrap() - 1;
+    let read = json!({"surface": "explicit_search", "gated": false, "object_ids": [hers], "as_of": before});
+    for (route, rows) in [(ALICE, 1), (ALICE_LATER, 1), (BOB, 0), (NOBODY, 0)] {
+        let page = asks(route, "kernel.read", read.clone()).await;
+        assert_eq!(page["rows"].as_array().unwrap().len(), rows, "{page}");
+        assert_eq!(page.to_string().contains("Thursday"), rows == 1, "{page}");
+        let asked = asks(route, "kernel.chain", replaced(&hers)).await;
+        let unwritten = asks(route, "kernel.chain", replaced("never-written")).await;
+        assert_eq!(asked == unwritten, rows == 0, "{asked}");
+    }
 }
 
 /// What the workspace's row says of itself holds nothing of hers back: her repeat of a statement that a report contests,

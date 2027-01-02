@@ -1693,7 +1693,7 @@ const CORRECTIONS = {
  * words start, or that the answer has none. */
 export function correctionNotice(response: unknown): CorrectionNotice {
     const told = Object.entries(CORRECTIONS).flatMap(
-        ([member, [one, several, elsewhere, back]]) => {
+        ([member, [one, several, elsewhere, ...back]]) => {
             // A person can correct a memory of another writer, which chose its id. It stands as a command takes it.
             const memories = namedMemories(response, member, /^\P{Cs}+$/u);
             if (memories.length === 0) return [];
@@ -1702,10 +1702,10 @@ export function correctionNotice(response: unknown): CorrectionNotice {
                 starts.has(id) ? `  "${starts.get(id)}…"` : "  (its words cannot be given)";
             const opening = memories.length === 1 ? one : several;
             const ids = memories.map(markableId);
+            const lines =
+                back.length > 0 ? memories.map((id, at) => `${ids[at]}\n${words(id)}`) : ids;
             const logged = [opening, ...ids].join("\n");
-            if (back === undefined) return [{ notice: logged, logged, elsewhere }];
-            const lines = memories.map((id) => `${markableId(id)}\n${words(id)}`);
-            return [{ notice: [opening, ...lines, back].join("\n"), logged, elsewhere }];
+            return [{ notice: [opening, ...lines, ...back].join("\n"), logged, elsewhere }];
         },
     );
     return {
