@@ -22,6 +22,7 @@
 #   run14.ts the same probes, and an archive and restore of a third workspace, each second of a delete of 24,000 memories
 #   run15.ts sixteen sessions of two workspaces bound, and each of the operator's commands on a third workspace
 #   run16.ts fifteen sessions bound and an import of 8,192 lines under way: a sixteenth session and a second command
+#   run17.ts an archive and an export under three sessions that write without a pause
 #
 # H717_SCRATCH is a directory of your own, 60 bytes or fewer in its path; H717_PAYLOAD is a payload built by the README's
 # Install block (packages/host-linux-x64-gnu). Each daemon gets a data root under the scratch directory and an empty
