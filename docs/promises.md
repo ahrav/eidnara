@@ -1,6 +1,7 @@
 # The promises of Eidnara
 
-The words are those of the [README](../README.md), from "One local store" and from its paragraph on what the scan knows.
+Eidnara has to keep each promise below. Track known gaps in the issue tracker. The words are those of the
+[README](../README.md), from "One local store" and from its paragraph on what the scan knows.
 
 - Text is redacted for the secrets that the scan knows by their shape before it is stored; a key of a shape that it does
   not know is stored as it stands.
