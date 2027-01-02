@@ -158,14 +158,13 @@ export async function searchThroughRoute(args: {
             asOf: snapshot,
         });
         if (!read.ok) {
-            // A later read that got no answer takes nothing back of the results that stand. One that met another store state or connection does, and nothing more is asked there.
-            const isUnanswered =
-                read.state.kind === "unavailable" && read.state.reason !== "snapshot_diverged";
-            const isConnected = args.client.connectionIdentity() === connection;
-            const isCancelled = args.signal?.aborted === true;
-            if (results.length === 0 || !isUnanswered || !isConnected || isCancelled) {
-                return refusedState(read.state);
-            }
+            // A later read that fails takes nothing back of the results that stand, whatever word the failure has. One that met another store state or connection, a memory that is off now, or the caller's cancel does, and nothing more is asked there.
+            const { state } = read;
+            const isMoved =
+                state.kind === "disabled" ||
+                (state.kind === "unavailable" && state.reason === "snapshot_diverged") ||
+                args.client.connectionIdentity() !== connection;
+            if (results.length === 0 || isMoved || args.signal?.aborted) return refusedState(state);
             notes.push("Memory: a ranked memory could not be read, so this list can be short.");
             break;
         }

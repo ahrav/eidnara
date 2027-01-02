@@ -790,6 +790,7 @@ describe("eidnara_search through the fused route", () => {
             }
             if (failure === "replaced") connection += "+";
             if (failure === "cancelled") caller.abort();
+            if (failure === "unknown") throw new Error("a transport's own");
             throw new LaneFullError();
         };
         const asked = async () => {
@@ -800,6 +801,8 @@ describe("eidnara_search through the fused route", () => {
             const isShort = answer.text.includes("so this list can be short.");
             return [shown.map(({ objectId }) => objectId), isShort, reads.length];
         };
+        expect(await asked()).toEqual([[id(3)], true, 3]);
+        failure = "unknown";
         expect(await asked()).toEqual([[id(3)], true, 3]);
         // Behind another store state or connection the search is refused, and the contesting memory is not asked for.
         failure = "moved";
