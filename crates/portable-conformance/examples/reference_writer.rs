@@ -20,8 +20,8 @@
 //! `write_id`, up to three times with a growing pause ahead of each, which takes no second effect. Where the last send is
 //! answered so too, where a `denied` comes behind one that was, which does not settle it, or where the gateway gives no
 //! answer, the example says on standard error that the outcome is unknown. The same command then sends the same write again
-//! on a new gateway, but only where that gateway has the same store and the same workspace or project: on any other, as with
-//! another principal, it is a first write and can take effect a second time.
+//! on a new gateway, but only where that gateway has the same store and the same workspace: on any other, as with another
+//! principal, it is a first write and can take effect a second time.
 //!
 //! It prints each answer to the write or the Read as one JSON line, and the answer of a refused Bind; that of a Bind that
 //! bound holds the handle, and it prints none. An `outcome` of a write or a Read that the example does not know is printed

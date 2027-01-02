@@ -154,7 +154,7 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let described = writes["description"].as_str().expect("a description");
     for says in [
         "This tool is not read-only",
-        "A repeat under its `write_id` on the same memory adds nothing.",
+        "A call repeated under its `write_id` has no further effect.",
         "repeat the call with the same `write_id` and arguments a limited number of times, on the same store, workspace \
          and principal alone (elsewhere it is a new write), or report that its outcome is unknown.",
         "Repeat so too a denied `correct` or `retire` still wanted, once an archive ends or, on a new launch, once memory is on.",

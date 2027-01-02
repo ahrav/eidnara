@@ -875,8 +875,8 @@ fn write_tool() -> Value {
                 "source": {"type": "string", "description": "The source to write to. This build takes one: pass \"memory\"."},
                 "write_id": {"type": "string", "description": format!(
                     "A random text that you choose for this write, {fewest_id} to {most_id} bytes, such as 32 hexadecimal \
-                     digits. It stays taken in every later session on the same store, workspace (or project, where the \
-                     launch maps one) and principal: keep it for a repeat of the same write there and use it for no other."
+                     digits. It stays taken in every later session on the same store, workspace and principal: keep \
+                     it for a repeat of the same write there and use it for no other."
                 )},
                 "put": object("A new record.", &["content"], json!({"content": content})),
                 "correct": object(
@@ -946,8 +946,8 @@ const WRITE_DESCRIPTION: &str = "Write to the memory of the workspace bound when
     exactly one of `put` (a new record), `correct` (new text for a record) and `retire` (the end of a record). \
     `correct` and `retire` name the record by the `key` and `revision` that `memory_find`, `memory_read` or an earlier \
     call of this tool gave. A `put` is for the whole workspace: nothing for one user alone. The store keeps what is \
-    written, also behind a correction or a retirement: write no secret. A repeat under its `write_id` on the \
-    same memory adds nothing. The JSON answer has an `outcome` or a `refusal`. For `written`, keep the `key` and `revision` it \
+    written, also behind a correction or a retirement: write no secret. A call repeated under its `write_id` has no \
+    further effect. The JSON answer has an `outcome` or a `refusal`. For `written`, keep the `key` and `revision` it \
     names; behind a `retire`, drop them. For `changed`, nothing was written: read the pair it names, decide again and \
     use a new `write_id`. For `missing`, nothing was written: drop the saved key. For `denied`, do not resend; ask the \
     operator to check the binding. For `unavailable`, or where a call ends with no answer, the write may stand: repeat \
