@@ -2485,7 +2485,8 @@ daemon and each plugin ignore a project `true` with a warning. The same goes for
 is off by default, so a project `true` counts only over a user-tier `true`, and a project may only raise
 `terse_text_compression.min_chars`. A route takes the three as they stood when it was bound, but `memory.enabled` counts
 as off while the route's project is archived (Section 7.20), and capture asks the user's
-own file once more for them and for `enabled`, the switch of the plugins, which stops no running one: ahead of
+own file once more for them, on a route of another harness than `cli` in the place of what that file said at the bind, and
+for `enabled`, the switch of the plugins, which stops no running one: ahead of
 a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
 that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
 starts and of each request and each reply of it, and of an answer that `submit` keeps. That file alone is asked, and no

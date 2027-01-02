@@ -1,6 +1,7 @@
 //! The user's consent to capture in a session that is open. The route keeps the configuration of its bind, in which
 //! capture is on, and the user's own file is asked anew.
 
+use super::memory_off_tests::set_archive;
 use super::*;
 use std::sync::atomic::Ordering::SeqCst;
 
@@ -565,6 +566,95 @@ async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
     }
 }
 
+/// The user's file said no as the route was bound, as it does where a session is opened then and where a restart of the
+/// daemon binds an open one anew. Once the file says yes the next call takes what was said behind its change, in order, tells
+/// the time of the change and hands the work out. What a project's file or an archive turns off stays off, and so does
+/// capture on a contract host's binding. Rejects a daemon that goes by the no of the bind, and one that by the user's yes
+/// opens what somebody else closed.
+#[tokio::test]
+async fn a_route_bound_behind_the_users_no_is_read_from_their_yes_on() {
+    type Bound = fn(&mut SessionBinding);
+    let rows: [(&str, Bound, bool); 6] = [
+        ("capture", |it| it.config.memory_auto_capture = false, true),
+        ("memory", |it| it.config.memory_enabled = false, true),
+        ("promotion", |it| it.config.auto_promote = false, true),
+        (
+            "a project's no",
+            |it| {
+                it.config.memory_auto_capture = false;
+                it.config.capture_is_off_by_user_alone = false;
+            },
+            false,
+        ),
+        (
+            "an archive",
+            |it| it.config.memory_auto_capture = false,
+            false,
+        ),
+        (
+            "a contract host's",
+            |it| {
+                it.harness = OBSERVATIONAL_HARNESS.to_owned();
+                it.config.memory_auto_capture = false;
+            },
+            false,
+        ),
+    ];
+    for (name, bound, is_read) in rows {
+        let (mut handler, _store, _dir, project) = capturing().await;
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        asks_the_file_under(&mut handler, home.path());
+        let write = |is_on: bool| {
+            let document = json!({
+                "history_summarizer": { "model": "test/model" },
+                "memory": { "auto_capture": is_on }
+            });
+            std::fs::write(&file, document.to_string()).unwrap();
+        };
+        write(false);
+        let mut binding = capture_binding(&project, "pi");
+        binding.config.capture_is_off_by_user_alone = true;
+        bound(&mut binding);
+        handler.bind_route(test_route(7), binding);
+        if name == "an archive" {
+            set_archive(&handler, &project, true).await;
+        }
+        let meanwhile = said("meanwhile", Some(now_ms()));
+        let refused = offer(&handler, std::slice::from_ref(&meanwhile)).await;
+        assert_eq!(refused, ("disabled".to_owned(), 0), "{name}");
+
+        // A change that the file's stamp does not tell from the no counts from the look that finds it.
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        write(true);
+        // A change counts 20 ms behind its stamp, and a second more where the file system keeps whole seconds alone.
+        tokio::time::sleep(Duration::from_millis(1_030)).await;
+        let [first, next] = ["first", "next"].map(|id| said(id, Some(now_ms())));
+        let messages = json!({"messages": [meanwhile, first, next]});
+        let reply = answer(&handler, "memory.capture", messages).await;
+        let work = answer(&handler, "memory.capture.next", json!({})).await;
+        if !is_read {
+            assert_eq!(reply, json!({"state": "disabled"}), "{name}");
+            assert_eq!(work, json!({"state": "disabled"}), "{name}");
+            continue;
+        }
+        assert_eq!(
+            reply["jobs"].as_array().unwrap().len(),
+            2,
+            "{name}: {reply}"
+        );
+        assert!(reply["came_on_ms"].is_i64(), "{name}: {reply}");
+        let prompt = work["prompt"].as_str().unwrap_or_default();
+        let at = |id: &str| prompt.find(&format!("Always deploy {id} on Mondays."));
+        assert!(
+            at("first").is_some() && at("first") < at("next"),
+            "{name}: {work}"
+        );
+        assert_eq!(at("meanwhile"), None, "{name}: {work}");
+    }
+}
+
 /// The user turns the summarizer off while a session is open that has a model of its own for the statement reading, and
 /// another for the review. The reading that was handed out is not kept, and nobody is asked from then on. With the key at
 /// `false` the reading's own model is asked.
@@ -933,10 +1023,13 @@ async fn a_pass_of_a_session_that_was_opened_with_capture_off_shows_that_it_is_o
     let ahead = said("ahead", Some(now_ms()));
     assert_eq!(offer(&handler, &[ahead]).await, ("accepted".to_owned(), 1));
     let off = SessionBinding {
-        config: default_test_config(),
+        config: DaemonConfig {
+            capture_is_off_by_user_alone: true,
+            ..default_test_config()
+        },
         ..capture_binding(&project, "pi")
     };
-    assert!(!crate::memory_capture::capture_enabled(&off));
+    assert!(!off.config.memory_auto_capture);
     handler.bind_route(test_route(7), off);
     handler.capture_yeses.store(0, SeqCst);
     let pass = async || {

@@ -103,6 +103,7 @@ import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    captureNoStands,
     captureOffCause,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
@@ -927,6 +928,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return resolveProjectDepsForDir(ctx.cwd);
     }
 
+    /** Whether capture takes what is said in the project of `deps`: the user's own no to it ends with their file's. */
+    function capturesIn({ config, projectDir }: ResolvedPiProjectDeps): boolean {
+        if (memoryAutoCaptureEnabled(config)) return true;
+        return config.isOffByUser === true && !captureNoStands(config, projectDir, projectDir);
+    }
+
     /** The project of `ctx`, or what the start says of a root whose file it refuses, for a status that names the state. */
     function resolveProjectDepsOrRefusal(ctx: { cwd: string }): ResolvedPiProjectDeps | string {
         try {
@@ -1240,7 +1247,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     .filter((text) => text !== undefined)
                     .join("\n"),
                 beginsWithMemories: beginsWithMemories(cfg),
-                offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
+                offersCapture: Boolean(identity) && capturesIn(deps),
             };
         },
     });
@@ -1427,7 +1434,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { config, admission } = resolveCurrentProjectDeps(ctx);
             return memoryExtractionNotice(config, admission);
         },
-        offersCapture: (ctx) => memoryAutoCaptureEnabled(resolveCurrentProjectDeps(ctx).config),
+        offersCapture: (ctx) => capturesIn(resolveCurrentProjectDeps(ctx)),
         autoInject: bootProjectDeps.config.memory.auto_inject.enabled,
     });
     info("registered /eidnara-memory-mark");
@@ -1746,7 +1753,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (!sessionId) return undefined;
         const deps = resolveCurrentProjectDeps(ctx);
         // An empty `projectIdentity` marks a home-directory session for which Pi skips its turn checkpoint and memory extraction.
-        if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) return undefined;
+        if (!deps.projectIdentity || !capturesIn(deps)) return undefined;
         const isUnattended = !ctx.hasUI;
         return {
             sessionId,

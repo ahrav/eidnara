@@ -34202,6 +34202,7 @@ mod tests {
             memory_auto_capture: false,
             capture_keeps_to_session: false,
             memory_before_archive: None,
+            capture_is_off_by_user_alone: false,
             session_keys: config::SessionKeys::default(),
             memory_pasted_text: false,
             source_capture_enabled: false,

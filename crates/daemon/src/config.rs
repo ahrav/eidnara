@@ -281,6 +281,9 @@ pub struct DaemonConfig {
     pub memory_numbered_block: bool,
     /// Only the user can grant consent. Consent covers unattended extraction from completed conversation text, the pasted blocks `memory_pasted_text` stores, and a Pi session's named-file records. It also covers a primary Pi session's failed-command records when `memory_enabled`, `auto_promote`, and `source_capture_enabled` are all true, and the background model calls that judge stored lasting statements as standing or episode once a capture queue is drained (`block_order`).
     pub memory_auto_capture: bool,
+    /// Whether the user's own file turns `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` off and no file of
+    /// the project does. Capture asks that file at each call, so this no holds no longer than it stands there.
+    pub capture_is_off_by_user_alone: bool,
     /// Whether a plugin's route gets, of the messages that waited when the daemon was started, those of its own session
     /// alone. No file sets this: a bind does ([`Self::shows_a_key_the_daemon_lacks`]). Capture asks
     /// `SessionBinding::capture_keeps_to`, which keeps an observational route to its session whatever this holds.
@@ -365,6 +368,7 @@ impl Default for DaemonConfig {
             memory_auto_inject: true,
             memory_numbered_block: NUMBERED_BLOCK,
             memory_auto_capture: true,
+            capture_is_off_by_user_alone: false,
             capture_keeps_to_session: false,
             memory_before_archive: None,
             session_keys: SessionKeys::default(),
@@ -1090,6 +1094,7 @@ impl MergedConfig {
             memory_auto_inject: _,
             memory_numbered_block: _,
             memory_auto_capture: _,
+            capture_is_off_by_user_alone: _,
             capture_keeps_to_session: _,
             memory_before_archive: _,
             session_keys: _,
@@ -1682,6 +1687,11 @@ impl ConfigCache {
         let (mut effective, mut warnings) =
             merge_tiers_with_warnings(user.as_ref(), project.as_ref());
         warnings.extend(key_warnings);
+        let permits_capture = |says: &DaemonConfig| {
+            says.memory_enabled && says.auto_promote && says.memory_auto_capture
+        };
+        let (of_project, _) = merge_tiers_with_warnings(None, project.as_ref());
+        let mut project_permits_capture = permits_capture(&of_project);
         // A route goes by these fields alone, so with no earlier version held it takes no grant of candidate rows, of source text or of a review from a user's file that is refused, which the sweep's load refuses too ([`Self::contradiction_candidates_enabled`]). What such a file turns off stays off.
         if !user_rejections.is_empty() && self.admitted_user.is_none() {
             effective.contradiction_candidates_enabled = false;
@@ -1713,6 +1723,9 @@ impl ConfigCache {
                     _ => (None, tier.value.as_ref()),
                 };
                 let (own, _) = merge_tiers_with_warnings(user, project);
+                if name == "project" {
+                    project_permits_capture &= permits_capture(&own) && !unread;
+                }
                 // Not the key alone: a refused file that names a summarizer keeps the cuts of a session that it folds.
                 effective.compaction_edits |= own.edits_alone();
                 for (key, is_on, switch, follows) in [
@@ -1798,6 +1811,7 @@ impl ConfigCache {
             };
             effective.memory_enabled &= says.memory_enabled && !tier.gives_no_object();
             effective.memory_auto_capture &= says.memory_auto_capture;
+            project_permits_capture &= permits_capture(&says) && !tier.gives_no_object();
             // The review is off too where the file gives no object.
             effective.memory_reviewer.enabled &= !tier.gives_no_object();
             narrow_review(&mut effective, user.as_ref(), tier.value.as_ref());
@@ -1808,6 +1822,8 @@ impl ConfigCache {
                 ));
             }
         }
+        effective.capture_is_off_by_user_alone =
+            project_permits_capture && !permits_capture(&effective);
         effective.user_config_path = user_path.map(Path::to_path_buf);
         for tier in [&self.user, &self.project] {
             warnings.extend(tier.warning.iter().cloned());
@@ -7054,6 +7070,7 @@ mod fold_authority_parity {
                     memory_enabled: gives_object,
                     auto_promote: gives_object,
                     memory_auto_capture: gives_object,
+                    capture_is_off_by_user_alone: !gives_object,
                     auto_search: AutoSearchConfig {
                         enabled: gives_object,
                         ..DaemonConfig::default().auto_search
@@ -7793,6 +7810,7 @@ mod memory_switch {
                 let expected = DaemonConfig {
                     memory_enabled: *on,
                     auto_promote: *promotes,
+                    capture_is_off_by_user_alone: user_tier && !(*on && *promotes),
                     user_config_path: config.user_config_path.clone(),
                     ..without.clone()
                 };
@@ -7855,6 +7873,7 @@ mod memory_switch {
                     let (config, told) = read_alone(user_tier, &text);
                     let off = DaemonConfig {
                         memory_enabled: false,
+                        capture_is_off_by_user_alone: user_tier,
                         ..without.clone()
                     };
                     assert_eq!(same(config), off, "{text}");
@@ -9330,6 +9349,42 @@ mod memory_switch {
     const ROOT_TURNS_OFF: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project turns memory.enabled off; memory is off";
     const ROOT_TURNS_CAPTURE_OFF: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project turns memory.auto_capture off";
     const ROOT_UNREAD: &str = ".eidnara/eidnara.jsonc at the root of the checkout that holds the bound project gives no JSON object and may hold an opt-out; memory is off";
+
+    /// A no to capture is the user's alone where their own file says it, or cannot be read, and no file of the project says
+    /// one or cannot be read: capture then goes by what the user's file says later. Rejects a load by which a later yes of
+    /// the user's would open what a project closed.
+    #[test]
+    fn a_no_to_capture_is_the_users_alone_where_no_file_of_the_project_says_one() {
+        const YES: &str = r#"{ "memory": { "enabled": true, "auto_capture": true } }"#;
+        const NO: &str = r#"{ "memory": { "auto_capture": false } }"#;
+        for (user, project, root, is_alone) in [
+            (YES, YES, None, false),
+            (NO, YES, None, true),
+            (NO, "{}", Some(YES), true),
+            (r#"{ "memory": { "enabled": false } }"#, YES, None, true),
+            (
+                r#"{ "memory": { "auto_promote": false } }"#,
+                YES,
+                None,
+                true,
+            ),
+            (r#"{ "memory": { "#, YES, None, true),
+            (NO, NO, None, false),
+            (YES, NO, None, false),
+            (NO, r#"{ "memory": { "enabled": false } }"#, None, false),
+            (NO, r#"{ "memory": { "#, None, false),
+            (NO, YES, Some(NO), false),
+            (NO, YES, Some("{"), false),
+        ] {
+            let nested = Nested::new();
+            write_tier(nested.home.join("eidnara"), Some(user), 1_000);
+            write_tier(nested.project.join(".eidnara"), Some(project), 1_000);
+            write_tier(nested.checkout.join(".eidnara"), root, 1_000);
+            let (config, _) = load_of_route(&nested.home, &nested.project);
+            let case = format!("{user} {project} {root:?}");
+            assert_eq!(config.capture_is_off_by_user_alone, is_alone, "{case}");
+        }
+    }
 
     /// A file that turns memory or capture off at the root of a checkout does so for a route bound below it, whatever the file there says, and one that gives no object turns memory off. Beside the review, it turns off nothing else, and it turns nothing on.
     #[test]

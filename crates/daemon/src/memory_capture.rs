@@ -2485,10 +2485,21 @@ impl PendingFragment {
 /// must agree, or sources accumulate with no drainer, or drain without consent.
 /// The failure recorder reads it beside the source capture consent.
 ///
+/// The user's own no at the bind closes it for a contract host alone, whose binding keeps its settings until it ends. Each
+/// caller asks the user's file behind it, so a plugin's session goes by what that file says now, whether it was opened while
+/// the file said no or a restart of the daemon bound it anew then.
+///
 /// A session that is held for its keys passes: the look at the user's file
 /// that follows says no to it for as long as the models named there are asked
 /// under other keys ([`UserConsent::for_session`]).
 pub(crate) fn capture_enabled(binding: &SessionBinding) -> bool {
+    let config = &binding.config;
+    let asks_the_file = config.capture_is_off_by_user_alone && !binding.is_observational();
+    capture_at_the_bind(binding) || asks_the_file && !config.is_archived()
+}
+
+/// Whether the configuration that the route was opened with has capture on.
+fn capture_at_the_bind(binding: &SessionBinding) -> bool {
     let config = &binding.config;
     let consents = config.memory_auto_capture || config.session_keys.held;
     binding.memory_on() && config.auto_promote && consents
@@ -2824,7 +2835,7 @@ impl HandlerCore {
     /// so a pass, which every message to the model brings, is what shows the daemon that capture is off. A look that found
     /// a no does for every such session for a minute, since the mark is the user's ([`switch`]).
     pub(super) fn look_at_the_switch(&self, binding: &SessionBinding) {
-        if capture_enabled(binding) {
+        if capture_at_the_bind(binding) {
             return;
         }
         let Some(look) = self.capture_switch.begin_in_background() else {

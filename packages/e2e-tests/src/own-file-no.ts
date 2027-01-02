@@ -32,7 +32,12 @@ export const YES = {
 
 export const FIRST = "Use port 4321 for the staging deploys of this project.";
 export const SECOND = "Keep the retries of the export job at three.";
-const ANSWERS = { [FIRST]: "The port is noted.", [SECOND]: "The retries are noted." };
+export const THIRD = "Keep the retries of the export job at five, not three.";
+const ANSWERS = {
+    [FIRST]: "The port is noted.",
+    [SECOND]: "The retries are noted.",
+    [THIRD]: "Five retries, then.",
+};
 export type Line = keyof typeof ANSWERS;
 const withAnswers = (...lines: Line[]) => lines.flatMap((line) => [line, ANSWERS[line]]).sort();
 
@@ -46,6 +51,24 @@ export const OWN_FILES = [
         queued: withAnswers(SECOND),
     },
 ];
+
+/**
+ * How the person's own file comes to say no while a session is open, and what of the first line is queued behind it. The
+ * second line is typed in the process that met the no, once the file says yes again, and the third, which corrects it, in a
+ * new process of the session. Both are read, in the order typed: a line that a later one corrects stands ahead of it.
+ */
+export const OPEN_ROADS = [
+    { name: "opened while the file says no", opensOff: true, lines: [SECOND, THIRD] },
+    {
+        name: "bound anew by a restart of the daemon while the file says no",
+        opensOff: false,
+        lines: [FIRST, SECOND, THIRD],
+    },
+];
+
+/** The lines that the person typed, as the queue holds them, in its order. */
+export const typedLines = (dataDir: string): string[] =>
+    captureJobs(dataDir).flatMap(({ role, text }) => (role === "user" ? [text] : []));
 
 /**
  * Waits until the daemon's stores are open and has it look at the person's file. Its first look is handed to a thread as
@@ -78,14 +101,41 @@ export function shareOwnFile(configDir: string, dataDir: string): void {
  * more where the file system keeps whole seconds.
  */
 export async function sayYes(file: string): Promise<typeof YES> {
-    // Each key keeps its place, so a file that says yes already stays as it is.
-    const settings = JSON.parse(readFileSync(file, "utf8"));
-    settings.enabled = YES.enabled;
-    settings.memory.auto_capture = YES.memory.auto_capture;
-    writeUserFile(file, JSON.stringify(settings, null, 2));
+    say(file, YES);
     const isOver = () => (Date.now() > statSync(file).ctimeMs + 1_020 ? true : undefined);
     await waitFor("a time behind the change of the file", isOver, 10_000, () => file);
     return YES;
+}
+
+/** Changes `file` to a no to capture. */
+export function sayNo(file: string): void {
+    say(file, { ...YES, memory: { ...YES.memory, auto_capture: false } });
+}
+
+/**
+ * Has `file` say no and starts the daemon of `stack` anew under it. The start writes `daemonConfig`, the settings that the
+ * stack was made with, over the file that the harness shares, so they say no as well and the file is put back behind it.
+ */
+export async function restartUnderANo(
+    stack: HermeticHostStack,
+    daemonConfig: typeof YES,
+    file: string,
+    root: string,
+): Promise<void> {
+    sayNo(file);
+    const own = readFileSync(file, "utf8");
+    daemonConfig.memory.auto_capture = false;
+    await stack.restartHost();
+    writeUserFile(file, own);
+    await awaitStore(stack, root);
+}
+
+function say(file: string, { enabled, memory }: typeof YES): void {
+    // Each key keeps its place, so a file that says it already stays as it is.
+    const settings = JSON.parse(readFileSync(file, "utf8"));
+    settings.enabled = enabled;
+    settings.memory.auto_capture = memory.auto_capture;
+    writeUserFile(file, JSON.stringify(settings, null, 2));
 }
 
 /** Has the model answer `line`, which is typed next. */

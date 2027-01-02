@@ -387,9 +387,9 @@ export function projectCaptureOffText(
 
 /**
  * Whether the no to capture that `config`, the load of `directory`, holds still stands for a session, whose directory is
- * `named` as OpenCode gave it. A load that said yes adds no no. A no stands until a new start, one in a wrong form too,
- * but where a `false` at the project's `memory.auto_capture` alone was the load's: that one stands for as long as the
- * files say no, which are read at each call. It stands as well for a session of another project or of none that is named,
+ * `named` as its harness gave it. A load that said yes adds no no. A no stands until a new start, one in a wrong form too,
+ * but where a `false` at `memory.auto_capture` alone was the load's, the user's or the project's: that one stands for as
+ * long as the files say no, which are read at each call. What was said until then the daemon passes over. It stands as well for a session of another project or of none that is named,
  * for one whose text goes to the daemon under the `route` of another folder, where a file gives no object or holds an
  * unknown key, and where the read fails. A file that the loader reads and refuses for the folds alone, as one behind a
  * link, counts by what it says: a new start takes it so on purpose, and the daemon judges it by its own read.
@@ -401,8 +401,8 @@ export function captureNoStands(
     route = named,
 ): boolean {
     if (memoryAutoCaptureEnabled(config)) return false;
-    const { memory, captureOffSources, isOffByUser } = config;
-    const isOtherNo = isOffByUser || memory?.enabled === false || memory?.auto_promote === false;
+    const { memory, captureOffSources } = config;
+    const isOtherNo = memory?.enabled === false || memory?.auto_promote === false;
     // A no in a wrong form names no file.
     if (isOtherNo || captureOffSources === undefined || named === undefined) return true;
     // A read of the session that failed leaves its text on the launch's route, and a later one can name another folder.

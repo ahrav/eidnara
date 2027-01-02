@@ -2358,7 +2358,7 @@ describe("eidnara hook", () => {
                 ["as the server starts, with both out since", true, false, undefined],
                 ["later, with the project's line there", false, true, LINE],
                 ["later, with the project's line out", false, true, undefined],
-            ])(`keeps the user's own no to memory.${key}, written %s`, async (_, atLoad, now, file) => {
+            ])(`goes by the user's own no to memory.${key}, written %s`, async (_, atLoad, now, file) => {
                 const no = { [key]: false };
                 const loaded = loadedOver(LINE, { user: atLoad ? no : {} });
                 loaded.writeUser(now ? no : {});
@@ -2368,7 +2368,11 @@ describe("eidnara hook", () => {
                     key === "enabled" && atLoad
                         ? "Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing you say in this session is stored as a memory while it is off. "
                         : "";
-                expect(await loaded.firstTurn()).toEqual({ offered: [], memory: ahead + OFF });
+                // That line alone holds no longer than the file says it: the daemon passes over what was said until then.
+                const isLifted = key === "auto_capture" && !now && file === undefined;
+                const kept = { offered: [] as string[], memory: ahead + OFF };
+                const read = { offered: ["native-one"], memory: ON };
+                expect(await loaded.firstTurn()).toEqual(isLifted ? read : kept);
             });
 
         // As the server starts, a no there leaves no hook to ask.
