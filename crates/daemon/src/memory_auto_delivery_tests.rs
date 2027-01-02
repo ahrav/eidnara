@@ -29101,3 +29101,6 @@ pub(super) fn repeating(quote: &str, target: &str) -> Extracted {
         ..classed(quote, "lasting")
     }
 }
+
+#[path = "h678_listed_capture_tests.rs"]
+mod h678_listed_capture_tests;

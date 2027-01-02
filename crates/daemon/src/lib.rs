@@ -25154,7 +25154,7 @@ mod tests {
             kernel_project: kernel_routes::ProjectBinding::new(Path::new(root)),
             harness: harness.to_string(),
             session: session.to_string(),
-            principal: None,
+            principal: std::env::var("H678_PRINCIPAL").ok(),
             model_key: None,
             config: default_test_config(),
             history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,

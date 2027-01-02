@@ -193,3 +193,54 @@ async fn h678_the_answer_named_alone_and_then_its_neighbours() {
     );
     assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
 }
+
+/// The seam of #2746 with a drop that was applied while the session had the tool: the person then turns `eidnara_reduce`
+/// off in OpenCode's configuration, and the plugin reports the tool absent. The README: "Eidnara then summarizes as
+/// before, and neither the tool nor its tags stand in a request."
+#[tokio::test(flavor = "current_thread")]
+async fn h678_a_drop_applied_with_the_tool_and_the_tool_then_taken_away() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+    let messages = (1..=25u64)
+        .map(|ordinal| {
+            let mid = format!("m{ordinal}");
+            let text = format!("output {ordinal}");
+            let role = if ordinal <= 3 { "assistant" } else { "user" };
+            wire_with_role(&mid, ordinal, role, &text)
+        })
+        .collect::<Vec<_>>();
+    let mut transform_request = request(messages);
+    transform_request["serializer_profile"] = json!("opencode-aisdk");
+    transform_request["tool_present"] = json!(true);
+    call_transform_request(&handler, transform_request.clone()).await;
+    let tagged = call_transform_request(&handler, transform_request.clone()).await;
+    let tagged = serde_json::to_string(&tagged["native_messages"]).unwrap();
+    assert!(tagged.contains("§1§ output 1"), "{tagged}");
+    println!("queued: {}", drop_of(&handler, "1-2").await);
+    transform_request["render_config"] = json!("cfg1");
+    let drained = call_transform_request(&handler, transform_request.clone()).await;
+    let drained = serde_json::to_string(&drained["native_messages"]).unwrap();
+    println!(
+        "with the tool, behind the drop: {}",
+        &drained[..drained.len().min(420)]
+    );
+    assert!(drained.contains("[dropped §1§]"), "{drained}");
+    assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
+    let mut told = Vec::new();
+    for config in ["cfg1", "cfg2", "cfg3"] {
+        transform_request["tool_present"] = json!(false);
+        transform_request["render_config"] = json!(config);
+        let served = call_transform_request(&handler, transform_request.clone()).await;
+        let action = served["action"].clone();
+        let served = serde_json::to_string(&served["native_messages"]).unwrap();
+        let tags = served.matches('§').count();
+        println!(
+            "without the tool, {config}: action {action}, {tags} section signs: {}",
+            &served[..served.len().min(420)]
+        );
+        told.push((config, tags));
+    }
+    for (config, tags) in told {
+        assert_eq!(tags, 0, "{config}");
+    }
+}
