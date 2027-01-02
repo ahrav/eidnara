@@ -36,6 +36,14 @@ async fn reached(double: &Workspaces, entries: &[(&str, &str)]) -> Bound {
     Bound::reached_by(double, &bind_with_end(&aliases), entries).await
 }
 
+/// [`reached`] under version 3.
+async fn reached_under_3(double: &Workspaces, entries: &[(&str, &str)]) -> Bound {
+    let aliases: Vec<&str> = entries.iter().map(|(alias, _)| *alias).collect();
+    let mut bind = bind_with_end(&aliases);
+    bind.versions = vec![3];
+    Bound::reached_by(double, &bind, entries).await
+}
+
 /// An `end` of the source, or of the binding where there is none.
 pub(super) fn end_request(handle: &str, source: Option<&str>) -> EndRequest {
     EndRequest {
@@ -426,13 +434,21 @@ async fn an_end_that_waited_past_every_deadline_is_worked() {
 }
 
 /// Behind the answer to an `end` of the binding the gateway has what waits under its session taken back, once, on Bind's
-/// own route and ahead of every close, and the next line waits for it. An `end` of an alias takes nothing back. A
-/// serving that is dropped in the call leaves it to the next one. Rejects a gateway that takes back ahead of the answer,
-/// one that closes the route first, and one that forgets what a dropped serving owed.
+/// own route and ahead of every close, and the next line waits for it. An `end` of an alias takes nothing back, and no
+/// `end` of a binding of version 2 does. A serving that is dropped in the call leaves it to the next one. Rejects a gateway
+/// that takes back ahead of the answer, one that closes the route first, one that forgets what a dropped serving owed, and
+/// one that asks no version.
 #[tokio::test]
 async fn an_end_of_the_binding_alone_has_what_waits_taken_back_behind_its_answer() {
     let double = Workspaces::default();
-    let mut bound = reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+    let mut bound = reached(&double, &[("a", "w-a")]).await;
+    let requests = [end(&bound.handle, None), end(&bound.handle, None)];
+    let (_, answers, _) = bound.serve(&requests).await;
+    assert_eq!(answers, [answered("ended"), answered("denied")]);
+    assert_eq!(double.store().taken_back, [], "version 2");
+
+    let double = Workspaces::default();
+    let mut bound = reached_under_3(&double, &[("a", "w-a"), ("b", "w-b")]).await;
     let handle = bound.handle.clone();
     let (_, answers, _) = bound.serve(&[end(&handle, Some("a"))]).await;
     assert_eq!(answers, [answered("ended")]);
@@ -462,7 +478,7 @@ async fn an_end_of_the_binding_alone_has_what_waits_taken_back_behind_its_answer
 #[tokio::test]
 async fn a_gateway_that_could_not_have_what_waits_taken_back_ends_behind_the_answer() {
     let double = Workspaces::default();
-    let mut bound = reached(&double, &[("a", "w-a")]).await;
+    let mut bound = reached_under_3(&double, &[("a", "w-a")]).await;
     double.store().at_take_back = Some(AtClose::EndConnection);
     let requests = [end(&bound.handle, None), find(&bound.handle, &["memory"])];
     let (served, answers, log) = bound.serve(&requests).await;
@@ -478,7 +494,9 @@ async fn an_end_ends_its_routes_on_the_host_and_no_other() {
     let host = ScriptedHost::start();
     *host.script.answer.lock().unwrap() = json!({"state": "dropped"}).to_string();
     let mut gateway = Gateway::new(host.config());
-    let handle = handle_of(&gateway.bind(&bind_with_end(&["a", "b"])).await);
+    let mut bind = bind_with_end(&["a", "b"]);
+    bind.versions = vec![3];
+    let handle = handle_of(&gateway.bind(&bind).await);
     let reach = reach_of(&handle, &[("a", "ws-beta"), ("b", "ws-gamma")]);
     assert_eq!(json!(gateway.reach(&reach).await)["outcome"], "reached");
     let admitted = host.script.admitted.lock().unwrap().clone();

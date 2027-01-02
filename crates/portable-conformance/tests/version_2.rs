@@ -7,13 +7,17 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
+#[path = "own_cases/at_version_3.rs"]
+mod at_version_3;
 mod own_cases;
+
+use at_version_3::{OF_THE_ALIAS, at_version_3};
 
 use portable_conformance::{
     CaptureCallForm, Case, CaseResult, Lacked, Memory, NO_BINDING, Needed, Opened, Provider,
     ProviderError, Quotation, ScriptedProvider, Sent, SentCapture, Speaker, Statement, Step,
     StoreState, Stored, UNWRITTEN_KEY, WriteExpect, WriteStep, fixtures_dir,
-    fixtures_version_2_dir, load_cases, run,
+    fixtures_version_2_dir, fixtures_version_3_dir, load_cases, run,
 };
 use portable_contract::{
     Attribution, Author, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
@@ -33,7 +37,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 101);
+    assert_eq!(own, 89);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -66,7 +70,6 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("capture-failed", capture),
         ("capture-late-result", capture),
         ("capture-second-lease", capture),
-        (TAKEN_BACK, capture),
         ("capture-of-a-transient-source", capture),
         ("capture-of-an-alias", capture),
         (REACHED, capture),
@@ -566,6 +569,12 @@ enum Fault {
     /// An `offer` is answered as on another gateway whose binding has its workspace, principal and host session, where one
     /// is bound: a `reach` marks the three names, and not its binding.
     KeepsAReachForItsNames,
+    /// A `reach` that names a source whose name begins so is denied.
+    DeniesANameThatBegins(&'static str),
+    /// A `write` that holds what version 3 alone defines is `denied`, or a `retire` of an alias that is `denied` is refused as
+    /// one that lacks its `order`.
+    DeniesALaterForm,
+    AsksAnAliasForAnOrder,
 }
 
 #[test]
@@ -612,6 +621,18 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::MapsUnderAnotherHandle, "reach-denied", 9),
         (Fault::MapsWithoutTheWord, "reach-denied", 13),
         (Fault::MapsListedEntriesAlone, "reach-denied", 15),
+        (
+            Fault::DeniesANameThatBegins("host_"),
+            "reach-of-a-host-name",
+            10,
+        ),
+        (
+            Fault::DeniesANameThatBegins("host_references"),
+            "reach-of-a-host-name",
+            11,
+        ),
+        (Fault::DeniesALaterForm, "write-of-a-reference", 4),
+        (Fault::AsksAnAliasForAnOrder, "write-of-a-reference", 7),
         (Fault::TellsAnUnwrittenKey, "sources-not-reached", 15),
         (Fault::ReadsAcrossSources, "sources-not-reached", 23),
         (Fault::FindsUnderAnyHandle, "sources-not-reached", 29),
@@ -1358,6 +1379,14 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         .zip(cases.into_iter().map(|case| (case, false)))
         .filter(|(file, _)| own_cases::holder(file).is_none())
         .collect();
+    // The one case of version 3 that is no reference's.
+    let taken_back = fixtures_version_3_dir().join(TAKEN_BACK);
+    let taken_back = std::fs::read(taken_back.with_extension("json")).expect("the file reads");
+    let taken_back = serde_json::from_slice(&taken_back).expect("the case decodes");
+    cases.insert(
+        dir.join(TAKEN_BACK).with_extension("json"),
+        (taken_back, false),
+    );
     for (fault, file, step) in rows.into_iter().chain(writes) {
         let file = dir.join(file).with_extension("json");
         let (case, has_a_fault) = cases.get_mut(&file).expect("a row names a file");
@@ -3357,6 +3386,33 @@ fn copy_in(workspace: &str, content: &MemoryContent, author: Option<&str>) -> St
     }
 }
 
+/// Version 3 is version 2 with the source `host_references`: each case of version 2 that does not name the source passes
+/// with its Binds at version 3, and each case of version 3 passes beside them. A build that serves versions 1 and 2 alone
+/// serves none of version 3's for want of that version. Rejects a provider, a suite and a loader that hold a rule of
+/// version 2 to that version alone.
+#[test]
+fn version_2s_cases_pass_at_version_3_and_version_3s_beside_them() {
+    let of_version_3 = load_cases(&fixtures_version_3_dir()).expect("the cases load");
+    assert_eq!(of_version_3.len(), 14);
+    let named = OF_THE_ALIAS.map(|file| text_of(file)["name"].clone());
+    let of_version_2 = load_cases(&fixtures_version_2_dir()).expect("the cases load");
+    let of_version_2 = (of_version_2.into_iter()).filter(|case| !named.contains(&json!(case.name)));
+    let mut cases: Vec<Case> = of_version_2.map(at_version_3).collect();
+    assert_eq!(cases.len(), 87);
+    cases.extend(of_version_3.iter().cloned());
+    let report = run(&mut serving_a_write(), &cases, "version 3");
+    for case in &report.cases {
+        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
+    }
+    assert_eq!(Vec::from_iter(report.bound_versions), [1, 3]);
+    let lacks = run(&mut ScriptedProvider::both_versions(), &of_version_3, "2");
+    for case in &lacks.cases {
+        let capability = Lacked::Version { version: 3 };
+        let unserved = CaseResult::NotServed { capability };
+        assert_eq!(case.result, unserved, "{}", case.name);
+    }
+}
+
 fn answered(outcome: ReachOutcome) -> ReachBody {
     ReachBody::Answered { outcome }
 }
@@ -3946,7 +4002,11 @@ impl Provider for Faulty {
         let entries = request.sources.clone();
         let spent =
             |fault| matches!(fault, Fault::SpendsItsReachOnRefusal(n) if n <= self.refusals);
-        if self.fault.is_some_and(spent) {
+        let is_barred = |fault| matches!(fault, Fault::DeniesANameThatBegins(name) if entries.iter().any(|it| it.source.starts_with(name)));
+        if self
+            .fault
+            .is_some_and(|fault| spent(fault) || is_barred(fault))
+        {
             answer.body = answered(ReachOutcome::Denied);
         } else if matches!(answer.body, ReachBody::Refused { .. }) {
             self.refusals += 1;
@@ -4094,6 +4154,18 @@ impl Provider for Faulty {
             let request_id = Some("conformance-1".to_owned());
             let request_id = request_id.filter(|_| !echoes).or(own);
             return Ok(WriteAnswer { request_id, body });
+        }
+        if self.has(Fault::DeniesALaterForm) || self.has(Fault::AsksAnAliasForAnOrder) {
+            let mut answer = self.inner.write(gateway, sent)?;
+            let denied = WriteBody::Answered(WriteOutcome::Denied);
+            let refusal = Refusal::MalformedRequest;
+            let refused = WriteBody::Refused { refusal };
+            if self.has(Fault::DeniesALaterForm) && answer.body == refused {
+                answer.body = denied;
+            } else if self.has(Fault::AsksAnAliasForAnOrder) && answer.body == denied {
+                answer.body = refused;
+            }
+            return Ok(answer);
         }
         if self.has(Fault::AppliesADeniedWrite(self.writes.len())) {
             let statement = match sent.request.form.clone() {

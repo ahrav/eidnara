@@ -536,6 +536,8 @@ pub(crate) async fn answer<D: Daemon>(
                 WriteBody::Refused { refusal } => word(refusal),
                 WriteBody::Answered(outcome) => word(outcome),
             };
+            let binding = gateway.binding(&request.handle).ok();
+            let fault = binding.and_then(|it| request.unfit(it.version()));
             let form = match &request.form {
                 _ if request.source != HOST_REFERENCES_SOURCE => None,
                 WriteForm::Refer(_) => Some("refer"),
@@ -543,7 +545,11 @@ pub(crate) async fn answer<D: Daemon>(
                 _ => None,
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            Ok(Answered { form, ..answered })
+            Ok(Answered {
+                form,
+                fault,
+                ..answered
+            })
         }
         Ok(Request::Capture(request)) => {
             let mut received = start(request.deadline_ms);
@@ -1254,7 +1260,7 @@ mod tests {
         assert_eq!(
             values(&output),
             [
-                json!({"request_id": "b-1", "refusal": "unsupported_version", "versions": [1, 2]}),
+                json!({"request_id": "b-1", "refusal": "unsupported_version", "versions": [1, 2, 3]}),
                 json!({"request_id": "f-1", "refusal": "malformed_request"}),
                 json!({"request_id": "f-2", "results": [], "sources": [{"source": "other", "outcome": "denied"}]}),
             ]

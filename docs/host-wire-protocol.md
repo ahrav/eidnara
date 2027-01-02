@@ -2461,12 +2461,16 @@ ends this way changes no queue row. No model tool sends this call; both plugins 
 With `session` in the place of those members, `{"method":"memory.capture.drop","session_id":…,"session":true}`, it is the
 call of a contract host's gateway that has ended its binding, on a route whose harness is `cli`. Beside `all`, `preview`
 or `through`, with another value than `true` and on a route of another harness it is `invalid_params`. It drops each
-pending source of the route's session in the route's queue, from whichever route it came, as the user's drop does, and
-waits for the capture gate with no bound. With them goes what the process holds of the session: the lease on its
-sources, so that a `memory.capture.submit` under that lease is `stale`, and the readings. Where a claim of another
-session has displaced that lease, the claim goes on; where a claim of this one has displaced another session's, that one
-stands again. Behind it a `memory.capture` of the same route stores nothing and answers `accepted` with no job, also one
-that came ahead of it and is still at work, and no cancellation ends the call. Every other route takes sources as
+pending source that a contract host queued for the route's project, principal and session, from whichever route it came,
+as the user's drop does, and waits for the capture gate with no bound. No source of another harness and none of another
+principal goes, and none counts as ended with its session. With them goes what the process holds of that project,
+principal and session: the lease on its sources, so that a `memory.capture.submit` under that lease is `stale`, the
+readings, and what its routes hold back until a pass. Where a claim of another session has displaced that lease, the claim
+goes on; where a claim of this one has displaced another session's, that one stands again. An answer that waited for the
+claim's end waits no longer. A `memory.capture` of the same project, principal and session that came ahead of the call
+and is still at work, on whichever route, stores nothing and answers `accepted` with no job, and so does each later one on
+the route of the call, unless its memory is off. A call that is sent again on the route behind one that was done drops
+nothing more, and no cancellation ends the call. Every other route takes sources as
 before, those of the same session among them. The answer is `{"state":"dropped"}`, or `store_failed` where the store
 refuses, and then what waits still waits.
 

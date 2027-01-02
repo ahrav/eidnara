@@ -17,8 +17,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     BindRequest, Candidate, FindAnswer, FindRequest, MAX_LINEAGE_BYTES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, REJECTED_APPROACH, ReadAnswer, ReadRequest,
-    Request,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Operation, REJECTED_APPROACH, ReadAnswer,
+    ReadRequest, Request,
 };
 use portable_gateway::{
     ANOTHER_BUILD, Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Matching, Received, Rows,
@@ -26,7 +26,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served_to_tools};
+use super::{ALPHA_SCOPE, after_last, bind_request, handle_of, served_under};
 
 #[path = "host_records_scripted.rs"]
 mod host_records_scripted;
@@ -2341,14 +2341,19 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     assert_eq!(found, answer(vec![], partial("scan_bound")));
 }
 
-/// Binds a workspace at version 2 that allows Find on its memory and on the host's records, with the calls of the Bind
-/// taken. The gateway's scan bound is `scan_bound`.
+/// [`bound_at`] of version 2.
 async fn bound_at_version_2(scan_bound: usize) -> (Fixture, String) {
+    bound_at(2, scan_bound).await
+}
+
+/// Binds a workspace at `version` that allows Find on its memory and on the host's records, with the calls of the Bind
+/// taken. The gateway's scan bound is `scan_bound`.
+async fn bound_at(version: u32, scan_bound: usize) -> (Fixture, String) {
     let mut fixture = Fixture::new();
     fixture.gateway = fixture.gateway.with_scan_bound(scan_bound);
     let request = BindRequest {
         sources: ["memory", "host_records"].map(str::to_owned).to_vec(),
-        ..bind_request("b-1", &[2], "ws-alpha", "p-1")
+        ..bind_request("b-1", &[version], "ws-alpha", "p-1")
     };
     let handle = fixture.bind(&request).await;
     assert_eq!(fixture.calls(), [Call::Open]);
@@ -2379,7 +2384,7 @@ fn answer_behind(ahead: usize, ids: &[&str], report: Value) -> Value {
     answers(results, &[report, of_host(complete())])
 }
 
-/// Under version 2 two memories that one commit wrote as corrections and that hold equally many terms come in the order of
+/// Under versions 2 and 3 two memories that one commit wrote as corrections and that hold equally many terms come in the order of
 /// their keys, which run against their object ids here, in the answer and at the cut. The one lookup names the rows of
 /// the cut and behind them the row equal to the last of them, and the read of the heads names the returned rows alone. At
 /// limit 2 behind a candidate the Find's own cut parts the two, though the source's own row 2 does not. With the second
@@ -2393,14 +2398,21 @@ fn answer_behind(ahead: usize, ids: &[&str], report: Value) -> Value {
 /// behind row `limit` each row of as many terms, or each of as new a commit, reads on behind a page whose rows are settled.
 #[tokio::test]
 async fn two_corrections_of_one_commit_come_in_the_order_of_their_keys() {
+    let (of_version_3, its_handle) = bound_at(3, usize::MAX).await;
     let (fixture, handle) = bound_at_version_2(usize::MAX).await;
     let both = ["max-key", "short-key"];
-    for (limit, ahead, second_at, looked_up, returned) in [
-        (2, 0, 9, &both[..], &["short-key", "max-key"][..]),
-        (1, 0, 9, &both, &["short-key"]),
-        (2, 1, 9, &both, &["short-key"]),
-        (1, 0, 8, &["max-key"], &["max-key"]),
-    ] {
+    let bounds = [(&fixture, &handle), (&of_version_3, &its_handle)];
+    for ((fixture, handle), (limit, ahead, second_at, looked_up, returned)) in
+        bounds.into_iter().flat_map(|bound| {
+            [
+                (2, 0, 9, &both[..], &["short-key", "max-key"][..]),
+                (1, 0, 9, &both, &["short-key"]),
+                (2, 1, 9, &both, &["short-key"]),
+                (1, 0, 8, &["max-key"], &["max-key"]),
+            ]
+            .map(|row| (bound, row))
+        })
+    {
         let rows = vec![
             memory(9, "max-key", "alpha"),
             memory(second_at, "short-key", "alpha"),
@@ -2410,7 +2422,7 @@ async fn two_corrections_of_one_commit_come_in_the_order_of_their_keys() {
             lookup(0, looked_up),
             heads(0, returned),
         ]);
-        let request = behind_candidates(&handle, limit, ahead);
+        let request = behind_candidates(handle, limit, ahead);
         let found = fixture.find(&request).await;
         let expected = answer_behind(ahead, returned, complete());
         assert_eq!(found, expected, "limit {limit}, {ahead} ahead");
@@ -6011,7 +6023,7 @@ async fn tool_session(
 /// answer says of the build.
 fn launched() -> Value {
     json!({"event": "answered", "request_id": "b-1", "outcome": "bound", "duration_us": 0, "wait_us": 0,
-        "mapped": false, "version": 1, "capabilities": served_to_tools(1)})
+        "mapped": false, "version": 1, "capabilities": served_under(1)})
 }
 
 fn called(call: u64, outcome: &str, duration_us: u64, wait_us: u64) -> Value {
@@ -6243,17 +6255,46 @@ async fn a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies() {
     assert!(block == answer, "the first block differs");
 }
 
-/// The tool mode's `memory` alone holds for its launch's Bind and for no later one: behind a launch refused for its
-/// version, one whose text is no Bind and one that its caller dropped while the route opened, a plain Bind of the same
-/// gateway lists both sources and a Find of `host_records` ranks its candidate. A tool server that does not clear the
-/// limit fails behind the text, and a Bind that does not take it fails behind the dropped launch.
+/// A Find of `host_records` alone that came too late for its deadline reads `unavailable` and makes no call, and is told, as
+/// one in time is, that no call carries a record of the source and that a further call searches none, and nothing of a
+/// denied one. Rejects a mode that says so beside `complete` alone.
 #[tokio::test]
-async fn a_plain_bind_behind_a_refused_tool_launch_serves_both_sources() {
+async fn a_late_call_for_the_hosts_records_is_told_that_no_call_sends_one() {
+    let mut fixture = Fixture::new();
+    let bind = BindRequest {
+        sources: vec!["host_records".to_owned()],
+        ..bind_request("b-1", &[2], "ws-alpha", "p-1")
+    };
+    let now = fixture.double.clock.now();
+    let arguments = json!({"query": "alpha", "sources": ["host_records"], "limit": 2});
+    let call = |id, at| tool_call(id, "memory_find", arguments.clone(), at);
+    let arrivals = [call(1, now), call(2, now - Duration::from_secs(9))];
+    let (_, replies, _) = tool_replies_to(&mut fixture, bind, arrivals).await;
+    assert_eq!(fixture.calls(), [Call::Open]);
+    for (reply, report) in replies.iter().zip([complete(), outcome("unavailable")]) {
+        let result = &reply["result"];
+        let report = host_records_scripted::of_host(report);
+        assert_eq!(result["structuredContent"]["sources"], json!([report]));
+        let said = result["content"][1]["text"].as_str().expect("a text");
+        assert!(said.starts_with("`host_records` names"), "{said}");
+        assert!(
+            said.ends_with("a further call searches none either."),
+            "{said}"
+        );
+    }
+}
+
+/// What the tool mode leaves out of its launch's sources it leaves out of no later Bind's: behind a launch refused for its
+/// version, one whose text is no Bind and one that its caller dropped while the route opened, a plain Bind of the same
+/// gateway serves `host_references` and ranks a candidate of `host_records`. A tool server that does not clear the limit
+/// fails behind the text, and a Bind that does not take it fails behind the dropped launch.
+#[tokio::test]
+async fn a_plain_bind_behind_a_refused_tool_launch_serves_the_references() {
     let text = |version| {
         let bind = Request::Bind(bind_request("b-0", &[version], "ws-alpha", "p-1"));
         serde_json::to_value(bind).unwrap()["bind"].to_string()
     };
-    for (text, is_dropped) in [(text(3), false), ("{}".to_owned(), false), (text(1), true)] {
+    for (text, is_dropped) in [(text(4), false), ("{}".to_owned(), false), (text(1), true)] {
         let mut fixture = Fixture::new();
         let pends = Arc::clone(&fixture.double.pends_on_open);
         pends.store(is_dropped, Ordering::SeqCst);
@@ -6275,16 +6316,18 @@ async fn a_plain_bind_behind_a_refused_tool_launch_serves_both_sources() {
         assert_eq!(ended, (!is_dropped).then_some(None), "{text}");
         pends.store(false, Ordering::SeqCst);
         let plain = BindRequest {
-            sources: ["memory", "host_records"].map(str::to_owned).to_vec(),
-            ..bind_request("b-1", &[1], "ws-alpha", "p-1")
+            sources: ["memory", "host_records", "host_references"]
+                .map(str::to_owned)
+                .to_vec(),
+            ..bind_request("b-1", &[3], "ws-alpha", "p-1")
         };
         let bound = serde_json::to_value(fixture.gateway.bind(&plain).await).unwrap();
-        let both = json!([
-            {"source": "memory", "operations": ["find", "read", "capture", "write"]},
-            {"source": "host_records", "operations": ["find"], "candidates": true},
-        ]);
-        assert_eq!(bound["capabilities"], both, "{text}");
+        assert_eq!(bound["capabilities"], served_under(3), "{text}");
         let handle = bound["handle"].as_str().expect("a handle");
+        let binding = fixture.gateway.binding(handle).expect("the binding");
+        for source in ["memory", "host_references"] {
+            assert!(binding.allows(source, Operation::Find), "{text}: {source}");
+        }
         let asked = [("a", "alpha")];
         let request =
             host_records_scripted::carrying(handle, &["host_records"], "alpha", 5, &asked);

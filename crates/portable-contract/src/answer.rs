@@ -9,9 +9,9 @@ use serde_json::{Map, Value};
 use crate::json::{self, Reader, Text};
 use crate::request::{present, word_ok};
 use crate::{
-    CONTRACT_VERSION_2, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
+    HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, MAX_WORK_SYSTEM_BYTES,
-    NAME_BYTES, Operation, WORD_BYTES, WORK_ID_BYTES,
+    NAME_BYTES, Operation, WORD_BYTES, WORK_ID_BYTES, has_rules_of_2,
 };
 
 /// Decodes one answer line, given with or without its line feed; `None` when the line holds [`MAX_LINE_BYTES`]
@@ -39,9 +39,9 @@ use crate::{
 /// A capability entry that is no object, lacks `source` or `operations`, or holds a defined
 /// member with no value of its type, a `candidates` member that is such a string or `null` among them, is dropped
 /// from the capabilities alone, and the answer still decodes. `retention` is a
-/// defined member under version 2 alone, and an unknown one in an answer of another version. An entry of a bound
+/// defined member under versions 2 and 3 alone, and an unknown one in an answer of another version. An entry of a bound
 /// answer's `unsupported` that is no object, that names no operation this crate knows, `infer` among the words it does
-/// not, or that holds no string as its `reason` is dropped in the same way. That member is read under version 2 alone,
+/// not, or that holds no string as its `reason` is dropped in the same way. That member is read under versions 2 and 3 alone,
 /// and one that is no list reads as absent. The decoder compares an entry with neither the Bind nor `capabilities`: a
 /// client that is to know what a binding serves reads the three together.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
@@ -265,10 +265,10 @@ impl Sealed for BindAnswer {
         let (request_id, version, handle) = (request_id?, version?, handle?);
         line.ended().then_some(())?;
         // `version`, which says whether an entry's `retention` is defined, may stand behind the list.
-        let classed = version == CONTRACT_VERSION_2;
+        let classed = has_rules_of_2(version);
         let mut list = Reader::new(capabilities?);
         let capabilities = entries(&mut list, false, |entry| capability(entry, classed))??;
-        // `unsupported` is a member under version 2 alone, so it is read in a pass of its own once the version is known,
+        // `unsupported` is a member under versions 2 and 3 alone, so it is read in a pass of its own once the version is known,
         // and a line of another version may hold anything there.
         let mut unsupported = None;
         if classed {
@@ -831,7 +831,7 @@ pub enum BindBody {
         /// What the binding does not serve though its Bind and `capabilities` both list it. Under version 1 it is empty,
         /// also where the two list an operation that version 2 alone serves, and it does not tell of a `capture` that is
         /// not served since Bind's `sources` lists no `memory`. The derive reads it under every version,
-        /// and [`decode_answer`] under version 2 alone.
+        /// and [`decode_answer`] under versions 2 and 3 alone.
         #[serde(
             default,
             skip_serializing_if = "Vec::is_empty",
@@ -880,7 +880,7 @@ pub struct Capability {
     pub candidates: bool,
     /// The class the answer names, an unknown word read as [`Retention::Durable`]; `None` where it names none, as under
     /// version 1. A client reads it through [`Capability::retention_class`]. [`decode_answer`] reads the member under
-    /// version 2 alone; the derived `Deserialize` of this type sees no version and reads it wherever it stands.
+    /// versions 2 and 3 alone; the derived `Deserialize` of this type sees no version and reads it wherever it stands.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

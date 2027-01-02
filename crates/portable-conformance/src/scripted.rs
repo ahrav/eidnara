@@ -26,7 +26,7 @@
 //! the product's capture's own record; no case of the release states one. It holds no request to its deadline but at a
 //! paused store. It
 //! keeps what each `write` of `memory` that took effect sent, and answers it, sent again, as the first time. The mode of
-//! [`ScriptedProvider::with_write`] serves [`HOST_REFERENCES_SOURCE`] too, whose references it keeps in memory for the
+//! [`ScriptedProvider::with_write`] serves version 3 and its [`HOST_REFERENCES_SOURCE`] too, whose references it keeps in memory for the
 //! principal that handed them in.
 //! `seed` is its test path, and nothing it holds outlives the process.
 
@@ -35,23 +35,24 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    Attribution, Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, Candidate, Capability, CaptureAnswer, CaptureBody, CaptureForm,
-    CaptureOutcome, CaptureRequest, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome,
-    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE,
-    HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed, MemoryContent,
-    NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry, ReachAnswer, ReachBody,
-    ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
-    Request, ResultForm, Retention, RetireForm, Scope, SourceReport, WorkForm, WorkOutcome,
-    WorkResult, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
-    decode_request, expired, has_host_prefix, query_terms, rank,
+    Addition, Attribution, Author, BindAnswer, BindBody, BindRequest, BindingScope,
+    CONTRACT_VERSION, CONTRACT_VERSION_2, Candidate, Capability, CaptureAnswer, CaptureBody,
+    CaptureForm, CaptureOutcome, CaptureRequest, CorrectForm, Coverage, EndAnswer, EndBody,
+    EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
+    HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Label, LeasedWork, MAX_LINEAGE_BYTES,
+    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, Malformed,
+    MemoryContent, NAME_BYTES, OfferForm, Operation, Part, Provenance, PutForm, RankEntry,
+    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, ReferForm, Refusal, Request, ResultForm, Retention, RetireForm, SERVED_VERSIONS,
+    Scope, SourceReport, WorkForm, WorkOutcome, WorkResult, WriteAnswer, WriteBody, WriteForm,
+    WriteOutcome, WriteRequest, choose_version, decode_request, expired, has_rules_of_2,
+    query_terms, rank,
 };
 use serde_json::json;
 
 use crate::case::{
     CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, Quotation, REACH_WORD, Speaker, lacking_inference,
-    lacks_inference, named_by_version_2, takes_form,
+    lacks_inference, named_by, takes_form,
 };
 use crate::provider::{
     Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider,
@@ -248,16 +249,26 @@ impl ScriptedProvider {
         }
     }
 
-    /// The same provider with version 2 and with `write`, over a fresh store: it lists `write` of `memory` for every binding,
+    /// The same provider, which serves version 3 of the contract too. Only [`with_write`](Self::with_write) lists what that
+    /// version adds.
+    #[must_use]
+    pub fn with_version_3(self) -> Self {
+        Self {
+            versions: SERVED_VERSIONS,
+            ..self
+        }
+    }
+
+    /// The same provider with versions 2 and 3 and with `write`, over a fresh store: it lists `write` of `memory` for every binding,
     /// behind what it listed there, and serves it on one of version 2 whose Bind listed `write` and `memory`. A `write` that
     /// took effect leaves a receipt under the memory it wrote to, the binding's principal and its `write_id`, which stands for
     /// as long as the store. The same form, pair and content under them are answered as the first time and write nothing, on
-    /// any gateway and behind a restart, and others are refused with `write_id_reused`. A binding of version 2 lists
+    /// any gateway and behind a restart, and others are refused with `write_id_reused`. A binding of version 3 lists
     /// [`HOST_REFERENCES_SOURCE`] as well, with Find, `write` and the class `reference`: there the `order` of a `refer` tells
     /// one sent again, a `write` leaves no receipt, and what stands and each last order stand behind a restart.
     #[must_use]
     pub fn with_write(self) -> Self {
-        let mut listed = Self::listing(self.capabilities).with_version_2();
+        let mut listed = Self::listing(self.capabilities).with_version_3();
         for memory in listed
             .capabilities
             .iter_mut()
@@ -317,11 +328,12 @@ impl ScriptedProvider {
     }
 
     /// What the provider lists on a binding of the version: for version 2 the sources that the contract names alone, as
-    /// [`both_versions`](Self::both_versions) says, and for version 1 none that version 2 alone defines.
+    /// [`both_versions`](Self::both_versions) says, for version 3 the references too, and for version 1 none that version 3
+    /// alone defines.
     fn listed(&self, version: u32) -> impl Iterator<Item = &Capability> {
         (self.capabilities.iter()).filter(move |of| match version {
             CONTRACT_VERSION => of.source != HOST_REFERENCES_SOURCE,
-            _ => named_by_version_2(&of.source),
+            _ => named_by(version, &of.source),
         })
     }
 
@@ -372,7 +384,7 @@ impl ScriptedProvider {
     fn capturing(&self, gateway: &str, request: &CaptureRequest) -> Option<&Binding> {
         let allowed = |binding: &&Binding| {
             let operation = Operation::Capture;
-            binding.version == CONTRACT_VERSION_2
+            has_rules_of_2(binding.version)
                 && self.serves(binding, MEMORY_SOURCE, operation)
                 && !lacks_inference(&binding.request.operations, operation)
         };
@@ -608,8 +620,9 @@ impl ScriptedProvider {
         let allowed = |binding: &&Binding| {
             binding.takes(REACH_WORD)
                 && !binding.is_reached
-                && (request.sources.iter())
-                    .all(|entry| binding.names(&entry.source) && !has_host_prefix(&entry.source))
+                && (request.sources.iter()).all(|entry| {
+                    binding.names(&entry.source) && !named_by(binding.version, &entry.source)
+                })
         };
         let Some(binding) = self.binding(gateway, &request.handle).filter(allowed) else {
             let outcome = ReachOutcome::Denied;
@@ -740,7 +753,7 @@ impl Binding {
     /// Whether the binding is of version 2 and its Bind's `operations` list the word.
     fn takes(&self, word: &str) -> bool {
         let mut operations = self.request.operations.iter();
-        self.version == CONTRACT_VERSION_2 && operations.any(|listed| listed == word)
+        has_rules_of_2(self.version) && operations.any(|listed| listed == word)
     }
 
     /// Whether Bind's `sources` lists the source and no `end` named it.
@@ -753,9 +766,9 @@ impl Binding {
         self.aliases.get(source).unwrap_or(&self.owner)
     }
 
-    /// The principal whose own rows the binding sees: Bind's, under version 2 alone.
+    /// The principal whose own rows the binding sees: Bind's, under versions 2 and 3.
     fn reader(&self) -> Option<&String> {
-        (self.version == CONTRACT_VERSION_2).then_some(&self.request.principal)
+        has_rules_of_2(self.version).then_some(&self.request.principal)
     }
 }
 
@@ -1099,7 +1112,7 @@ impl Provider for ScriptedProvider {
         let handle = random_hex()?;
         let mut unsupported = lacking_inference(&request.operations);
         unsupported.retain(|entry| {
-            version == CONTRACT_VERSION_2 && self.lists(version, MEMORY_SOURCE, entry.operation)
+            has_rules_of_2(version) && self.lists(version, MEMORY_SOURCE, entry.operation)
         });
         let scope = BindingScope {
             workspace: request.workspace.clone(),
@@ -1117,7 +1130,7 @@ impl Provider for ScriptedProvider {
         (self.store.gateways).insert(gateway.to_owned(), Some(binding));
         // A binding of version 1 names no retention class.
         let named = |of: &Capability| Capability {
-            retention: of.retention.filter(|_| version == CONTRACT_VERSION_2),
+            retention: of.retention.filter(|_| has_rules_of_2(version)),
             ..of.clone()
         };
         let body = BindBody::Bound {
@@ -1173,8 +1186,12 @@ impl Provider for ScriptedProvider {
                     binding.aliases.remove(source);
                 }
                 _ => {
-                    if let Some(binding) = held.take() {
-                        self.store.take_back(&binding.request);
+                    let takes_back = |ended: &Binding| {
+                        // A daemon that is gone by then has done nothing, and its rows stand.
+                        Addition::TakeBack.is_in(ended.version) && !self.store.unavailable
+                    };
+                    if let Some(ended) = held.take().filter(takes_back) {
+                        self.store.take_back(&ended.request);
                     }
                 }
             }
@@ -1210,11 +1227,15 @@ impl Provider for ScriptedProvider {
             let body = WriteBody::Refused { refusal };
             return Ok(WriteAnswer { request_id, body });
         }
-        // As for a Read, `denied` is decided ahead of every row: from the binding and the form alone.
-        let binding = self
-            .binding(gateway, &request.handle)
-            .filter(|binding| self.serves_write(binding, request));
+        let binding = self.binding(gateway, &request.handle);
         let request_id = Some(request.request_id.clone());
+        if binding.is_some_and(|binding| request.unfit(binding.version).is_some()) {
+            let refusal = Refusal::MalformedRequest;
+            let body = WriteBody::Refused { refusal };
+            return Ok(WriteAnswer { request_id, body });
+        }
+        // As for a Read, `denied` is decided ahead of every row: from the binding and the form alone.
+        let binding = binding.filter(|binding| self.serves_write(binding, request));
         let outcome = match binding {
             None => WriteOutcome::Denied,
             Some(binding) if self.is_lost_to(binding) => WriteOutcome::Unavailable,
@@ -1362,7 +1383,9 @@ impl Provider for ScriptedProvider {
                     let freshness = Freshness::Current;
                     Coverage::Complete { freshness }
                 }
-                Some(binding) if source == HOST_REFERENCES_SOURCE => {
+                Some(binding)
+                    if source == HOST_REFERENCES_SOURCE && named_by(binding.version, source) =>
+                {
                     let (coverage, references) = self.references(binding, &request.query);
                     candidates.extend(references.into_iter().map(|entry| (place, entry)));
                     coverage
@@ -1383,16 +1406,6 @@ impl Provider for ScriptedProvider {
             candidates.clear();
             for report in &mut sources {
                 if report.coverage != Coverage::Denied {
-                    report.coverage = Coverage::Unavailable;
-                }
-            }
-        }
-        // Behind the rule of a lost store, which would take this report for a loss and report each source `unavailable`.
-        // Under version 2 a Find with no `candidates` member offers none to search; an empty list says there is none.
-        let of_version_2 = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
-        if of_version_2 && request.candidates.is_none() {
-            for report in &mut sources {
-                if self.takes(&report.source) && report.coverage != Coverage::Denied {
                     report.coverage = Coverage::Unavailable;
                 }
             }
@@ -1680,7 +1693,9 @@ mod tests {
         let mut provider = ScriptedProvider::both_versions().with_write();
         let handle = bound(&mut provider, "g", ["w", "p", "s"], "write");
         let binding = provider.store.gateways.get_mut("g").unwrap();
-        (binding.as_mut().unwrap().request.sources).push(HOST_REFERENCES_SOURCE.into());
+        let binding = binding.as_mut().unwrap();
+        binding.version = portable_contract::CONTRACT_VERSION_3;
+        (binding.request.sources).push(HOST_REFERENCES_SOURCE.into());
         let (key, revision) = ("k".to_owned(), 7);
         let acknowledged = WriteBody::Answered(WriteOutcome::Written { key, revision });
         let (key, revision) = ("k".to_owned(), 7);
@@ -1726,6 +1741,7 @@ mod tests {
             .unwrap()
             .as_mut()
             .unwrap();
+        binding.version = portable_contract::CONTRACT_VERSION_3;
         (binding.request.sources).push(HOST_REFERENCES_SOURCE.into());
         let (key, revision) = ("k".to_owned(), 7);
         for (source, form, outcome) in [

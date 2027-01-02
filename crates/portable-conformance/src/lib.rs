@@ -33,7 +33,9 @@
 //! source it ended is held to reach nothing, and `write` ([`WriteCall`]) and `capture` ([`CaptureCall`]), each of which is
 //! held to `denied` wherever its binding does not allow it, and each later step to the record as a `write` that is `written`
 //! left it. A `write` step can send an earlier one of `memory` that was `written` again ([`AgainCall`]), which is held to the
-//! first answer where its binding allows it and the store stands, or one that met a paused store, which that send settles. A `write` of `host_references` states the host's own key and revision,
+//! first answer where its binding allows it and the store stands, or one that met a paused store, which that send settles.
+//! What this page says of version 2 holds for version 3, whose own cases are those of `host_references`. A `write` of that
+//! source states the host's own key and revision,
 //! and so may a Read; a Find then states the pairs it finds, under [`FindExpect`]'s `references`. The run holds each result
 //! of that source to a pair that stands for its binding's workspace and principal, with no label and no provenance.
 //! A `capture` that asks for work may name the piece it is answered, and a later one hands back what the host's model
@@ -47,14 +49,14 @@
 //! `write`. [`ScriptedProvider::both_versions`] serves those
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
 //! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves a
-//! `write` of `memory` and of `host_references` and `capture` under version 2, those that need none of `select`, `summarize`
+//! `write` of `memory` and `capture` under version 2 and a `write` of `host_references` under version 3, those that need none of `select`, `summarize`
 //! and `edit`; a case of these words holds what Bind's answer
 //! names under `unsupported`
 //! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
 //! case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind [`ThroughClient`], which
 //! carries version 1 alone. A case that
 //! expects a result takes each word of its query as a term, which the contract leaves to the provider, and forty-seven of
-//! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias`, `shared-case-1-ranking-over-host-records` and
+//! the cases of versions 2 and 3 ask more beside. `four-workspaces`, `end-of-an-alias`, `shared-case-1-ranking-over-host-records` and
 //! `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
@@ -189,4 +191,14 @@ pub fn fixtures_dir() -> PathBuf {
 #[must_use]
 pub fn fixtures_version_2_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures-version-2")
+}
+
+/// The directory of this crate's cases of what version 3 of the contract adds, the source `host_references`, which no
+/// release names yet. A case of [`fixtures_version_2_dir`] holds under version 3 too once its Binds offer that version.
+/// [`ScriptedProvider::with_write`] and the gateway of the same commit serve them.
+///
+/// The path is `fixtures-version-3/` of the crate's manifest directory, fixed and unchecked as [`fixtures_dir`]'s is.
+#[must_use]
+pub fn fixtures_version_3_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures-version-3")
 }

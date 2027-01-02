@@ -419,11 +419,12 @@ fn a_write_of_two_forms_or_of_none_is_refused() {
     faults(&none, "out_of_range", None);
 }
 
-/// A `write_id` is required of a `write` of `host_references` too, where it tells nothing, and a `retire` names its `order`
-/// there and for no other source, whose `retire` may not hold a `null` either. Rejects a decoder that reads a missing
-/// `order` as 0, and one that passes over an `order` which the source gives no meaning.
+/// A `write_id` is required of a `write` of `host_references` too, where it tells nothing, and a `retire` may name its
+/// `order` there and for no other source, whose `retire` may not hold a `null` either. Rejects a decoder that passes over
+/// an `order` which the source gives no meaning. Whether a `retire` has to name one turns on the binding's version, which
+/// the decoder does not know.
 #[test]
-fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
+fn a_write_of_a_reference_names_its_write_id_and_a_retire_may_name_its_order() {
     let [.., retire, refer] = write_forms();
     let of =
         |source: &str, form: &str| write(form).replace(r#""memory""#, &format!(r#""{source}""#));
@@ -440,9 +441,7 @@ fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
         refused_with_id(&without);
         faults(&without, "missing_member", Some("write_id"));
     }
-    let unordered = of("host_references", &retire);
-    refused_with_id(&unordered);
-    faults(&unordered, "out_of_range", Some("retire"));
+    decoded(&of("host_references", &retire));
     for source in ["memory", "host_records", "team"] {
         decoded(&of(source, &retire));
         let line = of(source, &ordered("0"));
@@ -455,6 +454,48 @@ fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
         }
     }
     decoded(&of("host_references", &ordered("9007199254740991")));
+}
+
+/// Version 3 alone defines a `refer` and the `order` of a `retire`, and there a `retire` of `host_references` holds one: a
+/// well-formed `write` that holds what its binding's version does not define, or lacks what it asks for, has a fault of the
+/// form. Under version 2 the name is an alias, whose `retire` has none. Rejects a check by the source or by the form
+/// alone, and one that takes a later version for version 3.
+#[test]
+fn a_write_fits_the_version_that_defines_its_form() {
+    let [put, correct, retire, refer] = write_forms();
+    let ordered = retire.replace(r#""revision":0"#, r#""revision":0,"order":0"#);
+    let of = |source: &str, form: &str| {
+        let line = write(form).replace(r#""memory""#, &format!(r#""{source}""#));
+        let Ok(Request::Write(request)) = decode_request(line.as_bytes()) else {
+            panic!("{line}");
+        };
+        request
+    };
+    let references = "host_references";
+    for (source, form, fits) in [
+        ("memory", &put, [true; 4]),
+        ("memory", &correct, [true; 4]),
+        ("memory", &retire, [true; 4]),
+        ("team", &retire, [true; 4]),
+        (references, &retire, [true, true, false, true]),
+        (references, &ordered, [false, false, true, false]),
+        (references, &refer, [false, false, true, false]),
+        ("memory", &refer, [false, false, true, false]),
+    ] {
+        let request = of(source, form);
+        let member = if *form == refer { "refer" } else { "retire" };
+        for (version, fits) in (1..).zip(fits) {
+            let fault = request.unfit(version);
+            assert_eq!(fault.is_none(), fits, "{version}: {source}, {form}");
+            let fault = serde_json::to_value(fault).expect("a fault");
+            let named = (!fits).then_some(member);
+            assert_eq!(
+                fault["member"].as_str(),
+                named,
+                "{version}: {source}, {form}"
+            );
+        }
+    }
 }
 
 /// No member of a `write`, of a form or of its content names an authority: each of these, in each of the three objects,

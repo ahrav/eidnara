@@ -101,6 +101,14 @@ fn bind_of([workspace, principal, session]: [&str; 3]) -> BindRequest {
     }
 }
 
+/// [`bind_of`] under version 3, with `end`.
+fn bind_that_ends(names: [&str; 3]) -> BindRequest {
+    let mut bind = bind_of(names);
+    bind.versions = vec![3];
+    bind.operations.push("end".to_owned());
+    bind
+}
+
 /// A binding on the library's gateway and the host that holds it.
 struct Host {
     gateway: Gateway,
@@ -877,7 +885,43 @@ async fn another_binding_of_the_same_names_hands_back_the_result_of_a_standing_l
     }
 }
 
-/// An `end` of an alias takes back nothing: a part of `user` that waits then is the next piece of the binding. An `end` of
+/// Under version 2 an `end` takes back nothing that was handed in or leased ahead of it. A part of `user` that waits at the `end` of the
+/// binding's one alias is the next piece of that binding, and the lease of that piece, which stands at the `end` of the
+/// whole binding, is settled by a `result` on a new binding of the same names. That binding has reached nothing, and
+/// takes a part of `assistant` that names no source.
+#[tokio::test]
+async fn an_end_under_version_2_takes_back_no_waiting_part_and_no_standing_lease() {
+    let daemon = Daemon::start().await;
+    let names = ["ws-alpha", "p-1", "s-1"];
+    let mut bind = bind_of(names);
+    bind.sources.push("notes".to_owned());
+    bind.operations.extend(["reach", "end"].map(str::to_owned));
+    let mut host = Host::on(daemon.gateway(), &bind).await;
+    let reach = reach_of(&host.handle, &[("notes", "ws-beta")]);
+    let reached = json!(host.gateway.reach(&reach).await);
+    assert_eq!(reached["outcome"], "reached", "{reached}");
+    assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    let ended = host.gateway.end(&end_request(&host.handle, Some("notes")));
+    assert_eq!(json!(ended)["outcome"], "ended");
+    // As the serving loop does ahead of its next line, so the part outlives the close of the alias's route.
+    host.gateway.close_ended().await;
+    let leased = host.work().await;
+    assert_eq!(sources(&leased), [KITE]);
+    let gone = daemon.ended_connections().await;
+    let ended = host.gateway.end(&end_request(&host.handle, None));
+    assert_eq!(json!(ended)["outcome"], "ended");
+    host.gateway.close_ended().await;
+    // The lease outlives the first binding's connection, which the daemon has given up by now.
+    daemon.await_ended_connections(gone + 1).await;
+    let second = Host::bind(&daemon, names).await;
+    assert_eq!(second.hands_back(&leased, &[KITE]).await, "taken");
+    assert_eq!(second.summaries("delta").await, [stated(KITE)]);
+    // The first binding's `reach` marks that binding alone: one of the same names that has reached nothing takes the part.
+    let unnamed = [("a-lamp", "assistant", LAMP)];
+    assert_eq!(second.offer(&unnamed).await, "accepted");
+}
+
+/// Under version 3 an `end` of an alias takes back nothing: a part of `user` that waits then is the next piece of the binding. An `end` of
 /// the whole binding takes back what waits under its names and ends the lease on it. The `result` of that lease is
 /// `expired` on a new binding of the names and stores nothing, no part of it is handed out again, and the part handed in
 /// once more is known and makes no work. A new part does, and the new binding, which has reached nothing, takes one of
@@ -887,9 +931,9 @@ async fn another_binding_of_the_same_names_hands_back_the_result_of_a_standing_l
 async fn an_end_of_the_binding_takes_back_its_waiting_parts_and_their_lease() {
     let daemon = Daemon::start().await;
     let names = ["ws-alpha", "p-1", "s-1"];
-    let mut bind = bind_of(names);
+    let mut bind = bind_that_ends(names);
     bind.sources.push("notes".to_owned());
-    bind.operations.extend(["reach", "end"].map(str::to_owned));
+    bind.operations.push("reach".to_owned());
     let mut host = Host::on(daemon.gateway(), &bind).await;
     let reach = reach_of(&host.handle, &[("notes", "ws-beta")]);
     let reached = json!(host.gateway.reach(&reach).await);
@@ -929,9 +973,7 @@ async fn an_end_of_the_binding_takes_back_its_waiting_parts_and_their_lease() {
 async fn a_part_handed_in_elsewhere_ahead_of_the_act_is_taken_back_and_one_behind_it_is_worked() {
     let daemon = Daemon::start().await;
     let names = ["ws-alpha", "p-1", "s-1"];
-    let mut bind = bind_of(names);
-    bind.operations.push("end".to_owned());
-    let mut ending = Host::on(daemon.gateway(), &bind).await;
+    let mut ending = Host::on(daemon.gateway(), &bind_that_ends(names)).await;
     let other = Host::bind(&daemon, names).await;
     let ended = ending.gateway.end(&end_request(&ending.handle, None));
     assert_eq!(json!(ended)["outcome"], "ended");
@@ -974,9 +1016,7 @@ async fn an_end_takes_back_what_waits_under_its_names_and_nothing_else() {
     assert_eq!(first.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
     let leased = first.work().await;
     assert_eq!(sources(&leased), [LAMP]);
-    let mut bind = bind_of(names);
-    bind.operations.push("end".to_owned());
-    let mut ending = Host::on(daemon.gateway(), &bind).await;
+    let mut ending = Host::on(daemon.gateway(), &bind_that_ends(names)).await;
     ending.ends().await;
     assert_eq!(first.hands_back(&leased, &[LAMP]).await, "expired");
     assert_eq!(first.word(work()).await, "idle");

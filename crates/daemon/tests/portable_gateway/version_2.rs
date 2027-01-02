@@ -1,11 +1,16 @@
-//! What a run of version 2's cases reports on this build, whose gateway lists none of
+//! What a run of the cases of versions 2 and 3 reports on this build, whose gateway lists none of
 //! `select`, `summarize` and `edit`, over the gateway library and over the real build alike.
 
 use std::path::Path;
 
+#[path = "../../../portable-conformance/tests/own_cases/at_version_3.rs"]
+mod at_version_3;
+
+use at_version_3::{OF_THE_ALIAS, at_version_3};
+
 use portable_conformance::{
     Case, CaseReport, CaseResult, Lacked, Needed, NotServed, Provider, Statement,
-    fixtures_version_2_dir, load_cases, run,
+    fixtures_version_2_dir, fixtures_version_3_dir, load_cases, run,
 };
 use portable_contract::Operation;
 use serde_json::{Value, json};
@@ -31,7 +36,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 ) {
     let dir = fixtures_version_2_dir();
     let mut cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 101);
+    assert_eq!(cases.len(), 89);
     cases.extend([
         erases_beside_a_directory(),
         deletes_an_own_memory(),
@@ -65,6 +70,34 @@ pub fn passes_but_for_the_operations_it_does_not_list(
     assert_eq!(report.not_served, unserved);
     assert!(report.passed);
     assert_eq!(Vec::from_iter(report.bound_versions), [1, 2]);
+}
+
+/// Runs version 3's cases, and those of version 2 with their Binds at version 3 but for the files that hold the name of
+/// the references as an alias: each passes, but for the five of [`UNSERVED`]. Rejects a gateway that holds a rule of version
+/// 2 to that version alone.
+pub fn passes_at_version_3(provider: &mut dyn Provider, host_revision: &str) {
+    let dir = fixtures_version_2_dir();
+    let name_of = |file: &str| {
+        let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
+        let case: Value = serde_json::from_str(&text).expect("a case");
+        case["name"].as_str().expect("a case name").to_owned()
+    };
+    let named = OF_THE_ALIAS.map(name_of);
+    let of_version_2 = load_cases(&dir).expect("the cases load").into_iter();
+    let of_version_2 = of_version_2.filter(|case| !named.contains(&case.name));
+    let mut cases: Vec<Case> = of_version_2.map(at_version_3).collect();
+    assert_eq!(cases.len(), 87);
+    let of_version_3 = load_cases(&fixtures_version_3_dir()).expect("the cases load");
+    assert_eq!(of_version_3.len(), 14);
+    cases.extend(of_version_3);
+    let report = run(provider, &cases, host_revision);
+    let unserved = UNSERVED.map(|(file, _)| name_of(file));
+    for case in &report.cases {
+        let is_served = !unserved.contains(&case.name);
+        assert_eq!(case.result == CaseResult::Pass, is_served, "{case:?}");
+    }
+    assert_eq!(report.not_served.len(), UNSERVED.len());
+    assert_eq!(Vec::from_iter(report.bound_versions), [1, 3]);
 }
 
 /// The directory's files have no erase in a workspace with a directory. Here one maps an existing project, which the act
