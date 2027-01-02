@@ -2147,19 +2147,22 @@ describe("doctor OpenCode read-only checks", () => {
             },
             reason: "Leaving conflicts in place: the OpenCode CLI version could not be read",
         },
-        {
-            label: "OpenCode is another release, and the daemon that the file names can have its copy",
+        ...[
+            ["1.19.5", "the daemon's harness closure pins OpenCode"],
+            ["1.14.9", "this OpenCode is older than"],
+        ].map(([version, reason]) => ({
+            label: `OpenCode is ${version}, and the daemon that the file names can have its copy`,
             prepare: (configDir: string) => {
                 writeFileSync(
                     join(configDir, "..", "..", "bin", "opencode"),
-                    "#!/bin/sh\necho 1.19.5\n",
+                    `#!/bin/sh\necho ${version}\n`,
                 );
                 const file = join(configDir, "..", "eidnara", "eidnara.jsonc");
                 const user = parseJsonc(readFileSync(file, "utf-8")) as object;
                 writeJsonc(file, { ...user, host: { connection_file: "/srv/connection.json" } });
             },
-            reason: "Leaving conflicts in place: the daemon's harness closure pins OpenCode",
-        },
+            reason: `Leaving conflicts in place: ${reason}`,
+        })),
     ])("leaves conflicts in place under --force when $label", async ({ prepare, reason }) => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         prepare(configDir);
@@ -2228,6 +2231,18 @@ describe("doctor OpenCode read-only checks", () => {
                 compaction: left,
             });
         }
+        // The comma behind the only key goes with it, or OpenCode would not start any more.
+        const text = (compaction: string) =>
+            `{ "plugin": ["${PLUGIN_ENTRY}"], "compaction": {${compaction} } }\n`;
+        writeFileSync(opencodeConfigPath, text(' "auto": false,'));
+        const { successes, restore } = captureDoctorLog();
+        try {
+            expect(await runDoctor({ force: true })).toBe(1);
+        } finally {
+            restore();
+        }
+        expect(successes).toContain(`Fixed: Took compaction.auto out of ${opencodeConfigPath}`);
+        expect(readFileSync(opencodeConfigPath, "utf-8")).toBe(text(""));
     });
 });
 

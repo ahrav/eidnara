@@ -80,7 +80,12 @@ import {
     spinner,
     text,
 } from "../lib/prompts";
-import { besideRelease, copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
+import {
+    besideRelease,
+    copiedRelease,
+    OPENCODE_MINIMUM_VERSION,
+    storeFromBeforeText,
+} from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
@@ -97,7 +102,6 @@ import {
 } from "./daemon";
 import {
     goesOnWithCopy,
-    OPENCODE_MINIMUM_VERSION,
     QUALIFIED_OPENCODE_VERSION,
     unpinnedOpenCodeMessage,
 } from "./setup-opencode";

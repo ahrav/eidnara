@@ -68,7 +68,12 @@ import { getAvailableModels, getOpenCodeVersion } from "../lib/opencode-helpers"
 import { askPastedText, setPastedText } from "../lib/pasted-text";
 import { type ConfigPaths, detectConfigPaths, getSharedUserConfigPath } from "../lib/paths";
 import { log, type PromptIO, type PromptLog, promptIO } from "../lib/prompts";
-import { besideRelease, copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
+import {
+    besideRelease,
+    copiedRelease,
+    OPENCODE_MINIMUM_VERSION,
+    storeFromBeforeText,
+} from "../lib/runner-copy";
 import { keepResearcher, pickResearcher, standingResearcher } from "../lib/standing-researcher";
 import { escapeControls } from "../lib/terminal-text";
 import {
@@ -84,8 +89,6 @@ import { endSetup, proposedWithoutModelWarning } from "../lib/waiting-extraction
 
 const PLUGIN_NAME = "@eidnara/opencode";
 const DCP_PLUGIN_NAME = "@tarquinen/opencode-dcp";
-/** Mirrors the `@opencode-ai/plugin` peer dependency in `packages/opencode-plugin/package.json`. */
-export const OPENCODE_MINIMUM_VERSION = "1.15.0";
 /** The OpenCode release whose binary the daemon's harness closure pins. */
 export const QUALIFIED_OPENCODE_VERSION: string = productionInputs.harnesses.opencode.version;
 

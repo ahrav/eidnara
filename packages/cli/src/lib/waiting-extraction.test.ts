@@ -232,7 +232,7 @@ describe("what doctor says of messages that wait while the summarizer is off", (
 });
 
 describe("what setup says at its end of a name that Pi alone has", () => {
-    const wordsFor = (harness: "OpenCode" | "Pi") => {
+    const wordsFor = (harness: "OpenCode" | "Pi", more = {}) => {
         const warned: string[] = [];
         const prompts = {
             log: { message: () => {}, warn: (text: string) => warned.push(text) },
@@ -241,7 +241,7 @@ describe("what setup says at its end of a name that Pi alone has", () => {
         const saved = process.env.OPENAI_API_KEY;
         delete process.env.OPENAI_API_KEY;
         try {
-            const file = { history_summarizer: { model: "openai-codex/gpt-6" } };
+            const file = { history_summarizer: { model: "openai-codex/gpt-6" }, ...more };
             endSetup(prompts, file, "Done.", { harness, models: [] }, load(file));
         } finally {
             if (saved !== undefined) process.env.OPENAI_API_KEY = saved;
@@ -260,6 +260,9 @@ describe("what setup says at its end of a name that Pi alone has", () => {
                 /^This shell has no OPENAI_API_KEY\. The daemon asks openai-codex\/gpt-6 /,
             ),
         ]);
+        // A daemon that the file names was started elsewhere. A blank name is none to the daemon and the plugin.
+        const named = (connection_file: string) => wordsFor("Pi", { host: { connection_file } });
+        expect([named("/srv/connection.json").length, named(" ").length]).toEqual([0, 1]);
     });
 });
 

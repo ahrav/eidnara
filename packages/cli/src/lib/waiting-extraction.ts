@@ -152,8 +152,11 @@ export function endSetup(
     const cause =
         document.enabled === false ? undefined : emptyChainCause(document.history_summarizer);
     if (cause === undefined) {
-        // The text as it stands: each switch counts as off for `false` alone, whatever else is written there.
-        const written = document as Parameters<typeof keylessModelNotice>[0];
+        // The text as it stands: each switch counts as off for `false` alone, whatever else is written there. But for the
+        // daemon that it names, which a blank name does not.
+        const written = { ...document, host: loaded.config.host } as Parameters<
+            typeof keylessModelNotice
+        >[0];
         for (const missing of [
             keylessModelNotice(written, process.env, listed.harness),
             uncallableModelWarning(written, listed.harness),

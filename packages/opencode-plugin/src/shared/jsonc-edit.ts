@@ -310,7 +310,10 @@ export function removeJsoncProperty(text: string, path: JSONPath): string {
     const property = findNode(body, path)?.parent;
     const holder = property?.parent;
     if (property === undefined || holder?.type !== "object") return text;
-    return bom + removeEntry(body, holder, holder.children?.indexOf(property) ?? -1);
+    const edited = removeEntry(body, holder, holder.children?.indexOf(property) ?? -1);
+    // OpenCode does not start with a file that it cannot read, so an edit that leaves one is refused ahead of the write.
+    parseDocument(edited);
+    return bom + edited;
 }
 
 /**

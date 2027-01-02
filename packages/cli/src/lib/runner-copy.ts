@@ -11,6 +11,10 @@ import {
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import { compareVersionStrings } from "./version";
+
+/** Mirrors the `@opencode-ai/plugin` peer dependency in `packages/opencode-plugin/package.json`. */
+export const OPENCODE_MINIMUM_VERSION = "1.15.0";
 
 /** A release of a harness as the lock writes it. */
 interface LockedRelease {
@@ -53,8 +57,9 @@ export function copiedRelease(
 
 /**
  * Who folds beside an OpenCode of `version` where the configuration has `asked`. The daemon runs its OpenCode model calls with the
- * pinned release alone, or with its copy of one from before; the daemon behind a `connectionFile` can have a copy that nobody
- * sees from here. `off` says why Eidnara makes no summary, and what brings a compaction back where `directory` has none.
+ * pinned release alone, or with its copy of one from before, which helps no plugin that is below its minimum. The daemon behind
+ * a `connectionFile` can have a copy that nobody sees from here. `off` says why Eidnara makes no summary, and what brings a
+ * compaction back where `directory` has none.
  */
 export function besideRelease(
     asked: FoldAuthority,
@@ -63,9 +68,10 @@ export function besideRelease(
     directory: string,
 ): { authority: FoldAuthority; off?: { offCause: string; offRemedy: string } } {
     const pinned = LOCKED.opencode.version;
-    const isOther = Boolean(version) && version !== pinned && connectionFile === undefined;
-    if (asked.kind !== "eidnara" || !isOther || copiedRelease("opencode", undefined))
+    if (asked.kind !== "eidnara" || !version || version === pinned || connectionFile !== undefined)
         return { authority: asked };
+    const isLoaded = compareVersionStrings(version, OPENCODE_MINIMUM_VERSION) >= 0;
+    if (isLoaded && copiedRelease("opencode", undefined)) return { authority: asked };
     const offCause = `the daemon runs no model call with OpenCode ${version}`;
     const offRemedy = `It is set by ${placeOfAutoOff(directory)}: take it out there, or install opencode-ai@${pinned} with npm`;
     return { authority: { kind: "native", reason: offCause }, off: { offCause, offRemedy } };

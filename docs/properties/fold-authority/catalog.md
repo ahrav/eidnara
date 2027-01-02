@@ -1573,8 +1573,8 @@ document validated by `loadUserTierConfigText`, but where that is Eidnara's and
 the OpenCode found is one with which the daemon runs no model call, native is
 printed with the release as its cause, setup applies no host patch, and
 `doctor --force` takes a `compaction.auto` at `false` out and does no more
-(`setup-opencode-authority.test.ts#a model picked beside another release leaves OpenCode's compaction as it was`,
-`doctor-opencode.test.ts#takes only a compaction.auto that is off out of the files`);
+(`setup-opencode-authority.test.ts` "a model picked beside another release leaves OpenCode's compaction as it was",
+`doctor-opencode.test.ts` "takes only a compaction.auto that is off out of the files");
 an unresolved proposal or project tier writes no host file; a declined repair writes no compaction
 key, warns that the conflicts and OpenCode's compaction settings stay as they
 are, and does not change the authority; while opencode-dcp or one of the three hooks of oh-my-opencode stays, no patch and no

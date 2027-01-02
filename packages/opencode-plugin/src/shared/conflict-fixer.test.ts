@@ -115,6 +115,13 @@ describe("fixConflicts", () => {
         expect(placeOfAutoOff(projectDir)).toBe("the variable OPENCODE_DISABLE_AUTOCOMPACT");
         expect(takeOutAutoOff(projectDir)).toEqual([]);
         delete process.env.OPENCODE_DISABLE_AUTOCOMPACT;
+        // The variable that holds a configuration goes ahead of every file as well, whatever it says.
+        for (const auto of [true, false]) {
+            process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ compaction: { auto } });
+            expect(placeOfAutoOff(projectDir)).toBe("the variable OPENCODE_CONFIG_CONTENT");
+            expect(takeOutAutoOff(projectDir)).toEqual([]);
+        }
+        delete process.env.OPENCODE_CONFIG_CONTENT;
 
         expect(placeOfAutoOff(projectDir)).toBe(`${own} and ${project}`);
         expect(takeOutAutoOff(projectDir)).toEqual([

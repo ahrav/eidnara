@@ -303,6 +303,23 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         );
     });
 
+    // With that copy the daemon makes the summaries, but not for a plugin that OpenCode may not load.
+    it.each([
+        ["99.0.0", { auto: false, prune: false }, "Eidnara folds"],
+        ["1.14.9", undefined, "OpenCode's native compaction folds"],
+    ])("a model picked beside OpenCode %s and a copy from before: compaction %j", async (version, left, folds) => {
+        reportVersion(version);
+        const { sha256 } = productionInputs.harnesses.opencode.closure;
+        const copy = join(managedSubtreePath(getDataDir()), "harness-closures", sha256);
+        mkdirSync(copy, { recursive: true });
+        writeFileSync(join(copy, "manifest.json"), "{}");
+        const answers = version === "1.14.9" ? [true, false, false] : [false, false];
+        const prompts = new ScriptedPrompts(answers, ["model", MODEL]);
+        expect(await runSetup(false, { io: prompts })).toBe(0);
+        expect(readJson(opencodeConfig).compaction).toEqual(left);
+        expect(prompts.transcript()).toContain(`Fold authority: ${folds}`);
+    });
+
     it("a_store_from_before_is_named_with_its_place_and_day", async () => {
         const run = async () => {
             const prompts = new EnterPrompts();
@@ -548,9 +565,10 @@ describe("runSetup derives the fold authority from the proposed document", () =>
     // That daemon folds or it does not. Where nobody wrote a word, the plugin finds out, and OpenCode compacts else.
     it.each([
         ["nobody wrote", undefined, []],
+        ["nobody wrote, below the plugin's minimum", undefined, [], "1.14.9"],
         ["is on, by a yes to the repair", { auto: true }, [true]],
-    ])("a model picked beside another release and a daemon that the user's file names turns no compaction off unasked: one that %s", async (_which, before, repair) => {
-        reportVersion("1.19.5");
+    ])("a model picked beside another release and a daemon that the user's file names turns no compaction off unasked: one that %s", async (_which, before, repair, version = "1.19.5") => {
+        reportVersion(version);
         writeFileSync(eidnaraConfig, '{ "host": { "connection_file": "/srv/connection.json" } }');
         writeFileSync(opencodeConfig, JSON.stringify({ compaction: before }));
         const prompts = new ScriptedPrompts([true, false, false, ...repair], ["model", MODEL]);

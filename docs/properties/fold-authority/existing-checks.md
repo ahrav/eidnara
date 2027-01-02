@@ -234,8 +234,8 @@ warning.
 | "a failure between the two writes reports the read-back of both files" | `packages/cli/src/commands/setup-opencode-authority.test.ts:465` | FA-N08 | #900 (#854); #904 (#856) | unaudited |
 | "reports the fold authority and repairs a native-folds auto=false without a registered plugin" | `packages/cli/src/commands/doctor-opencode.test.ts:359` | FA-N08, FA-N07, FA-E13 | #900 (#854); #904 (#856) | unaudited |
 | "turns auto back on under native folds and leaves DCP, which is no conflict there" | `packages/cli/src/commands/doctor-opencode.test.ts:398` | FA-N08, FA-E13 | #900 (#854); #904 (#856) | unaudited |
-| `it.each` "takes only a compaction.auto that is off out of the files beside OpenCode %s" | `packages/cli/src/commands/doctor-opencode.test.ts#takes only a compaction.auto` | FA-N08 | #1324 | unaudited |
-| `it.each` "a model picked beside another release leaves OpenCode's compaction as it was: one that %s" | `packages/cli/src/commands/setup-opencode-authority.test.ts#a model picked beside another release` | FA-N08 | #1324 | unaudited |
+| `it.each` "takes only a compaction.auto that is off out of the files beside OpenCode %s" | `packages/cli/src/commands/doctor-opencode.test.ts` | FA-N08 | #1324 | unaudited |
+| `it.each` "a model picked beside another release leaves OpenCode's compaction as it was: one that %s" | `packages/cli/src/commands/setup-opencode-authority.test.ts` | FA-N08 | #1324 | unaudited |
 | "treats a configuration that does not load as unresolved and leaves host settings alone" | `packages/cli/src/commands/doctor-opencode.test.ts:441` | FA-N08 | #900 (#854); #904 (#856) | unaudited |
 
 ## Categories with no checks
