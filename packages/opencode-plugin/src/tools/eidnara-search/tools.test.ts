@@ -261,6 +261,21 @@ describe("createEidnaraSearchTools", () => {
         expect(harness.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
     });
 
+    it("finds the memory that a question in Japanese asks about, by the pairs of its letters", async () => {
+        const harness = kernelHarness();
+        seed(harness.kernel, OBJECT_A, "テストは必ず桜サーバーで実行してください。");
+        seed(harness.kernel, OBJECT_B, "配布は毎週木曜日に行う。");
+        const query = "テストはどのサーバーで実行しますか";
+        const result = await executeEidnaraSearch(harness.deps, { query, limit: 5 }, toolContext());
+        if (result.status !== "complete") throw new Error(result.text);
+        // The question is one run of letters. Of its eleven pairs the first memory holds ten, all but `のサ`, and
+        // the second none; kept whole, the question stands in neither.
+        expect(result.prePack.map((entry) => [entry.objectId, entry.score])).toEqual([
+            [OBJECT_A, 10 / 11],
+        ]);
+        expect(result.text).not.toContain("ask again with fewer words");
+    });
+
     it("clamps an over-cap limit to the route's 32 results instead of rejecting", async () => {
         const harness = kernelHarness();
         seedMany(harness.kernel, 60, (index) => `Clamped probe ${index}.`);
