@@ -522,10 +522,12 @@ async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
 
     let calls = Arc::new(AtomicUsize::new(0));
     let asks = Arc::new(AtomicUsize::new(0));
+    let lookups = Arc::new(AtomicUsize::new(0));
     let seam = Counting {
         wire: Wire::at(&daemon.fixture.connection_file()),
         calls: Arc::clone(&calls),
         asks: Arc::clone(&asks),
+        lookups: Arc::clone(&lookups),
     };
     let mut gateway = Gateway::with_daemon(daemon.config(), seam);
     let handle = handle_of(
@@ -576,6 +578,10 @@ async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
         calls.swap(0, Ordering::SeqCst) >= 3,
         "a scan, a lookup and a read"
     );
+    assert!(
+        lookups.load(Ordering::SeqCst) >= 1,
+        "a Find looks its result up"
+    );
     assert_eq!(
         asks.load(Ordering::SeqCst),
         0,
@@ -606,11 +612,12 @@ async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
 }
 
 /// The fixture daemon's seam, counting the reads and lookups sent through it, and among them the lookups that ask for
-/// `head_hidden`.
+/// `head_hidden` and those that do not.
 struct Counting {
     wire: Wire,
     calls: Arc<AtomicUsize>,
     asks: Arc<AtomicUsize>,
+    lookups: Arc<AtomicUsize>,
 }
 
 impl Seam for Counting {
@@ -642,6 +649,7 @@ impl Seam for Counting {
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        self.lookups.fetch_add(1, Ordering::SeqCst);
         self.wire.chain(route, ids, limit).await
     }
 
@@ -670,6 +678,7 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
         wire: Wire::at(&daemon.fixture.connection_file()),
         calls: Arc::clone(&calls),
         asks: Arc::default(),
+        lookups: Arc::default(),
     };
     let mut narrow = Gateway::with_daemon(config.clone(), counting());
     let find_only = portable_contract::BindRequest {

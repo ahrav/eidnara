@@ -414,9 +414,10 @@ pub trait Daemon: Sync {
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
     /// [`Daemon::chain`] with the request's members `"head_hidden": true`, which asks the daemon to report each live head
-    /// that the explicit-search surface serves no row of, and `"scopes_tested": true`, which asks it to say where a scope
-    /// that can hold a row of the route's reader does not load. Read alone asks. The default sends [`Daemon::chain`], whose
-    /// answer reports no head as hidden and no scope, so a Read through it reads each live head.
+    /// that the explicit-search surface serves no row of, but one whose id the redactor flags, and `"scopes_tested": true`,
+    /// which asks it to say where a scope that can hold a row of the route's reader does not load. Read alone asks. The
+    /// default sends [`Daemon::chain`], whose answer reports no head as hidden and no scope, so a Read through it reads
+    /// each live head, as a Read reads a hidden head whose id the redactor flags.
     fn chain_saying_hidden(
         &self,
         route: &Self::Route,

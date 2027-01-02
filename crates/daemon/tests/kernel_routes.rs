@@ -10657,6 +10657,9 @@ async fn a_served_head_whose_id_the_redactor_flags_is_disputed() {
     let ids = [flagged, "decision-object-1", gone];
     let told = daemon.chain_asking(&ids, "head_hidden", json!(true)).await;
     assert_eq!(String::from_utf8(told).unwrap(), FLAGGED_LABELED_RETIRED);
+    // The request that does not ask is answered in the same bytes.
+    let plain = daemon.chain_bytes(&ids).await;
+    assert_eq!(String::from_utf8(plain).unwrap(), FLAGGED_LABELED_RETIRED);
     daemon.handler.shutdown().await.unwrap();
 }
 
