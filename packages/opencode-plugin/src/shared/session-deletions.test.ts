@@ -145,6 +145,14 @@ describe("deletions the daemon has not confirmed", () => {
         expect(client.deleted()).toEqual(["linked"]);
         expect([readdirSync(beside), readdirSync(moved)]).toEqual([[], ["hers.json"]]);
 
+        // A session that is held for a deletion noted beside the link is let go once that is confirmed, though the link stands.
+        await deleteWhileOff("held");
+        const held = openDeletionOf(daemon(), "held");
+        expect(held?.sessionId).toBe("held");
+        expect(openDeletionOf(daemon(), "held", held)).toEqual(held);
+        await resendDeletions(daemon());
+        expect(openDeletionOf(daemon(), "held", held)).toBeUndefined();
+
         // The link is gone again, and what was noted beside it meanwhile is sent all the same.
         await deleteWhileOff("before-the-link-goes");
         rmSync(own);
@@ -172,20 +180,21 @@ describe("deletions the daemon has not confirmed", () => {
         const own = join(getEidnaraStorageDir(), "deletions");
         await deleteWhileOff("known");
         const [name = ""] = readdirSync(own);
-        const last = JSON.parse(readFileSync(join(own, name), "utf-8"));
+        const last = openDeletionOf(daemon(), "known");
+        expect(last?.sessionId).toBe("known");
         const moved = join(project, "disk");
         renameSync(own, moved);
         leaveLink(own, moved);
         writeFileSync(join(moved, name), "{}");
-        expect(openDeletionOf(daemon(), "known", last)).toEqual(last);
+        expect(openDeletionOf(daemon(), "known", last)).toBe(last);
         expect(readdirSync(moved)).toEqual([name]);
         // As of a directory that cannot be read, a deletion of any project can be noted there, and what stands behind the
         // link, or whether anything does, says nothing of it.
         rmSync(join(moved, name));
-        expect(openDeletionOf(daemon(), "known", last)).toEqual(last);
+        expect(openDeletionOf(daemon(), "known", last)).toBe(last);
         expect(isDeletionOpen(daemon(), project)).toBe(true);
         rmSync(moved, { recursive: true });
-        expect(openDeletionOf(daemon(), "known", last)).toEqual(last);
+        expect(openDeletionOf(daemon(), "known", last)).toBe(last);
         expect(isDeletionOpen(daemon(), project)).toBe(true);
     });
 

@@ -546,15 +546,13 @@ const OPENED_AS_OWN = [
     `${OWN}/model_execution/cwd`,
 ];
 
-const inStores = (name: string): string => `${STORES}/${name}`;
+const stored = (name: string): string => `${STORES}/${name}`;
 /** The directories that a plugin makes and uses itself, behind the two above them. A link at one leaves what it holds out, and refuses no daemon. */
 const OF_A_PLUGIN = [
     OWN,
     STORES,
-    ...["opened-pi", "deletions", "deletions-here", "model-context-limits", "notices"].map(
-        inStores,
-    ),
-    inStores("rpc"),
+    ...["opened-pi", "deletions", "deletions-here", "model-context-limits", "notices"].map(stored),
+    stored("rpc"),
 ];
 
 /** Where a link keeps a store of a running daemon from opening, by the reason of each store that did not open. */
@@ -654,10 +652,8 @@ export function pluginLink(dataRoot: string): string | undefined {
     // By the name that `rpcPortDir` gives a project's directory. Another entry is nobody's.
     const isProjects = (name: string): boolean => /^[0-9a-f]{16}$/.test(name);
     try {
-        const projects = link
-            ? []
-            : readdirSync(join(dataRoot, inStores("rpc"))).filter(isProjects);
-        const places = projects.map((name) => inStores(`rpc/${name}`));
+        const projects = link ? [] : readdirSync(join(dataRoot, stored("rpc"))).filter(isProjects);
+        const places = projects.map((name) => stored(`rpc/${name}`));
         return link ?? linkObstacle(dataRoot, places);
     } catch {
         return undefined;

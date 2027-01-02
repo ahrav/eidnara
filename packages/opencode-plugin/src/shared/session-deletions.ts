@@ -141,6 +141,9 @@ function removeNote(file: string): void {
     }
 }
 
+/** The directory that each deletion was read in. */
+const readIn = new WeakMap<Deletion, string>();
+
 /** The deletion noted in `file`. A file that is gone or cannot be read now gives none, and one that holds no deletion, or
  * another one than its name says, goes. */
 function readNote(file: string): Deletion | undefined {
@@ -161,8 +164,9 @@ function readNote(file: string): Deletion | undefined {
             (note.store === undefined || typeof note.store === "string")
         ) {
             const { sessionId, projectRoot, notedAt, store } = note;
-            if (noteNames({ sessionId, store, projectRoot }).includes(basename(file)))
-                return { sessionId, projectRoot, notedAt, store };
+            const read = { sessionId, projectRoot, notedAt, store };
+            readIn.set(read, dirname(file));
+            if (noteNames(read).includes(basename(file))) return read;
         }
     } catch {
         // The line below says so.
@@ -223,9 +227,10 @@ const isOpenOf = (client: DeletingClient, sessionId: string) => (note: Deletion)
  * arrive. A note that cannot be read is no session's, but for the `last` one that was read of this session: that stays open
  * while its file stands and cannot be read. */
 export function openDeletionOf(client: DeletingClient, sessionId: string, last?: Deletion) {
-    // By its own names, where the directory cannot be listed.
+    // By its own names where it was read, as that directory cannot always be listed.
     const names = last ? noteNames(last) : [];
-    const files = notesDirectories().flatMap((own) => names.map((name) => join(own, name)));
+    const own = last && readIn.has(last) ? [readIn.get(last) ?? ""] : notesDirectories();
+    const files = own.flatMap((place) => names.map((name) => join(place, name)));
     const again = files.flatMap((file) => readNote(file) ?? [])[0];
     const isUnread = !again && files.some((file) => touchedAt(file) !== undefined);
     const known = [...readNotes(), ...[...underWay].map((out) => out.deletion)];

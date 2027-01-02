@@ -266,11 +266,8 @@ export function isBehindLink(storage: string, ...names: string[]): boolean {
 
 /** That directory, or an error where it {@link isBehindLink}. */
 export function ownDirectory(storage: string, ...names: string[]): string {
-    if (isBehindLink(storage, ...names))
-        throw new Error(
-            "a link stands for one of Eidnara's directories, as `eidnara doctor` shows",
-        );
-    return path.join(storage, ...names);
+    if (!isBehindLink(storage, ...names)) return path.join(storage, ...names);
+    throw new Error("a link stands for one of Eidnara's directories, as `eidnara doctor` shows");
 }
 
 /**
