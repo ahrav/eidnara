@@ -31,6 +31,7 @@ import {
 import {
     configureManagedDemandStart,
     configurePrincipal,
+    configureUnreadList,
     createLazyManagedDemandStart,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { setHarness } from "@eidnara/opencode/shared/harness";
@@ -70,8 +71,10 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
                 unreadUserFile: unreadAtStart,
                 registrationPromptSurface,
                 withholdsResults,
+                unreadTransientTools,
             } = loadPiConfig({ cwd: startRoot });
             configurePrincipal(person);
+            configureUnreadList(unreadTransientTools?.shown);
 
             registerEidnaraTools(pi, {
                 kernelClient: createPiKernelClientResolver(

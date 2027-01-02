@@ -1,9 +1,11 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import { resolveEidnaraUserConfigPath } from "../../config/config-paths";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
 import type { CaptureQueue } from "../../shared/capture-queue";
 import { getDataDir } from "../../shared/data-path";
+import { isOneUserConfig, parseDaemonFoldAuthority } from "../../shared/fold-authority-status";
 import { getHarness } from "../../shared/harness";
 import {
     AdmissionClass,
@@ -119,6 +121,7 @@ const ROUTE_OPEN_RETRY_BASE_MS = 100;
 const ROUTE_OPEN_RETRY_CAP_MS = 2_000;
 /** How long an opening of a route waits and begins tries, whoever waits for it. A try that is written goes on past it, to the end of the time that the client gives each try from its start. */
 const ROUTE_OPENING_BUDGET_MS = 30_000;
+const OTHER_USER_FILE_CODE = "transient_tools_unread";
 /** How long the next route of a session waits for the close of the one that it replaces, whose requests can take longer. */
 const REPLACED_ROUTE_WAIT_MS = 500;
 
@@ -156,6 +159,8 @@ export interface ManagedDemandStart {
     reportRefusedRoot?: (obstacle?: string) => void;
     /** Reports that the daemon the user's connection file names is of another build. A managed one is judged by the start check. */
     reportForeignDaemon?: () => void;
+    /** Reports that the daemon goes by another file, where `line` says that the user's list of transient tools cannot be read in this process's own. */
+    reportOtherUserFile?: (line: string, theirs: string | undefined) => void;
     /** Reports that the user's connection file is not there. A file that is refused, or whose daemon is gone, is no such case. */
     reportAbsentConnectionFile?: (file: string) => void;
 }
@@ -198,6 +203,7 @@ export interface LazyManagedDemandStartOptions {
     /** The caller invokes `onStorageUnavailable` only when the daemon reports storage as `unavailable`. */
     onStorageUnavailable?: () => void;
     onForeignDaemon?: () => void;
+    onOtherUserFile?: (line: string, theirs: string | undefined) => void;
     onAbsentConnectionFile?: (file: string) => void;
     /** Receives the {@link networkNotice} of a daemon that reaches the providers by another way than this process. */
     onNetworkNotice?: (notice: string) => void;
@@ -207,6 +213,7 @@ export interface LazyManagedDemandStartOptions {
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
 let configuredPerson: NamedPerson | undefined;
+let unreadList: string | undefined;
 
 /** The providers that a route claims as called elsewhere: those in `addresses`, and each one while these are not known. */
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
@@ -510,6 +517,7 @@ export function createLazyManagedDemandStart(
         options.onRefusal?.(reason, remediation, undefined, "unavailable", obstacle);
     };
     start.reportForeignDaemon = () => options.onForeignDaemon?.();
+    start.reportOtherUserFile = (...told) => options.onOtherUserFile?.(...told);
     start.reportAbsentConnectionFile = (file) => options.onAbsentConnectionFile?.(file);
     return start;
 }
@@ -524,6 +532,11 @@ export function configureManagedDemandStart(demandStart: ManagedDemandStart | un
  */
 export function configurePrincipal(person: NamedPerson | undefined): void {
     configuredPerson = person;
+}
+
+/** Gives the loader's line on the user's list of transient tools, where that cannot be read, for each route that this process opens from now on. */
+export function configureUnreadList(line: string | undefined): void {
+    unreadList = line;
 }
 
 function errorChainSome(
@@ -1722,7 +1735,9 @@ export class HostModuleTransport {
                     assertWanted();
                 }
             }
+            const opened = { ...connection, route, routeKey, projectRoot, person };
             try {
+                await this.assertOneUserFile(opened, sessionId, budget);
                 assertWanted();
             } catch (error) {
                 // The next opening waits for this one's end, and so for the close: until it is written, or half a second.
@@ -1737,7 +1752,7 @@ export class HostModuleTransport {
                 person,
             });
             this.reportAnswer(client, route, shown.addresses);
-            return { ...connection, route, routeKey, projectRoot, person };
+            return opened;
         })();
         this.routeOpenings.set(routeKey, routeOpening);
         const promise = routeOpening.promise;
@@ -1747,9 +1762,9 @@ export class HostModuleTransport {
                 // Its waiters can have left, and no call would let go of a client that has met a daemon which no start check
                 // named. It keeps a place there that the next start check can need.
                 const code = errorCodeOf(error);
-                if (code === "incompatible_daemon" && generation === this.connectionGeneration)
-                    this.beginBackoff(error);
-                if (code === DAEMON_GENERATION_CHANGED_CODE || code === "incompatible_daemon")
+                const isOfNoUse = code === "incompatible_daemon" || code === OTHER_USER_FILE_CODE;
+                if (isOfNoUse && generation === this.connectionGeneration) this.beginBackoff(error);
+                if (code === DAEMON_GENERATION_CHANGED_CODE || isOfNoUse)
                     void this.letGoAfter(error, connection);
             })
             .finally(() => {
@@ -2315,6 +2330,25 @@ export class HostModuleTransport {
         if (this.connectionOrigin === "explicit") this.demandStart?.reportForeignDaemon?.();
         throw Object.assign(new Error(`no route was asked for: ${verdict.detail}`), {
             code: verdict.reason,
+        });
+    }
+
+    /**
+     * Where the list of transient tools cannot be read in this process's user file, refuses a new route to a daemon that goes
+     * by another one. By its own file that daemon would keep the results that the loader's line says nobody keeps. Nothing was handed in by then: the status is the first request on the route. A daemon that gives no status yet
+     * says nothing of its file, so the call fails and the next one asks again.
+     */
+    private async assertOneUserFile(opened: EnsuredRoute, session_id: string, budget: Deadline) {
+        const line = unreadList;
+        if (line === undefined) return;
+        const body = { method: "session.status", session_id };
+        const status = await this.requestUntil(opened, body, budget, undefined);
+        const summary = isRecord(status) ? status.summary : undefined;
+        const theirs = parseDaemonFoldAuthority(summary).userConfigPath;
+        if (isOneUserConfig(theirs, resolveEidnaraUserConfigPath())) return;
+        this.demandStart?.reportOtherUserFile?.(line, theirs);
+        throw Object.assign(new Error("no route stands: the daemon goes by another user's file"), {
+            code: OTHER_USER_FILE_CODE,
         });
     }
 

@@ -196,6 +196,12 @@ function configRoot(path: string): string {
     return physicalIdentityPath(root) ?? root;
 }
 
+/** Whether the daemon goes by the user's file of this process: the two lie in one directory, however each is spelled. A path that is not known is another one. */
+export function isOneUserConfig(theirs: string | undefined, own: string | undefined): boolean {
+    // Most often the two are spelled alike, and a sidebar asks at each poll.
+    return !!theirs && !!own && (theirs === own || configRoot(theirs) === configRoot(own));
+}
+
 function pendingStep(reason: string): string {
     if (reason.startsWith("another binding is open")) return RESTART_OTHER_INSTANCES_STEP;
     if (reason.startsWith("the summarizer is busy")) {
@@ -235,9 +241,7 @@ export function foldAuthorityStatus(
     const rootMismatch =
         daemon.userConfigPath !== undefined &&
         plugin.userConfigPath !== undefined &&
-        // Most often the two are spelled alike, and a sidebar asks at each poll.
-        daemon.userConfigPath !== plugin.userConfigPath &&
-        configRoot(daemon.userConfigPath) !== configRoot(plugin.userConfigPath);
+        !isOneUserConfig(daemon.userConfigPath, plugin.userConfigPath);
     const warnings: string[] = [];
     const labels: string[] = [];
     if (pending) {

@@ -30,6 +30,7 @@ import {
 import {
     configureManagedDemandStart,
     configurePrincipal,
+    configureUnreadList,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
@@ -112,6 +113,10 @@ const lazyDemandStart = createLazyManagedDemandStart({
     onForeignDaemon: () => {
         isWithoutDaemon = true;
         startRefusals.foreignDaemon();
+    },
+    onOtherUserFile: (...told) => {
+        isWithoutDaemon = true;
+        startRefusals.otherUserFile(...told);
     },
     onAbsentConnectionFile: (file) => {
         isWithoutDaemon = true;
@@ -255,6 +260,7 @@ const server: Plugin = async (ctx) => {
     const read = loadedPluginConfig.sources.userConfig;
     if (read !== "project-file-io-error" && read !== "project-file-parse-error")
         configurePrincipal(loadedPluginConfig.person);
+    configureUnreadList(loadedPluginConfig.unreadTransientTools);
     logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,

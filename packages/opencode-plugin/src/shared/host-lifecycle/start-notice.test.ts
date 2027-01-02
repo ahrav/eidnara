@@ -631,6 +631,34 @@ describe("managed start notice", () => {
         expect(seen[0]).toContain("host.connection_file names is of another build");
     });
 
+    // Rejects a notice whose step a toast cuts off behind two long paths, one for the other harness, one that leaves the cause or
+    // the daemon's file out, and a log line that names a path.
+    it("announces a daemon that goes by another user's file once, the step ahead of the two files", () => {
+        const own = `/home/mirel/${"own/".repeat(60)}eidnara.jsonc`;
+        const line = `${own}: /retention is not an object, so retention.transient_tools cannot be read and more`;
+        for (const [harness, name] of [
+            ["pi", "Pi"],
+            ["opencode", "OpenCode"],
+        ] as const) {
+            const announcer = createStartRefusalAnnouncer(() => ({}), harness);
+            const seen: unknown[][] = [];
+            announcer.listen((...told) => seen.push(told));
+            announcer.otherUserFile(line, "/srv/eidnara/eidnara.jsonc");
+            announcer.otherUserFile(line, undefined);
+            expect(seen).toHaveLength(1);
+            const [notice, logged, isWithoutDaemon] = seen[0] as [string, string, boolean];
+            expect(notice.slice(0, 512)).toContain(`Repair your file, then restart ${name}.`);
+            expect(notice).toEndWith(
+                `${own}: /retention is not an object. The daemon's: /srv/eidnara/eidnara.jsonc.`,
+            );
+            expect(logged).not.toContain("/");
+            expect(isWithoutDaemon).toBe(true);
+        }
+        const unnamed = createStartRefusalAnnouncer(() => ({}), "pi");
+        unnamed.otherUserFile(line, undefined);
+        unnamed.listen((notice) => expect(notice).toEndWith("its status does not name it."));
+    });
+
     it("tells a damaged package behind the daemon of another install, though both have one reason", () => {
         const announcer = createStartRefusalAnnouncer(() => ({}), "pi");
         const seen: string[] = [];

@@ -117,6 +117,7 @@ describe("plugin factory with a config file that holds an unknown key", () => {
 
     test("the user's principal, and no project's, is the one the instance's routes name", async () => {
         const principalSpy = spyOn(moduleTransport, "configurePrincipal");
+        const unreadListSpy = spyOn(moduleTransport, "configureUnreadList");
         try {
             writeConfig(join(directory, ".eidnara", "eidnara.jsonc"), { principal: "mallory" });
             const server = await freshPluginServer();
@@ -146,6 +147,9 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             const beside = await server({ directory, client: fakeClient().client });
             await disposeInstance(beside, directory);
             expect(principalSpy).toHaveBeenCalledTimes(2);
+            // Each of those two gives its transport the line on the list, which cannot be read either.
+            const line = expect.stringContaining(`${userFile}: `);
+            expect(unreadListSpy.mock.calls.flat()).toEqual([undefined, undefined, line, line]);
 
             // So does a refused instance.
             const configPath = writeConfig(join(configHome, "eidnara", "eidnara.jsonc"), {
@@ -160,7 +164,9 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             ]);
         } finally {
             principalSpy.mockRestore();
+            unreadListSpy.mockRestore();
             moduleTransport.configurePrincipal(undefined);
+            moduleTransport.configureUnreadList(undefined);
         }
     });
 

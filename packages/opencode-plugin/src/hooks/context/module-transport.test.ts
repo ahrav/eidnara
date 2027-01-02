@@ -69,6 +69,7 @@ import {
     buildManagedStartupEnvelope,
     configureManagedDemandStart,
     configurePrincipal,
+    configureUnreadList,
     createHostModuleClient,
     createLazyManagedDemandStart,
     HostModuleTransport,
@@ -603,6 +604,89 @@ describe("the connection of one process", () => {
                 { ...plain, session: "named", principal: "Jos\u{e9} Jose\u{301} " },
             ]);
         });
+    });
+
+    // Rejects a transport that hands a request in ahead of the question or behind another file, one that takes a file that is not
+    // named for its own, one that compares the two paths as text, one that takes a daemon that is still starting for one
+    // with another file, and one that asks where the list can be read.
+    test("where the list of transient tools cannot be read, a route stands only to a daemon that goes by the same user's file", async () => {
+        const home = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-list-")));
+        const link = `${home}-link`;
+        symlinkSync(home, link);
+        mkdirSync(join(home, "eidnara"));
+        const origXdg = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = home;
+        const line = `${home}/eidnara/eidnara.jsonc: /retention is not an object, so `;
+        const by = (path: string) => ({
+            summary: `fold authority native; user config ${path}; session s (last active never): 0`,
+        });
+        const starting = new HostCallError("terminal", "the store opens", "store_unavailable");
+        try {
+            for (const [unread, answers, outcome] of [
+                [undefined, [], ["call"]],
+                [line, [by(`${home}/eidnara/eidnara.jsonc`)], ["status", "call"]],
+                [line, [by(`${link}/eidnara/eidnara.json`)], ["status", "call"]],
+                [
+                    line,
+                    [by("/elsewhere/eidnara/eidnara.jsonc")],
+                    ["status", "/elsewhere/eidnara/eidnara.jsonc"],
+                ],
+                [line, [by("none")], ["status", undefined]],
+                [line, [{ summary: "another form" }], ["status", undefined]],
+                [
+                    line,
+                    [starting, by(`${home}/eidnara/eidnara.jsonc`)],
+                    ["status", "status", "call"],
+                ],
+            ] as const) {
+                await overOneFile(async ({ transport, bring }) => {
+                    const seen: unknown[] = [];
+                    const left = [...answers] as unknown[];
+                    const closed: unknown[] = [];
+                    const { client } = servingClient({
+                        request: async (_route: unknown, body: { method: string }) => {
+                            if (body.method !== "session.status") return seen.push("call");
+                            seen.push("status");
+                            const answer = left.shift();
+                            if (answer instanceof Error) throw answer;
+                            return answer;
+                        },
+                        closeRoute: async (route: unknown) => void closed.push(route),
+                    });
+                    bring(asClient(client), asClient(client));
+                    const { demandStart } = startCheck();
+                    demandStart.reportOtherUserFile = (told, theirs) => {
+                        expect(told).toBe(line);
+                        seen.push(theirs);
+                    };
+                    configureUnreadList(unread);
+                    const opened = transport(demandStart);
+                    const call = () =>
+                        opened.call({
+                            sessionId: "s",
+                            projectRoot: home,
+                            method: "transform",
+                            body: { method: "transform" },
+                        });
+                    if (answers[0] === starting) await expect(call()).rejects.toBe(starting);
+                    const goes = outcome.at(-1) === "call";
+                    if (goes) await call();
+                    else {
+                        const code = "transient_tools_unread";
+                        await expect(call()).rejects.toMatchObject({ code });
+                    }
+                    expect(seen).toEqual([...outcome]);
+                    const refusals = outcome.filter((what) => what === "status").length;
+                    expect(closed).toHaveLength(goes ? Math.max(0, refusals - 1) : 1);
+                });
+            }
+        } finally {
+            configureUnreadList(undefined);
+            if (origXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = origXdg;
+            rmSync(link);
+            rmSync(home, { recursive: true });
+        }
     });
 
     test("the client that both harnesses are given asks its transport for the session's person", () => {

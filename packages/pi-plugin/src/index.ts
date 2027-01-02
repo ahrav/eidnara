@@ -52,6 +52,7 @@ import {
     CONNECTION_BACKOFF_CODE,
     configureManagedDemandStart,
     configurePrincipal,
+    configureUnreadList,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
@@ -246,6 +247,10 @@ const managedDemandStart = createLazyManagedDemandStart({
     },
     onForeignDaemon: () => {
         startRefusals.foreignDaemon();
+        showCurrentStartNotices();
+    },
+    onOtherUserFile: (...told) => {
+        startRefusals.otherUserFile(...told);
         showCurrentStartNotices();
     },
     onAbsentConnectionFile: (file) => {
@@ -763,6 +768,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     const { config, warnings, loadedFromPaths, registrationPromptSurface } = loaded;
     configurePrincipal(loaded.person);
+    configureUnreadList(loaded.unreadTransientTools?.shown);
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });

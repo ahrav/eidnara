@@ -465,6 +465,7 @@ describe("Pi start notice delivery order", () => {
         }
         const cwd = spyOn(process, "cwd").mockReturnValue(project);
         const principalSpy = spyOn(moduleTransport, "configurePrincipal");
+        const unreadListSpy = spyOn(moduleTransport, "configureUnreadList");
         try {
             delete process.env[EIDNARA_PI_SUBAGENT_ENV];
             const module = (await import("./index.ts?principal")) as {
@@ -485,14 +486,22 @@ describe("Pi start notice delivery order", () => {
             expect(principalSpy.mock.calls).toEqual([named, named]);
 
             // With the name taken out of the file, the next load of the extension, as at a reload, names nobody.
-            writeFileSync(file, "{}");
+            // It gives its transport the line on the list of transient tools, and so does a subagent.
+            writeFileSync(file, '{ "retention": { "transient_tools": "bash" } }');
             activeTest.clearPiEidnaraActive();
             await module.default(orderedPi().pi);
             expect(principalSpy.mock.calls).toEqual([named, named, [undefined]]);
+            for (const start of handlers.get("session_start") ?? []) await start({}, {});
+            const line = expect.stringContaining(
+                `${file}: /retention/transient_tools is not an array`,
+            );
+            expect(unreadListSpy.mock.calls.flat()).toEqual([undefined, undefined, line, line]);
         } finally {
             principalSpy.mockRestore();
+            unreadListSpy.mockRestore();
             cwd.mockRestore();
             moduleTransport.configurePrincipal(undefined);
+            moduleTransport.configureUnreadList(undefined);
         }
     });
 
