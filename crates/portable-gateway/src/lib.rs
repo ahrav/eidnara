@@ -430,7 +430,7 @@ pub struct Binding<D: Daemon = Wire> {
     version: u32,
     scope: BindingScope,
     host_session: String,
-    /// The names Bind's `sources` listed, of which the tool mode keeps `memory` alone, less each that an `end` named.
+    /// The names Bind's `sources` listed, less [`HOST_REFERENCES_SOURCE`] in the tool mode and each that an `end` named.
     sources: Vec<String>,
     /// The operations the host allowed and the build serves on this binding: Find and Read on every source it reaches, and
     /// Capture, which a binding of version 2 with `infer` alone has, on [`MEMORY_SOURCE`].
