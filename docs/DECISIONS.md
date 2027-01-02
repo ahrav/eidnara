@@ -2316,7 +2316,7 @@ repository.
 - Evidence: `a_refusal_that_stays_serves_the_last_form_without_the_memory_block` in
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`.
 
-### D143. OpenCode's last form leaves the project's rules out where the Kernel's list names one of them
+### D144. OpenCode's last form leaves the project's rules out where the Kernel's list names one of them
 
 - State: in force since #1324. It narrows the known limit of D83 on what a subagent was last served, and ends the
   sentence of D129 on a folding subagent's first message.
@@ -2352,7 +2352,10 @@ repository.
   for a memory of it that was taken back, its project, and a list that tells nothing" in
   `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`; "tells once that a last form went out
   without its memory since the list told nothing, and at the second request in a row where the list named its project"
-  in `packages/opencode-plugin/src/hooks/context/hook.test.ts`.
+  in `packages/opencode-plugin/src/hooks/context/hook.test.ts`. An outside driver at the change's head,
+  one run a cell: 0 of 170 requests behind an erase, a delete, a correction, an archive and a reject held the rule
+  that was taken back, and 34 of 34 requests kept their block where nothing was taken back, 8 of them while the
+  daemon was ended or stopped.
 
 ### D98. The store keeps no second copy of what was said
 
