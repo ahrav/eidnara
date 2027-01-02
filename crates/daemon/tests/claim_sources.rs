@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{
     CLAIM_CONSUMER, ClaimBlocked, ClaimExclusion, ClaimMaterializer, ClaimProgress,
-    ClaimSliceBounds, ClaimSubject, EpisodeFault, MaterializationEnd, MaterializationReport,
-    claim_units,
+    ClaimSliceBounds, ClaimSubject, EpisodeFault, Expiring, MaterializationEnd,
+    MaterializationReport, claim_units,
 };
 use daemon::harness_sources::{CANONICAL_ROLE, PublishError, Representation, SourcePublisher};
 use daemon::search_catchup::{
@@ -5152,4 +5152,75 @@ fn a_corrupt_projection_or_a_foreign_identity_stops_claim_catch_up_without_ackno
         again,
         daemon::search_catchup::CatchUpError::Quarantined(repeated) if repeated == quarantine
     ));
+}
+
+/// An approach leaves the inventory at the first slice a day behind its expiry, each at its own instant and with one commit, though no commit tells of an expiry. One that was due ahead of its publication never enters it, one that its user retired ahead of that day costs no second commit, and a runner that starts anew retires what an earlier one published. A rule with such a text, and an approach of another domain, never expire.
+#[test]
+fn an_approach_leaves_the_inventory_a_day_behind_its_expiry() {
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed();
+    let decide = |object, domain, kind, expires_at: i64| {
+        let text = format!(
+            "Trigger: {object}\nRejected strategy: retry\nRejection reason: it loops\nExpires at: {expires_at}"
+        );
+        corpus.decide(Seed {
+            object,
+            domain,
+            kind,
+            revision: 1,
+            summary: &text,
+            rationale: "because",
+            scoped: true,
+        });
+    };
+    let approach = "REJECTED_APPROACH";
+    let (expired, start) = (10 * DAY_MS, 11 * DAY_MS);
+    decide("spent", MEMORY, approach, expired);
+    decide("soon", MEMORY, approach, expired + 10);
+    decide("withdrawn", MEMORY, approach, expired + 10);
+    decide("later", MEMORY, approach, expired + 20);
+    decide("rule", MEMORY, "PROJECT_RULES", expired + 10);
+    decide("elsewhere", OTHER, approach, expired + 10);
+    // What the slices published, and what stands behind them.
+    let run = |progress: &mut ClaimProgress, expiring: &Expiring, now: i64| {
+        let mut published = 0;
+        for _ in 0..64 {
+            let mut slices = corpus.materializer().with_expiring(expiring);
+            let bounds = slice_bounds(2);
+            let report = slices.run_slice(progress, bounds, &EvalBudget::unbounded(), now);
+            let report = report.unwrap();
+            published += report.published;
+            match report.end {
+                MaterializationEnd::ReachedTarget => return (published, corpus.live_objects()),
+                MaterializationEnd::Continues => {}
+                end => panic!("{end:?}"),
+            }
+        }
+        panic!("the runner never caught up");
+    };
+    let names = |names: &[&str]| -> BTreeSet<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    };
+
+    let (mut progress, expiring) = (ClaimProgress::default(), Expiring::default());
+    let standing = names(&["elsewhere", "later", "rule", "soon", "withdrawn"]);
+    // Two texts of each approach and three of the rule, and none of the one that was due.
+    assert_eq!(run(&mut progress, &expiring, start), (11, standing));
+    corpus.retire("withdrawn");
+    let standing = names(&["elsewhere", "later", "rule", "soon"]);
+    assert_eq!(run(&mut progress, &expiring, start + 9), (0, standing));
+
+    let tip = corpus.kernel.tip().unwrap();
+    let standing = names(&["elsewhere", "later", "rule"]);
+    assert_eq!(run(&mut progress, &expiring, start + 10), (0, standing));
+    assert_eq!(
+        corpus.kernel.tip().unwrap(),
+        tip + 1,
+        "one ended, one commit"
+    );
+
+    let (mut progress, expiring) = (ClaimProgress::default(), Expiring::default());
+    let standing = names(&["elsewhere", "rule"]);
+    assert_eq!(run(&mut progress, &expiring, start + 20), (0, standing));
 }

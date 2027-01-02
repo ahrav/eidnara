@@ -4,13 +4,16 @@
 //!
 //! The materializer consumes the kernel commit log as a registered outbox consumer: the next episode resumes from the durable checkpoint, publication replays by receipt, and retiring an already-retired descriptor is a no-op. Correction, retirement, approval revocation, and an erase of the text retire the predecessor's descriptors in the commit that publishes any successor's, or an earlier one, so no snapshot serves both revisions; the retirements reach the projection as tombstones through the shared export. The checkpoint advances only after every decision of a page has been published or retired.
 //!
+//! A rejected approach has descriptors until [`EXPIRED_STANDS_MS`] behind its expiry. No commit tells of an expiry, so a runner keeps the instants of those it has met ([`Expiring`]) and retires what is due behind each slice's page.
+//!
 //! A descriptor's admission records the decision's admission classes as they stood in the publishing transaction, with the decision as `trigger_object_id`. The materializer consumes decision registry rows only; an admission-only disposition of the decision (quarantine, rejection, contradiction, staleness) is recorded on the decision and not on its descriptors, so a reader that must honor it resolves eligibility through the decision the descriptor names.
 
 use kernel::source_identity::{
     Occurrence, OccurrenceClass, OccurrenceRefusal, encode_preserving_span, identity_digest,
 };
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::num::{NonZeroU64, NonZeroUsize};
+use std::sync::{Mutex, PoisonError};
 
 use kernel::applicability::EvalBudget;
 use kernel::{
@@ -33,6 +36,9 @@ use crate::memory_render::is_positive_memory_category;
 pub const CLAIM_CONSUMER: &str = "claim-sources";
 
 const PRODUCER: &str = "eidnara-daemon/claim-sources";
+
+/// How long behind its expiry a rejected approach keeps its descriptors; the lanes rank none of them meanwhile. The Kernel takes no second descriptor for a revision whose first was retired, so a clock that stands ahead of the true time by less than this costs no living approach its place in the index.
+pub const EXPIRED_STANDS_MS: u64 = 24 * 60 * 60 * 1000;
 
 const _: () = assert!(
     DECISION_CHANGE_KINDS.len() == 6,
@@ -82,6 +88,8 @@ pub enum ClaimExclusion {
     Unscoped,
     /// One principal alone reads the decision. The projection is shared by every reader of the project, so the decision publishes nothing into it: a filter behind the projection's scan would leave its text there and let it spend a lane's bound.
     OnePrincipal,
+    /// The decision is a rejected approach that expired more than [`EXPIRED_STANDS_MS`] ago.
+    Expired,
     /// The object id is not a well-formed source-identity value, so the kernel refuses every descriptor keyed by it; none exists to publish or retire.
     MalformedIdentity,
     /// The publisher refused the representation for a reason no retry of the same decision revision can clear, such as an oversized field or a payload the secret scan rejects, so the representation has no descriptor.
@@ -379,9 +387,16 @@ pub enum EpisodeFault {
     ExhaustBudgetAfter(usize),
 }
 
+/// The rejected approaches with an expiry that a runner has met since its process began, whose scan meets each current one: by the instant at which its descriptors are due and the decision's object id, the commit that created it.
+pub type Expiring = Mutex<BTreeMap<(u64, String), i64>>;
+
 pub struct ClaimMaterializer<'a> {
     kernel: &'a KernelStore,
     egress: ProviderEgress,
+    /// The time of the running slice or episode, in milliseconds since the Unix epoch.
+    now: u64,
+    /// `None` for a materializer that retires nothing by time.
+    expiring: Option<&'a Expiring>,
     fault: Option<EpisodeFault>,
     /// The running slice's budget; kernel writes and reads that have a budgeted entry wait within it.
     budget: Option<EvalBudget>,
@@ -523,11 +538,19 @@ impl<'a> ClaimMaterializer<'a> {
         Self {
             kernel,
             egress,
+            now: 0,
+            expiring: None,
             fault: None,
             budget: None,
             batch: NonZeroUsize::MIN,
             scopes: std::cell::RefCell::default(),
         }
+    }
+
+    /// Keeps in `expiring` what the slices meet, and retires from it what is due.
+    pub fn with_expiring(mut self, expiring: &'a Expiring) -> Self {
+        self.expiring = Some(expiring);
+        self
     }
 
     /// Why the shared projection takes nothing that stands under `scope_id`, by the scope's stored terms and not by its
@@ -553,7 +576,7 @@ impl<'a> ClaimMaterializer<'a> {
         Ok(excluded)
     }
 
-    /// [`claim_units`], less every unit of a decision that its project does not read as a whole.
+    /// [`claim_units`], less every unit of a decision that its project does not read as a whole and of one whose descriptors are due for their retirement.
     fn shared_units(
         &self,
         subject: &ClaimSubject,
@@ -563,7 +586,22 @@ impl<'a> ClaimMaterializer<'a> {
         let (false, Some(scope_id)) = (units.units.is_empty(), &decision.scope_id) else {
             return Ok(units);
         };
-        Ok(match self.scope_exclusion(scope_id)? {
+        let due_at = (subject.domain_id == MEMORY_DOMAIN_ID)
+            .then(|| {
+                portable_contract::expires_at(&decision.decision_kind, &decision.payload.summary)
+            })
+            .flatten()
+            .map(|at| at + EXPIRED_STANDS_MS);
+        if let (Some(at), Some(expiring)) = (due_at, self.expiring) {
+            let met = (at, decision.object_id.clone());
+            let mut expiring = expiring.lock().unwrap_or_else(PoisonError::into_inner);
+            expiring.insert(met, decision.created_commit_seq);
+        }
+        let excluded = match due_at {
+            Some(at) if at <= self.now => Some(ClaimExclusion::Expired),
+            _ => self.scope_exclusion(scope_id)?,
+        };
+        Ok(match excluded {
             Some(excluded) => ClaimUnits {
                 units: Vec::new(),
                 exclusions: vec![excluded],
@@ -707,6 +745,7 @@ impl<'a> ClaimMaterializer<'a> {
     ) -> Result<MaterializationReport, KernelError> {
         self.budget = Some(budget.clone());
         self.batch = bounds.batch;
+        self.now = u64::try_from(now).unwrap_or(0);
         let mut report = MaterializationReport::start(0, MaterializationEnd::Continues);
         let outcome = match progress.clone() {
             ClaimProgress::Unregistered => Self::register_within(self.kernel, Some(budget), now)
@@ -769,6 +808,10 @@ impl<'a> ClaimMaterializer<'a> {
                     .map(|next| *progress = next)
             }
             ClaimProgress::Changes => self.change_page(bounds.commits, budget, now, &mut report),
+        };
+        let outcome = match outcome {
+            Ok(()) | Err(Stop::PageDone) => self.retire_expired(bounds.decisions, &mut report),
+            stopped => stopped,
         };
         self.budget = None;
         match outcome {
@@ -1141,6 +1184,7 @@ impl<'a> ClaimMaterializer<'a> {
         bounds: CommitPageBounds,
         now: i64,
     ) -> Result<MaterializationReport, KernelError> {
+        self.now = u64::try_from(now).unwrap_or(0);
         let target = self.kernel.capture_commit_read_target()?;
         let mut report =
             MaterializationReport::start(target.through_commit, MaterializationEnd::ReachedTarget);
@@ -1388,6 +1432,42 @@ impl<'a> ClaimMaterializer<'a> {
             Some(retirement) => self.retire(&retirement, report),
             None => Ok(()),
         }
+    }
+
+    /// Retires the descriptors of at most `limit` approaches that are due, those that expired first ahead of the others. One without a live descriptor, as one that its user retired ahead of its expiry, takes no commit.
+    fn retire_expired(
+        &self,
+        limit: NonZeroUsize,
+        report: &mut MaterializationReport,
+    ) -> Result<(), Stop> {
+        let Some(expiring) = self.expiring else {
+            return Ok(());
+        };
+        let next = || {
+            let expiring = expiring.lock().unwrap_or_else(PoisonError::into_inner);
+            let first = expiring
+                .iter()
+                .next()
+                .filter(|((at, _), _)| *at <= self.now);
+            first.map(|(met, created)| (met.clone(), *created))
+        };
+        for _ in 0..limit.get() {
+            let Some((met, created)) = next() else {
+                return Ok(());
+            };
+            if let Some(retirement) = self.retirement(&met.1, created)?
+                && (self.object_states(&retirement.ids)?.iter().flatten())
+                    .any(|state| state.object.invalidated_commit_seq.is_none())
+            {
+                self.retire(&retirement, report)?;
+            }
+            let mut expiring = expiring.lock().unwrap_or_else(PoisonError::into_inner);
+            expiring.remove(&met);
+        }
+        if matches!(report.end, MaterializationEnd::ReachedTarget) {
+            report.end = MaterializationEnd::Continues;
+        }
+        Ok(())
     }
 
     /// The descriptors `object_id` could have published, retired under the key of `commit_seq`; `None` for an identity the encoding refuses, which was refused at publication too, so no descriptor of it exists.

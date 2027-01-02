@@ -655,20 +655,26 @@ fn load_claim(
     })
 }
 
-/// Fills [`ClaimFacts::rejected_approach_summary`] of a rejected approach. A stored payload over
-/// [`MAX_DECISION_PAYLOAD_BYTES`], which is checked before it is read, and one that does not decode are corruption.
+/// Fills [`ClaimFacts::rejected_approach_summary`] of a rejected approach.
 pub(crate) fn load_rejected_approach_summary(
     tx: &Transaction<'_>,
     claim: &mut ClaimFacts,
 ) -> Result<(), KernelError> {
-    if claim.decision.decision_kind != "REJECTED_APPROACH" {
-        return Ok(());
-    }
-    let summary = tx
+    claim.rejected_approach_summary = rejected_approach_summary(tx, &claim.object.object_id)?;
+    Ok(())
+}
+
+/// The summary of the decision `object_id` where it is a rejected approach. A stored payload over
+/// [`MAX_DECISION_PAYLOAD_BYTES`], which is checked before it is read, and one that does not decode are corruption.
+pub(crate) fn rejected_approach_summary(
+    tx: &Transaction<'_>,
+    object_id: &str,
+) -> Result<Option<String>, KernelError> {
+    let summary: Option<Option<String>> = tx
         .query_row_cached(
             "SELECT CASE WHEN length(decision_payload)<=?2 THEN decision_payload END
-             FROM decisions WHERE object_id=?1",
-            params![claim.object.object_id, MAX_DECISION_PAYLOAD_BYTES],
+             FROM decisions WHERE object_id=?1 AND decision_kind='REJECTED_APPROACH'",
+            params![object_id, MAX_DECISION_PAYLOAD_BYTES],
             |row| {
                 let stored = row
                     .get_ref(0)?
@@ -677,9 +683,11 @@ pub(crate) fn load_rejected_approach_summary(
                 Ok(stored.and_then(|stored| Some(stored.ok()?.summary.into_owned())))
             },
         )
+        .optional()
         .map_err(map_sqlite)?;
-    claim.rejected_approach_summary = Some(summary.ok_or(KernelError::CorruptCanonicalRow)?);
-    Ok(())
+    summary
+        .map(|summary| summary.ok_or(KernelError::CorruptCanonicalRow))
+        .transpose()
 }
 
 /// The decision row, own admission row, and served standing of a registry

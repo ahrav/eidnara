@@ -149,6 +149,7 @@ fn every_recorded_cause_keeps_the_name_a_lifecycle_record_stores() {
         (Cause::DisabledRecovery, "DisabledRecovery"),
         (Cause::Registration, "Registration"),
         (Cause::CatchUpHoldLost, "CatchUpHoldLost"),
+        (Cause::EndedText, "EndedText"),
     ] {
         assert_eq!(serde_json::to_value(cause).unwrap(), name);
         assert_eq!(serde_json::from_value::<Cause>(name.into()).unwrap(), cause);
@@ -8906,6 +8907,66 @@ fn settle(owner: &SearchLifecycleOwner) {
         }
     }
     panic!("the family does not settle");
+}
+
+/// A family that has taken up the end of a row asks for its rebuild once the row's text has stood for its time, also
+/// where message cleanup has taken the row itself by then. The time is some times what the last rebuild took, where that
+/// is longer than its least: the build, and the embedding of its rows, and not the time for which a row waits that nobody
+/// embeds. A family with no ended row never asks, the one behind the rebuild neither. It rejects an owner that reads the
+/// tombstones anew at each slice, one that counts no embedding, and one that rebuilds again and again.
+#[test]
+fn a_family_asks_for_a_rebuild_once_an_ended_text_has_stood_for_its_time() {
+    const NEVER: Duration = Duration::MAX;
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    let gone = corpus.publish("gone", "gone text");
+    let owner = current_owner(home, &corpus);
+    let asks = |least, times| {
+        owner.set_ended_text_stands_for_test((least, times));
+        match owner.run_slice(&slice_budget()) {
+            SliceOutcome::Current => false,
+            SliceOutcome::Rebuild(Cause::EndedText) => true,
+            outcome => panic!("{outcome:?}"),
+        }
+    };
+    assert!(!asks(Duration::ZERO, 0), "no row has ended");
+
+    owner.set_ended_text_stands_for_test((NEVER, 0));
+    corpus.retire(&gone);
+    settle(&owner);
+    sweep_jobs(&owner, None);
+    settle(&owner);
+    let family = beside(&owner);
+    assert_eq!(tombstoned(&family), Vec::<String>::new());
+    assert!(!asks(NEVER, 0), "its time is not over");
+    assert!(asks(Duration::ZERO, 0));
+
+    // The other row waits for its vector all the while, and nobody embeds it.
+    assert!(!asks(Duration::ZERO, 1_000_000), "the build took longer");
+    let begun = Instant::now();
+    while !asks(Duration::ZERO, 3) {
+        assert!(begun.elapsed() < Duration::from_secs(60), "never due");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // A second of embedding asks for three more.
+    std::thread::sleep(Duration::from_secs(1));
+    let embedded = "UPDATE embedding_jobs SET state='obsolete'";
+    assert_eq!(family.execute(embedded, []).unwrap(), 1);
+    assert!(!asks(Duration::ZERO, 3), "the embedding counts");
+    drop(family);
+
+    let asked = owner.request_rebuild(Cause::EndedText, now(), &slice_budget());
+    asked.unwrap().expect("a Current record takes the rebuild");
+    for _ in 0..20 {
+        let _ = owner.run_slice(&slice_budget());
+        if current_attempt(home).is_some_and(|(_, cause)| cause == Cause::EndedText) {
+            break;
+        }
+    }
+    settle(&owner);
+    assert!(!asks(Duration::ZERO, 0), "the new family has none");
 }
 
 /// While the embedding job of a deleted message runs, its obsolete job row keeps the message's row. Once the job has

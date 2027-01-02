@@ -25,6 +25,7 @@ use retrieval::batch::{
     BatchBounds, MutationIdentity, VectorGeneration, batch_from_rows, register_generation,
     row_identities,
 };
+use retrieval::claims::live_claim_candidates;
 use retrieval::dense::codec;
 use retrieval::eligibility::{Authority, OccurrenceCandidate, live_candidates};
 use retrieval::exact::{
@@ -688,6 +689,16 @@ impl Fixture {
         self.projection
             .read(|conn| live_candidates(conn, None, NonZeroUsize::new(64).unwrap()))
             .unwrap()
+    }
+
+    /// The decision that each live claim row of the projection names, by the row's occurrence.
+    pub fn claim_objects(&self) -> BTreeMap<String, String> {
+        let max = NonZeroUsize::new(1024).unwrap();
+        let rows = (self.projection).read(|conn| live_claim_candidates(conn, max));
+        let named = rows.unwrap().into_iter();
+        named
+            .map(|row| (row.occurrence_id, row.object_id))
+            .collect()
     }
 
     /// Stores `vector_of(occurrence_id)` for every live occurrence under the fixture generation and marks its job embedded.

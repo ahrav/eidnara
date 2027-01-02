@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use daemon::claim_sources::ClaimMaterializer;
+use daemon::claim_sources::{ClaimMaterializer, EXPIRED_STANDS_MS};
 use daemon::harness_sources::{
     HARNESS_CAPTURE_RETENTION_MS, Harness, SessionIdentity, SourcePublisher, UnitDisposition,
     opencode_units, publish_screened,
@@ -1488,6 +1488,66 @@ async fn a_start_behind_a_session_delete_clears_the_text_from_the_search_files()
         let found = standing.iter().any(|file| file.starts_with(place));
         assert!(found, "the standing text in {standing:?}");
     }
+}
+
+/// Beside a current family one approach has been expired for a day and one memory is retired. Both leave the index in the
+/// slices behind, and their texts leave the family and its seed in a rebuild that nobody asked for, once the time for
+/// which an ended text stands is over. Ahead of that no rebuild is recorded, and the texts stand. The memory beside them is
+/// found throughout. It rejects a runner that waits for a commit to tell of an expiry, and an owner that leaves an ended
+/// text until somebody asks.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn what_has_ended_leaves_the_search_files_with_no_rebuild_asked_for() {
+    let daemon = start_as("opencode").await;
+    daemon.handler().resume_claim_sources_for_test();
+    let due_at = now_ms() + 15_000;
+    let expires_at = due_at - EXPIRED_STANDS_MS as i64;
+    let mut approach = insert("approach", "approach");
+    approach["spec"]["decision_kind"] = json!("REJECTED_APPROACH");
+    approach["spec"]["payload"]["summary"] = json!(format!(
+        "Trigger: {}\nRejected strategy: retry\nRejection reason: it loops\nExpires at: {expires_at}",
+        prose("expired", 12)
+    ));
+    let rows = ["withdrawn", "stays"].map(|id| insert(id, id));
+    let rows = [vec![approach], rows.to_vec()].concat();
+    write(&daemon, "rows", rows).await;
+    let (ended, standing) = (["expired0003", "withdrawn0003"], "stays0003");
+    let all = move |root: &Path| [ended[0], ended[1], standing].map(|word| searched(root, word));
+    step_to(&daemon, move |root| all(root) == [1, 1, 1]).await;
+    // The rows stand in the seed of a build behind them as well.
+    rebuild(&daemon).await;
+    let root = daemon.data_home();
+    for word in ended {
+        assert_projected(root, word);
+    }
+
+    write(&daemon, "retire", vec![retire_decision("withdrawn")]).await;
+    step_to(&daemon, move |root| all(root) == [1, 0, 1]).await;
+    while now_ms() <= due_at {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    step_to(&daemon, move |root| all(root) == [0, 0, 1]).await;
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    let asked = owner.lifecycle_record();
+    assert!(
+        matches!(&asked, ControlState::Current(stood) if stood.cause == Cause::OperatorRequest),
+        "no slice recorded another: {asked:?}"
+    );
+    for word in ended {
+        assert_projected(root, word);
+    }
+
+    owner.set_ended_text_stands_for_test((Duration::ZERO, 0));
+    let built = |owner: &SearchLifecycleOwner| match owner.lifecycle_record() {
+        ControlState::Current(built) => (built.cause == Cause::EndedText).then_some(()),
+        _ => None,
+    };
+    daemon.hold_slice(built).await;
+    owner.set_ended_text_stands_for_test((Duration::MAX, 0));
+    assert_eq!(all(root), [0, 0, 1]);
+    for word in ended {
+        assert_eq!(projection_files(root, word), Vec::<String>::new(), "{word}");
+    }
+    assert_projected(root, standing);
 }
 
 /// Beside a current family the file of a deleted session's capture stands behind the delete and a pass, under the

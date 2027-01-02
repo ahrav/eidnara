@@ -1,6 +1,6 @@
 //! The expiry rule, by cases worked by hand against the plugins' reading of a rejected approach.
 
-use portable_contract::{REJECTED_APPROACH, expired};
+use portable_contract::{REJECTED_APPROACH, expired, expires_at};
 
 /// The category the plugins store a rejected approach under, written out here, not taken from the crate.
 const CATEGORY: &str = "REJECTED_APPROACH";
@@ -59,10 +59,12 @@ fn expired_at_the_instant_and_not_one_millisecond_before() {
     assert!(expired_at(&text, 1000));
     assert!(expired_at(&text, 1001));
     assert!(!expired_at(&text, 999));
+    assert_eq!(expires_at(CATEGORY, &text), Some(1000));
 }
 
 #[test]
 fn no_expiry_line_never_expires() {
+    assert_eq!(expires_at(CATEGORY, REQUIRED), None);
     assert!(!expired_at(REQUIRED, u64::MAX));
 }
 

@@ -54,6 +54,10 @@ Each lifecycle slice:
 
 In a slice that finds the selected family at the kernel tip and acknowledged, the owner runs one bounded slice of message cleanup under the hook `search_projection.message_cleanup`. It reclaims `messages` occurrences whose tombstone lies at or below the family's checkpoint and that no embedding job row names, with their vectors and their unreferenced payloads. The seed and the pages that a reclaimed row leaves in the family's files are cleared by the next rebuild.
 
+No commit tells that a rejected approach has expired. The claim-source runner keeps the instant of each approach that it has met since the daemon started, whose first scan meets every current one, and retires the source descriptors of those that expired a day ago (`EXPIRED_STANDS_MS`) behind each slice's page; an approach that expired longer ago is not published. So the row leaves the index as that of a retired memory does, and no later build takes it up. In that day no lane ranks it (see [Readers and exact-lookup certificates](#readers-and-exact-lookup-certificates)). The day is for the clock: the Kernel takes no second descriptor for a revision whose first was retired, so an approach that a clock more than a day ahead of the true time retired early stays out of the index until it is stored again, while every other read still has it.
+
+The files of a family that has taken up the end of a row, of whatever class, hold the row's text: the seed does, and the family does in the row or in a freed page. The owner lets that stand for an hour, or ten times what the last rebuild took, whichever is longer (`ENDED_TEXT_STANDS`), from the slice that first finds such an end in the selected family, and then asks for a rebuild under `Cause::EndedText`. A rebuild embeds every row again, so what it took is the build and the time in which its rows came by their vectors; a row that no supervisor embeds, as one of a project that is not open, costs none. The ends of that time share one rebuild. The times are the process's own: a restart rebuilds the family whatever stood.
+
 A slice ends within the manifest's `supervisor_slice_ms`, within the caller's
 budget, and for an Intent within the record's own deadline.
 
@@ -131,6 +135,7 @@ selected family needs a replacement:
 | Cause | Condition |
 |---|---|
 | `CatchUpHoldLost` | The catch-up episode cannot extend the family's source hold: the hold is bound to an earlier kernel lease (`SourceHoldError::BindingMismatch`), or it is missing, released, expired, purge-degraded, or missing bytes (`SourceHoldError::Invalid`). Hold errors a retry may clear end the episode without a rebuild. A slice also asks whether the family's hold was captured under the running lease, since for a family at the kernel tip and acknowledged no episode runs, and one that is refused earlier never asks for the hold; so a daemon restart reports this cause in the first slice over the family, also where no commit has landed since. |
+| `EndedText` | The selected family has held the text of an ended row for an hour, or ten times what the last rebuild took, whichever is longer. |
 | `Corruption` | The selected family is quarantined, its coverage observation fails with an integrity failure of its own store, connection, or rows, or its reopen fails with an integrity failure of its own store, connection, or rows, or with a stored prefix that contradicts the kernel's census of it (`BuildError::FamilyPrefix`: its checkpoint, its consumer's acknowledgement, or its per-class live inventory). Kernel errors and operator-repair refusals report the slice blocked. A coverage observation that finds a class over the family's coverage bounds (`CoverageUnavailable::OverBound` or `TombstonedOverBound`) also reports the slice blocked and leaves the family unquarantined, so a manifest that raises those bounds serves the same family again. |
 | `SchemaMismatch`, `AnalysisMismatch`, `TokenizerMismatch`, `EmbeddingModelMismatch`, `ProjectionPolicyMismatch`, `IdentityContractMismatch`, `LimitProtocolMismatch` | The selected seed was built under an identity that differs from the running identity in that dimension, checked in this order. The embeddings lane supplies the tokenizer, model, dimension, and table epoch; the schema, analysis, policy, and contract versions are constants of the build; the installed manifest supplies the limit protocol version. |
 | `KernelRestored` | The selected seed's identity equals the running identity and the kernel's commit-read incarnation differs from the one the family was opened under, as after a kernel restore within the same database lineage. The kernel is judged before the family's coverage, so a selected checkpoint past the restored tip still earns this cause, and admission treats the family as unregistered while it is selected. Its retirement needs no checkpoint for the old consumer: a backup predating that consumer's registration restores a kernel that holds none. A family built over another kernel incarnation earns no rebuild. A store that was restored, or put back from a copy, while no daemon ran is not told this way: the next start reports `Corruption` where the family's stored prefix contradicts that store, and the rebuild does not complete where that store lacks the family's consumer or holds again one that was retired since. |
@@ -153,7 +158,7 @@ Kernel source holds belong to one lease, so a daemon restart reports
 `Rebuild(CatchUpHoldLost)` in the first slice over the family, also where no
 commit has landed since, and rebuilds the projection under a fresh capture.
 
-A source hold keeps the bytes of what the projection was built from, and it keeps no captured message past its deadline; the projection's own files keep the text of an ended message until the projection is built anew, at a start, at an asked rebuild, or at the next commit behind the lapse of the hold, and no search serves it meanwhile.
+A source hold keeps the bytes of what the projection was built from, and it keeps no captured message past its deadline; the projection's own files keep the text of an ended message until the projection is built anew, at a start, at an asked rebuild, at the next commit behind the lapse of the hold, or, in a daemon that goes on, an hour, or ten times what the last rebuild took, whichever is longer, behind the first end that the family took up, whichever of these comes first, and no search serves it meanwhile.
 
 Retirement certifies the old consumer through the replacement's recorded
 target: it removes the old family, records the retirement receipt, and
@@ -305,7 +310,7 @@ for each renewal.
 The lifecycle record stores its cause by name, and a binary reads only the
 causes it was built with: a record it cannot decode is `Unavailable` and every
 hook is denied. A home whose record names `Registration`, `CatchUpHoldLost`,
-`LimitProtocolMismatch`, or `KernelRestored` is therefore unreadable to a build that predates
+`LimitProtocolMismatch`, `KernelRestored`, or `EndedText` is therefore unreadable to a build that predates
 that cause. Rolling such a
 home back to an older binary requires removing
 `<data_home>/search-lifecycle/intent.json` first. An older binary that
@@ -367,17 +372,21 @@ Final use takes one kernel capture of the database identity, incarnation,
 tip, and classification generation. The proof's occurrences were judged
 eligible at the snapshot the proof records, under the proof's project and
 destination, which final use checks first. A verdict is a function of that
-snapshot's egress state, the project, and the destination, so a capture equal
+snapshot's egress state, the project with the instant at which it asks, and the
+destination, so a capture equal
 to the snapshot validates every occurrence, and any difference invalidates the
 proof as `IncarnationChanged`, `CanonicalChanged`, or `SnapshotChanged`.
 An exact proof records egress
 eligibility only. Surface
 permission and claim state come from claim classification at use, so a
 quarantined or stale claim object can hold an exact proof and still be hidden
-or stale on every surface. `retrieval.query` leaves a rejected approach out in
-the same way once the portable contract's rule calls it expired at the instant
-the request arrived: its row stays in the index and takes no place in the
-answer. The Kernel reads the approach's stored text for this under a bound of its
+or stale on every surface. `retrieval.query` leaves a rejected approach out
+once the portable contract's rule calls it expired at the instant the request
+arrived. Each lane asks that where the Kernel judges a row for it, which then
+judges the row `stale`, so an expired approach takes no place in the lexical
+lane's accepted set, in the dense lane's ranking, or in the exact lane, also
+before the slice that takes its row out of the index, and claim validation asks
+it again at use. An `id:` selector that names one resolves without a proof. The Kernel reads the approach's stored text for this under a bound of its
 own, 16 MiB, which is more than a commit stores: a longer one, as one that does
 not decode, is a damaged row, and the search answers `lane_unavailable`.
 
@@ -547,8 +556,10 @@ across a daemon restart. Rebuilds driven through the owner reach Current for
 `CatchUpHoldLost` (after a restart, after a released hold within one lease, and
 with a commit landing between selection and retirement; with no commit since the
 restart, `a_start_behind_a_session_delete_clears_the_text_from_the_search_files`
-in `crates/daemon/tests/workspace_lifecycle/evidence.rs`), `Corruption` (damaged
-payload bytes, a missing canonical row, and a family quarantined while
+in `crates/daemon/tests/workspace_lifecycle/evidence.rs`), `EndedText`
+(`what_has_ended_leaves_the_search_files_with_no_rebuild_asked_for` in the same
+file, and `a_family_asks_for_a_rebuild_once_an_ended_text_has_stood_for_its_time`
+for its times), `Corruption` (damaged payload bytes, a missing canonical row, and a family quarantined while
 selected), `TokenizerMismatch`, and `EmbeddingModelMismatch` (model and table
 epoch). The build-constant dimensions are covered by the cause mapping's unit
 tests and by `crates/daemon/tests/search_replacement/recovery.rs`, which

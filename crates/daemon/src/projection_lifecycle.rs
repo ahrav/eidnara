@@ -91,6 +91,8 @@ pub enum Cause {
     CatchUpHoldLost,
     /// An operator asked the daemon to rebuild the Current family through `search.lifecycle.rebuild`.
     OperatorRequest,
+    /// The files of the Current family held the text of rows that ended, for as long as the owner lets it stand.
+    EndedText,
 }
 
 /// The kernel consumer the projection reads through and the vector generation it produces.

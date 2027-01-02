@@ -1813,7 +1813,13 @@ pub fn execute(
     select(admitted, before_phase)
 }
 
-/// Reads and judges every declared lane; ends at the admission phase.
+/// The contract's expiry rule for a rejected approach of `domain_id`. Only a memory expires, so a decision of another domain with that kind and text keeps its row.
+fn approach_expired(domain_id: &str, summary: &str, now_ms: u64) -> bool {
+    domain_id == crate::canonical_memory::MEMORY_DOMAIN_ID
+        && portable_contract::expired(portable_contract::REJECTED_APPROACH, summary, now_ms)
+}
+
+/// Reads and judges every declared lane; ends at the admission phase. A rejected approach that had expired when the request arrived takes no place in any lane.
 #[allow(clippy::too_many_arguments)]
 pub fn admit_lanes<'a>(
     projection: &'a SearchProjection,
@@ -1831,6 +1837,12 @@ pub fn admit_lanes<'a>(
     check(budget)?;
     let intent = classify(query, selector_bounds(limits))
         .map_err(|refusal| QueryFailure::InvalidQuery(refusal.to_string()))?;
+    let bound = authority;
+    let project = bound.project.clone().asking_at(now_ms, approach_expired);
+    let authority = Authority {
+        project: &project,
+        ..bound
+    };
 
     // An uncertified exact lane runs only projection statements while the connection is held and takes its kernel readers after it is released; a certified one judges each page it resolves and validates a proof for final use under the connection. The lexical lane reads each candidate's occurrence row just before the kernel judges it, and the dense oracle judges each page it scores, so both read the kernel under the connection.
     let read = projection.read_under(budget, |conn| {
@@ -1945,7 +1957,7 @@ pub fn admit_lanes<'a>(
         now_ms,
         projection,
         kernel,
-        authority,
+        authority: bound,
         limits,
         budget,
     })
@@ -2270,11 +2282,7 @@ fn validate_claims(
         Surface::ExplicitSearch,
         bounds.facts,
         budget.eval(),
-        // Only a memory expires, so a decision of another domain with that kind and text keeps its row.
-        |claim, summary| {
-            claim.object.domain_id == crate::canonical_memory::MEMORY_DOMAIN_ID
-                && portable_contract::expired(&claim.decision.decision_kind, summary, now_ms)
-        },
+        |claim, summary| approach_expired(&claim.object.domain_id, summary, now_ms),
     )
     .map_err(refused)?;
     let (snapshot, incarnation) = judged_at

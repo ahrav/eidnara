@@ -18,7 +18,7 @@ use retrieval::fusion::{Lane, RawScore};
 use storage::GuardedConn;
 use support::query_route::{
     DIMENSION, Fixture, GENERATION, NOW_MS, QUERY, dense_reference, entry_ids, limits,
-    query_vector, request_budget, vector_for,
+    query_vector, request_budget, unit, vector_for,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -630,5 +630,65 @@ async fn a_coverage_shortfall_and_a_row_bound_leave_the_dense_lane_incomplete() 
         ..dense_limits()
     });
     assert_eq!(bad.validate(), Err(LimitsRefusal::DenseTolerance));
+    fixture.daemon.shutdown().await;
+}
+
+/// Ten approaches that have expired, each nearer to the query than a live memory, fill the dense lane's eight places a millisecond before they expire. Once they have expired the live memory, which shares no word with the query, is in the answer, and the lane says `complete`. It rejects a walk that lets a row take a place before it asks whether its memory has expired.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_expired_approach_takes_no_dense_place_from_a_live_memory() {
+    let text = format!(
+        "Trigger: a slow call\nRejected strategy: retry it\nRejection reason: it loops\nExpires at: {NOW_MS}"
+    );
+    let ids: Vec<String> = (0..10).map(|n| format!("expired-{n}")).collect();
+    let mut extra: Vec<(&str, &str, &str)> = ids
+        .iter()
+        .map(|id| (id.as_str(), "REJECTED_APPROACH", text.as_str()))
+        .collect();
+    extra.push(("live", "PROJECT_RULES", "Harbour gates open at six."));
+    let fixture = Fixture::build_with(&extra).await;
+    let objects = fixture.claim_objects();
+    let near = query_vector();
+    let less_near = unit([0.9, 0.3, 0.6, 0.2, 0.3, 0.7, 0.1, 0.4]);
+    let far = unit([0.1, 0.9, 0.1, 0.9, 0.1, 0.1, 0.9, 0.1]);
+    fixture.store_vectors(|occurrence| match objects[occurrence].as_str() {
+        "live" => less_near.clone(),
+        object if object.starts_with("expired-") => near.clone(),
+        _ => far.clone(),
+    });
+    let producer = ExhaustiveProducer {
+        limits: dense_limits(),
+    };
+    let (_token, budget) = request_budget(10_000);
+    let search = |now_ms| {
+        let outcome = execute(
+            &fixture.projection,
+            &fixture.store,
+            Authority {
+                project: &fixture.project,
+                destination: ArtifactDestination::Local,
+            },
+            ExactAuthority::NOT_SOUGHT,
+            &with_dense(),
+            budget.shared(),
+            QUERY,
+            DenseLane::Ready {
+                query: &near,
+                generation_id: GENERATION,
+                producer: &producer,
+            },
+            now_ms,
+            |_| {},
+        );
+        let body = outcome.unwrap().body;
+        let found = body["entries"].as_array().unwrap().iter();
+        let found = found.map(|entry| entry["canonical"]["decision_object_id"].clone());
+        (found.collect::<Vec<_>>(), body["lanes"].clone())
+    };
+
+    let (crowded, _) = search(NOW_MS - 1);
+    assert!(!crowded.contains(&"live".into()), "{crowded:?}");
+    let (found, lanes) = search(NOW_MS);
+    assert_eq!(lanes["dense"]["status"], "complete", "{lanes}");
+    assert!(found.contains(&"live".into()), "{found:?} {lanes}");
     fixture.daemon.shutdown().await;
 }

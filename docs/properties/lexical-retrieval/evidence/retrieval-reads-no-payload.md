@@ -125,7 +125,8 @@ before the fault and an equality assertion on the full result afterward.
   stored causal record (`observations.observation_payload`). The kernel also
   reads, under `crates/kernel/src/claim_facts.rs#MAX_DECISION_PAYLOAD_BYTES`, the
   stored decision payload of a rejected approach that the judgement permits, for
-  its expiry. The facts are
+  its expiry, and so does each lane's judgement of such an approach's descriptor
+  (`crates/kernel/src/eligibility.rs#has_expired`). The facts are
   read for permitted claims and for rows whose stored fields fail the shape
   check. The projection `payloads` table is untouched on the route.
 - Missing evidence: a test that denies a claim and asserts the causal

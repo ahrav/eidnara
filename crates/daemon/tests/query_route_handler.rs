@@ -1199,9 +1199,12 @@ async fn a_running_daemon_answers_a_certified_explicit_identifier_directly() {
         .set_query_route_limits(Some(QueryRouteLimits::production()))
         .unwrap();
     let rule = "Keep the public contract explicit.";
-    let expired = "Trigger: a rewrite\nRejected strategy: by hand\nRejection reason: it drifts\nExpires at: 1";
+    let expired = format!(
+        "Trigger: a rewrite\nRejected strategy: by hand\nRejection reason: it drifts\nExpires at: {}",
+        now()
+    );
     let memories = vec![
-        insert("expired", "REJECTED_APPROACH", expired, ""),
+        insert("expired", "REJECTED_APPROACH", &expired, ""),
         insert("rule", "PROJECT_RULES", rule, "because rule"),
     ];
     let created = daemon.commit("create", memories).await;
@@ -1233,11 +1236,11 @@ async fn a_running_daemon_answers_a_certified_explicit_identifier_directly() {
     assert_eq!(direct["lanes"]["lexical"]["status"], "undeclared");
     assert_eq!(direct["lanes"]["dense"]["status"], "undeclared");
 
-    // An expired rejected approach is resolved and proven, and claim validation leaves it out of the direct answer too.
+    // The row of an expired rejected approach is judged stale where it is resolved, so nothing of it is proven or answered.
     let expired = body(daemon.outcome(request(&project, "id:expired")).await);
     assert_eq!(
         daemon.handler().last_exact_route_for_test(),
-        Some(ExactRoute::Direct)
+        Some(ExactRoute::Hybrid(HybridCause::Unproven))
     );
     assert_eq!(expired["entries"], json!([]), "{expired}");
 

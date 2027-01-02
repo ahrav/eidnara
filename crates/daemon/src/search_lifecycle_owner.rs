@@ -20,7 +20,8 @@ use retrieval::{PersistBounds, ProjectionError, ProjectionIdentity};
 use tokio_util::sync::CancellationToken;
 
 use crate::claim_sources::{
-    ClaimMaterializer, ClaimProgress, ClaimSliceBounds, MaterializationEnd, MaterializationReport,
+    ClaimMaterializer, ClaimProgress, ClaimSliceBounds, Expiring, MaterializationEnd,
+    MaterializationReport,
 };
 use crate::coverage::ProjectionCoverage;
 use crate::embedding_dispatch::{DispatchBounds, InputEnvelope, LaneIdentity};
@@ -67,6 +68,19 @@ const REPORT_REPEAT_INTERVAL: Duration = Duration::from_secs(60);
 const LOCK_POLL: Duration = Duration::from_millis(1);
 /// The longest spacing between two renewal attempts of a rebuild that has not reached Current. The spacing doubles from `SLICE_IDLE` and reaches this cap at the eighth attempt; from then on a rebuild that keeps expiring for a persistent cause is attempted at most once per cap interval, and one whose cause clears is attempted again within it.
 const RENEWAL_BACKOFF_CAP: Duration = Duration::from_secs(600);
+/// How long the search files keep the text of a row that ended before the owner has them built anew: this long, or this many times what the last rebuild took with the embedding of its rows, whichever is longer. Rows that end one behind another share one rebuild, and rebuilds take a tenth of the daemon's time at most.
+pub const ENDED_TEXT_STANDS: (Duration, u32) = (Duration::from_secs(60 * 60), 10);
+
+/// What the owner keeps of the family that the record of one attempt selected, to have it built anew behind the end of a row.
+struct FamilyTime {
+    attempt_id: String,
+    /// What its rebuild took so far: the build, and each time between two slices in which fewer of its rows than ever before came to wait for their vectors. Rows that no supervisor embeds, as those of a project that is not open, cost none.
+    took: Duration,
+    waiting: i64,
+    seen: Instant,
+    /// When a slice first found that it had taken up the end of a row.
+    ended: Option<Instant>,
+}
 /// Owner slices one project's supervisor runs before the next bound project takes over.
 pub const MAINTENANCE_TENURE_SLICES: u32 = 4;
 /// The consumer a registered projection reads the kernel through.
@@ -206,6 +220,12 @@ pub struct SearchLifecycleOwner {
     last_grace: Mutex<Option<(ProjectionIdentity, Duration)>>,
     /// Where the canonical-claim source runner stands; a restart begins its bootstrap again.
     claims: Mutex<ClaimProgress>,
+    /// The approaches whose descriptors the claim-source runner retires behind their expiry.
+    claims_expiring: Expiring,
+    /// A restart rebuilds the family whatever stood here.
+    family_time: Mutex<Option<FamilyTime>>,
+    #[cfg(feature = "test-support")]
+    ended_text_override: Mutex<Option<(Duration, u32)>>,
     /// The occurrence id message cleanup continues after; `None` starts a pass over the tombstones. The scan wraps, so a cursor kept across a replaced family skips rows for one pass at most.
     message_cleanup_cursor: Mutex<Option<String>>,
     /// Set by a test that drives the materializer itself; no slice runs while it holds.
@@ -335,6 +355,10 @@ impl SearchLifecycleOwner {
             slice_tap: Mutex::new(None),
             last_grace: Mutex::new(None),
             claims: Mutex::new(ClaimProgress::default()),
+            claims_expiring: Expiring::default(),
+            family_time: Mutex::new(None),
+            #[cfg(feature = "test-support")]
+            ended_text_override: Mutex::new(None),
             message_cleanup_cursor: Mutex::new(None),
             claims_paused: Arc::default(),
             claim_batch: std::sync::atomic::AtomicUsize::new(CLAIM_SLICE_BOUNDS.batch.get()),
@@ -636,6 +660,7 @@ impl SearchLifecycleOwner {
             ..CLAIM_SLICE_BOUNDS
         };
         let report = ClaimMaterializer::new(&self.kernel, kernel::ProviderEgress::LocalOnly)
+            .with_expiring(&self.claims_expiring)
             .run_slice(&mut progress, bounds, &budget, now)?;
         self.claim_batch.store(
             next_claim_batch(batch, &report).get(),
@@ -1440,10 +1465,12 @@ impl SearchLifecycleOwner {
             || report
                 .as_ref()
                 .is_some_and(|report| catch_up_hold_lost(&report.end));
+        let ended_text_due = self.ended_text_due(selection, intent, budget);
         let outcome = match self.maintain(selection, inputs.manifest(), spec, budget) {
             Ok(Some(handle)) => SliceOutcome::RotateMaintenance(handle),
             // Maintenance is attempted again next slice; the replacement it would maintain is recorded now.
             Ok(None) | Err(_) if hold_lost => SliceOutcome::Rebuild(Cause::CatchUpHoldLost),
+            Ok(None) if ended_text_due => SliceOutcome::Rebuild(Cause::EndedText),
             Ok(None) => report.map_or(SliceOutcome::Current, SliceOutcome::CaughtUp),
             // The episode's progress decides the loop's next step; maintenance is attempted again next slice.
             Err(error) => report.map_or_else(
@@ -1455,6 +1482,66 @@ impl SearchLifecycleOwner {
             self.clean_messages(selection, checkpoint, budget);
         }
         outcome
+    }
+
+    /// Whether the family that `current` selected has held the text of an ended row for as long as [`ENDED_TEXT_STANDS`] lets it. A tombstone tells of one; a later slice's message cleanup can take the tombstone, and the text stays in the family's seed and in its freed pages, so the first sight of one counts for as long as the family is selected. A read that fails tells nothing.
+    fn ended_text_due(
+        &self,
+        selection: &SearchSelection,
+        current: &LifecycleIntent,
+        budget: &EvalBudget,
+    ) -> bool {
+        let stands = ENDED_TEXT_STANDS;
+        #[cfg(feature = "test-support")]
+        let stands = (self.ended_text_override.lock())
+            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or(stands);
+        let (Some(projection), Some(deadline)) =
+            (selection.selected_projection(), budget.deadline())
+        else {
+            return false;
+        };
+        let found = projection.read_within(deadline, |conn| {
+            let sql = "SELECT EXISTS(SELECT 1 FROM occurrence_tombstones),
+                              (SELECT count(*) FROM embedding_jobs
+                               WHERE state IN ('pending','admitted') AND stop_reason IS NULL)";
+            Ok(conn.query_row(sql, [], |row| Ok((row.get::<_, bool>(0)?, row.get(1)?)))?)
+        });
+        let Ok((holds_ended, waiting)) = found else {
+            return false;
+        };
+        let now = Instant::now();
+        let mut kept = self.family_time.lock().unwrap_or_else(|p| p.into_inner());
+        let mut time = (kept.take())
+            .filter(|time| time.attempt_id == current.attempt_id)
+            .unwrap_or_else(|| {
+                let built_ms = crate::now_ms().saturating_sub(current.recorded_at);
+                FamilyTime {
+                    attempt_id: current.attempt_id.clone(),
+                    took: Duration::from_millis(u64::try_from(built_ms).unwrap_or(0)),
+                    waiting,
+                    seen: now,
+                    ended: None,
+                }
+            });
+        if waiting < time.waiting {
+            time.took += now - time.seen;
+            time.waiting = waiting;
+        }
+        time.seen = now;
+        if holds_ended {
+            time.ended.get_or_insert(now);
+        }
+        let stands = stands.0.max(time.took.saturating_mul(stands.1));
+        let due = time.ended.is_some_and(|at| now - at >= stands);
+        *kept = Some(time);
+        due
+    }
+
+    /// Sets how long the text of ended rows stands in the search files before the owner has them built anew.
+    #[cfg(feature = "test-support")]
+    pub fn set_ended_text_stands_for_test(&self, stands: (Duration, u32)) {
+        *(self.ended_text_override.lock()).unwrap_or_else(|p| p.into_inner()) = Some(stands);
     }
 
     /// Runs one bounded slice of message cleanup over the selected family, whose checkpoint `acknowledged_through` the family's consumer has acknowledged. The budget ends the waits and is asked ahead of each page's read and write; a page whose transaction is open runs to its commit. The slice reports nothing: a denied hook, an ended budget, or a refused read leaves the rows to a later slice, and an error that shows damage quarantines the family, so the next slice reports its corruption.

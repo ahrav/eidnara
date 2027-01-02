@@ -913,12 +913,21 @@ async fn an_expired_rejected_approach_takes_no_result_row_from_a_live_record() {
         let decision = &entry["canonical"]["decision_object_id"];
         decision == "expired-1" || decision == "expired-2"
     };
-    // Before they expire the two stand ahead of the live ones; behind it the live ones keep their rows, order, positions and scores.
-    let mut entries = search(NOW_MS - 2, &limits());
-    assert!(entries[..2].iter().all(is_expired), "{entries:?}");
-    entries.retain(|entry| !is_expired(entry));
-    assert!(entries.len() >= 2, "{entries:?}");
-    assert_eq!(search(NOW_MS, &limits()), entries);
+    // Before they expire the two stand ahead of the live ones; behind it the live ones keep their order and take the places from the first on.
+    let mut before = search(NOW_MS - 2, &limits());
+    assert!(before[..2].iter().all(is_expired), "{before:?}");
+    before.retain(|entry| !is_expired(entry));
+    assert!(before.len() >= 2, "{before:?}");
+    let entries = search(NOW_MS, &limits());
+    let rows = |entries: &[Value]| -> Vec<Value> {
+        let rows = entries.iter().map(|entry| entry["occurrence_id"].clone());
+        rows.collect()
+    };
+    assert_eq!(rows(&entries), rows(&before));
+    for (place, entry) in entries.iter().enumerate() {
+        assert_eq!(entry["position"], place + 1, "{entry}");
+        assert_eq!(entry["lanes"]["lexical"]["position"], place + 1, "{entry}");
+    }
     assert_eq!(search(NOW_MS, &narrow), entries[..1]);
     fixture.daemon.shutdown().await;
 }
@@ -969,6 +978,34 @@ async fn forty_expired_records_hide_neither_live_one_at_the_production_limits() 
         stored["rows"][0]["decision"]["payload"]["summary"], text,
         "{stored}"
     );
+    fixture.daemon.shutdown().await;
+}
+
+/// Two approaches that have expired hold both places of the lexical lane a millisecond before they expire, and the lane says that it was cut short of the live memory. Once they have expired the live memory has its place, and nothing was cut. It rejects a lane that gives a row its place before it asks whether its memory has expired.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_expired_approach_takes_no_lexical_place_from_a_live_memory() {
+    let text = rejected_approach(NOW_MS);
+    let live = "The gateway retries a zeta call once.";
+    let fixture = Fixture::build_with(&[
+        ("expired-1", "REJECTED_APPROACH", &text),
+        ("expired-2", "REJECTED_APPROACH", &text),
+        ("live", "FINDING", live),
+    ])
+    .await;
+    let (_token, budget) = request_budget(10_000);
+    let mut narrow = limits();
+    narrow.lexical_accepted = NonZeroUsize::new(2).unwrap();
+    let search = |now_ms: u64| {
+        let answer = fixture.run_at(now_ms, &narrow, budget.shared(), "zeta", |_| {});
+        answer.unwrap().body
+    };
+    let crowded = search(NOW_MS - 1);
+    let expired = BTreeSet::from(["expired-1", "expired-2"]);
+    assert_eq!(decisions(&crowded), expired, "{crowded}");
+    assert_eq!(crowded["lanes"]["lexical"]["reason"], "accepted_bound");
+    let answer = search(NOW_MS);
+    assert_eq!(decisions(&answer), BTreeSet::from(["live"]), "{answer}");
+    assert_eq!(answer["lanes"]["lexical"]["status"], "complete", "{answer}");
     fixture.daemon.shutdown().await;
 }
 
@@ -1054,9 +1091,10 @@ async fn every_validation_batch_judges_expiry_at_the_requests_instant() {
     let (_token, budget) = request_budget(10_000);
     let mut bounded = limits();
     bounded.validation_batch = NonZeroUsize::new(2).unwrap();
-    for (now_ms, expected) in [
-        (NOW_MS, records.iter().map(String::as_str).collect()),
-        (NOW_MS + 1, BTreeSet::new()),
+    // Behind the instant no lane ranks one, so no claim is left to validate.
+    for (now_ms, expected, validated) in [
+        (NOW_MS, records.iter().map(String::as_str).collect(), 3),
+        (NOW_MS + 1, BTreeSet::new(), 0),
     ] {
         let mut batches = 0;
         let answer = fixture
@@ -1064,7 +1102,7 @@ async fn every_validation_batch_judges_expiry_at_the_requests_instant() {
                 batches += usize::from(phase == Phase::ClaimValidation);
             })
             .unwrap();
-        assert_eq!(batches, 3);
+        assert_eq!(batches, validated);
         assert_eq!(decisions(&answer.body), expected);
     }
     fixture.daemon.shutdown().await;

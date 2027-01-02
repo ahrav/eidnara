@@ -29,7 +29,7 @@
 //! `kernel.read` counts a decision's terms with a [`TermMatcher`], or for some payloads in their stored bytes, to
 //! choose the candidates it reads, and orders with
 //! [`rank_counted`] the rows a scan counts, as [`ScannedRow`] states them, where it is asked for its best rows, as
-//! the host wire document defines. The daemon's ranked search takes [`expired`] alone.
+//! the host wire document defines. The daemon's ranked search takes [`expired`] and its instant, [`expires_at`], alone.
 //!
 //! For a provider's log, which the contract does not define, [`decode_request_or_fault`] gives beside the refusal why
 //! the line was refused, and [`request_fault`] gives it alone: a [`Rule`] and a member of the request tables, never
@@ -54,7 +54,7 @@ pub use answer::{
     decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};
-pub use expiry::{REJECTED_APPROACH, expired};
+pub use expiry::{REJECTED_APPROACH, expired, expires_at};
 pub use held::HeldContent;
 pub use rank::{
     AUTOMATON_TERMS, Counted, RankEntry, ScannedRow, TermMatcher, ascii_lowering_suffices,

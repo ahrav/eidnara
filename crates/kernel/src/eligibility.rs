@@ -11,13 +11,18 @@ use crate::cas::{ArtifactDestination, ArtifactEligibility, is_artifact_digest};
 use crate::claim_facts::{
     ClaimFactBounds, ClaimFacts, ClaimFactsError, KnownServed, ServedFacts, WantedOccurrences,
     check_claim_bounds, load_claims_served_in_tx, load_rejected_approach_summary,
+    rejected_approach_summary,
 };
 use crate::commit_read::CommitReadIncarnation;
 use crate::scope::{
     CanonicalScope, Dimension, MatchOutcome, ScopeMatchContext, ScopeTermSpec, TermValue,
     UnknownGraph, load_scope_terms, scope_matches,
 };
-use crate::{KernelError, KernelStore, ObjectState, SurfaceVisibility};
+use crate::source_descriptor::stored_detail;
+use crate::source_identity::OccurrenceClass;
+use crate::{
+    CachedSql, KernelError, KernelStore, ObjectRow, ObjectState, SurfaceVisibility, map_sqlite,
+};
 
 /// One batch holds a reader for one registry read plus one verdict per candidate, so the count bounds how long a single call occupies the pool.
 pub const MAX_ELIGIBILITY_CANDIDATES: usize = 1024;
@@ -70,7 +75,12 @@ impl EligibilityCandidate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectScope {
     context: ScopeMatchContext,
+    /// The instant at which the reader asks and the rule that tells what has expired by then ([`Self::asking_at`]).
+    asks: Option<(u64, ExpiryRule)>,
 }
+
+/// Whether a rejected approach of a domain, by its summary, has expired at an instant in milliseconds since the Unix epoch.
+pub type ExpiryRule = fn(domain_id: &str, summary: &str, asked_at_ms: u64) -> bool;
 
 impl ProjectScope {
     /// `project_digest` is the lowercase SHA-256 hex a route stamps as the project term; anything else is refused so a malformed binding cannot silently judge every row `WrongScope`.
@@ -80,6 +90,7 @@ impl ProjectScope {
         }
         Ok(Self {
             context: ScopeMatchContext::new().with_value(Dimension::Project, project_digest),
+            asks: None,
         })
     }
 
@@ -96,6 +107,13 @@ impl ProjectScope {
     #[must_use = "returns a new scope; the receiver is consumed"]
     pub fn with_entity(mut self, value: &str) -> Self {
         self.context = self.context.with_value(Dimension::Entity, value);
+        self
+    }
+
+    /// The scope of a reader that ranks at `asked_at_ms`: a claim's descriptor whose rejected approach `expired` calls expired by then is judged [`EligibilityVerdict::Stale`] for it, so it takes no place among what is ranked.
+    #[must_use = "returns a new scope; the receiver is consumed"]
+    pub fn asking_at(mut self, asked_at_ms: u64, expired: ExpiryRule) -> Self {
+        self.asks = Some((asked_at_ms, expired));
         self
     }
 
@@ -262,6 +280,37 @@ fn judge(
     EligibilityVerdict::Ok
 }
 
+/// Whether `object` is the descriptor of a claim whose rejected approach has expired when the reader of `project` asks. A stored text that does not decode is not judged here: the judgement of the claim itself refuses it.
+fn has_expired(
+    tx: &Transaction<'_>,
+    project: &ProjectScope,
+    object: &ObjectRow,
+) -> Result<bool, KernelError> {
+    let Some((asked_at, expired)) = project.asks else {
+        return Ok(false);
+    };
+    if object.source_kind != OccurrenceClass::CanonicalClaims.code() {
+        return Ok(false);
+    }
+    let named = tx
+        .query_row_cached(
+            "SELECT observation_payload FROM observations WHERE object_id=?1",
+            [&object.object_id],
+            |row| row.get::<_, Vec<u8>>(0),
+        )
+        .map_err(map_sqlite)
+        .and_then(|payload| stored_detail(&payload));
+    let summary = named.and_then(|detail| match &detail.identity[..] {
+        [(_, decision)] => rejected_approach_summary(tx, decision),
+        _ => Ok(None),
+    });
+    match summary {
+        Ok(summary) => Ok(summary.is_some_and(|text| expired(&object.domain_id, &text, asked_at))),
+        Err(KernelError::CorruptCanonicalRow) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// Judges every candidate against the registry state, served class, artifact facts, and scope terms visible in `tx` at `tip`.
 /// The caller has checked the batch bounds and owns the transaction, so the same verdicts serve a reader snapshot and a writer holder alike.
 pub(crate) fn judge_in_tx(
@@ -368,8 +417,15 @@ fn judge_surface_served_in_tx<'c>(
             .as_ref()
             .and_then(|state| state.scope_id.as_deref());
         let in_scope = scopes.matches(tx, scope_id)?;
+        let mut verdict = judge(candidate, &facts, destination, in_scope);
+        if verdict == EligibilityVerdict::Ok
+            && let Some(state) = &facts.state
+            && has_expired(tx, project, &state.object)?
+        {
+            verdict = EligibilityVerdict::Stale;
+        }
         verdicts.push(SurfaceVerdict {
-            verdict: judge(candidate, &facts, destination, in_scope),
+            verdict,
             visibility: facts.served.map_or(SurfaceVisibility::Hidden, |served| {
                 served.visibility_on(surface)
             }),

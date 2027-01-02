@@ -3403,12 +3403,17 @@ serve versions 1 and 2 already.
     added 3.1 ms to a Find for a word that none of them holds and 35.7 ms for one that they hold, and add 16.9 and 17.2
     ms now. Evidence:
     `crates/kernel/tests/kernel_matching.rs#a_decision_its_own_admission_hides_everywhere_counts_toward_the_bounds_and_is_not_tested`.
-  - **The daemon leaves an expired rejected approach out of a search ahead of the cut of its ranking, and the index
-    keeps the row (#2766).** The plugins had dropped such a row behind the cut, so 40 expired ones took all 32 places of
-    the answer from two live memories. A read by its id answers the text as before, and one instant judges the whole
-    request. Evidence:
-    `crates/daemon/tests/query_route.rs#forty_expired_records_hide_neither_live_one_at_the_production_limits` and
-    `crates/daemon/tests/query_route.rs#every_validation_batch_judges_expiry_at_the_requests_instant`.
+  - **The daemon leaves an expired rejected approach out of a search ahead of the places of each lane, and the index
+    keeps the row for a day (#2766, #1324).** The plugins had dropped such a row behind the cut of the ranking, so 40
+    expired ones took all 32 places of the answer from two live memories. With that mended, 64 of them that stood nearer
+    to the question than a live memory still took every place of the search by meaning, and the answer called itself
+    complete. A read by its id answers the text as before, and one instant judges the whole request. The day is for a
+    clock that stands ahead: the Kernel takes no second descriptor for a revision whose first was retired, so a row that
+    left the index too early does not come back. Evidence:
+    `crates/daemon/tests/query_route.rs#forty_expired_records_hide_neither_live_one_at_the_production_limits`,
+    `crates/daemon/tests/query_route.rs#every_validation_batch_judges_expiry_at_the_requests_instant`,
+    `crates/daemon/tests/query_route_dense.rs#an_expired_approach_takes_no_dense_place_from_a_live_memory` and
+    `crates/daemon/tests/claim_sources.rs#an_approach_leaves_the_inventory_a_day_behind_its_expiry`.
   - **A rejected approach that the agent stores again is compared field by field, and words with a masked value are not
     compared (#2780).** A stored one is the same memory where its fields are the same and its expiry is the one that the
     call states or, where it states none, one that the tool can have given. A memory whose words hold a value that
