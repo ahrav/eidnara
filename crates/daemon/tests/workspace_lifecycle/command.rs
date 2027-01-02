@@ -1446,9 +1446,10 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     }
 
     let later = json!({"state": "pending", "cause": "a_later_cause", "joined": ["one"], "more": 1});
+    // An answer that does not tell the log is read as one that did not empty it.
     for (erase, step) in [
-        (later, "run the same command again"),
-        (pending("claim_artifacts"), SOON),
+        (later, format!("run the same command again; {LOG_LEFT}")),
+        (pending("claim_artifacts"), SOON.to_owned()),
     ] {
         *host.answer.lock().unwrap() = applied(erase.clone());
         let (status, stdout, stderr) = ended_under(&root, erase_command(&root, &args));

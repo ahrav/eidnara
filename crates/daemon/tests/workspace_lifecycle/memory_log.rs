@@ -65,10 +65,10 @@ async fn serve(daemon: &FixtureProcess, project: &Path) {
     assert!(served.contains(CAPTURED), "{served}");
 }
 
-/// A rule is typed, captured and served to a second session. The command's erase of it is `done` at its first run, so no
+/// A rule is typed, captured and served to a second session. The command's erase of it tells that log `emptied` at its first run, so no
 /// connection of the daemon's own holds the Memory Store's log through it, and neither log holds the words then. The one
-/// place under the data root that does is the stored state of the session that was served the rule. It rejects a `done`
-/// that asks nothing of that log.
+/// place under the data root that does is the stored state of the session that was served the rule. It rejects an
+/// answer that tells the log emptied and asked nothing of it.
 #[tokio::test]
 async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
     let state = tempfile::tempdir().expect("a state root");

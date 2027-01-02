@@ -1199,7 +1199,7 @@ const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a f
 
 /// What the answer to an erase or a delete says of itself beside its state, ahead of the line on what each leaves.
 fn left_behind(answer: &serde_json::Value) -> String {
-    let log = (answer["memory_store_log"] == "pending").then_some(
+    let log = (answer["memory_store_log"] != "emptied").then_some(
         "the log of the store that holds your sessions may still hold the text, and a further run tries to empty it; ",
     );
     let source = (answer["source_left"] == "owner_unknown")

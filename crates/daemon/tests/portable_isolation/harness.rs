@@ -2406,8 +2406,7 @@ fn the_run_prints_the_ruled_figure_and_the_names_behind_its_counts() {
     assert_eq!(lines.next(), Some(&*named), "{printed}");
 }
 
-/// Whether `erase` is the whole answer of an erase that left nothing. A real build can be of a release that does not tell
-/// the log.
+/// Whether `erase` is the whole answer of an erase that left nothing. An earlier release's build tells no log.
 fn is_settled(erase: &Value) -> bool {
     let whole = json!({"state": "done", "joined": [], "memory_store_log": "emptied"});
     *erase == whole || real_build() && *erase == json!({"state": "done", "joined": []})

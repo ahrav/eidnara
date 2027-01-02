@@ -1,7 +1,7 @@
 //! What an end leaves of evidence (issue #2025): a deletion followed by a rebuild, and equal bytes under two grants. And
 //! what an erase of one record or a delete of a project's memory does with the source message that an erased record
 //! cited (issue #2286): it ends the message where no live row cites it any more. And what a maintenance pass does with
-//! one whose last citing memory was corrected or retired (issue #2390): it ends it too.
+//! one whose last citing memory was corrected or retired (issue #2390): it ends it too, as its own project ends it.
 //!
 //! An end is an erase of one record, an expiry, or the delete of a session. The daemon runs in the test's process, so
 //! that a sweep and the collector take their clock from the test. A capture is published as the daemon's own source
@@ -953,16 +953,15 @@ fn said_in(daemon: &KernelDaemon, project: &Path, id: &str, tag: &str) -> (Artif
     (said, text)
 }
 
-/// A capture with no source descriptor, for a day: its project is the one that `key` opens with, or nobody's.
-fn keyed(store: &KernelStore, key: &str) -> (ArtifactHandle, String) {
-    let text = prose("keyed", 12);
-    let mut request = ArtifactIngestRequest {
+/// A capture with no source descriptor, for a day. Its commit's key is `id` and names no project.
+fn nobodys(store: &KernelStore, id: &str) -> (ArtifactHandle, String) {
+    let text = prose("nobodys", 12);
+    let request = ArtifactIngestRequest {
         domain_id: "memory".to_owned(),
         retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_owned(),
         retain_until: Some(now_ms() + DAY_MS),
-        ..ingest_request(key, text.as_bytes(), Sensitivity::Normal)
+        ..ingest_request(id, text.as_bytes(), Sensitivity::Normal)
     };
-    request.intent.operation_key = key.to_owned();
     (store.ingest_artifact(request).expect("the capture"), text)
 }
 
@@ -983,7 +982,7 @@ async fn an_erase_ends_no_message_that_another_project_holds() {
             |project: &Path, tag| ["same", tag].map(|tag| said_in(&daemon, project, tag, tag));
         let own = said(daemon.project(), "own");
         let [same, theirs] = said(elsewhere.path(), "theirs");
-        let others = [keyed(&store, "nobody"), same, theirs];
+        let others = [nobodys(&store, &daemon.project_digest()), same, theirs];
         for (said, _) in own.iter().chain(&others) {
             cite(&store, "dec-note", &said.evidence_id);
         }
@@ -1022,9 +1021,8 @@ async fn an_erase_ends_no_message_that_another_project_holds() {
 
 /// Another project's memory alone cited a message of a deleted session and, in one that stands, an edited message's earlier
 /// text, the first output of a call that ran again and a present text. Behind that memory's erase or correction a pass ends
-/// the first, whose delete had waited for the citation, and one that the memory's own project holds by its commit's key. The
-/// others, and a message of nobody's, are read until their own end. It rejects a pass that ends what another project alone
-/// cited, one that leaves the deleted session's message, and one that knows no project but a source descriptor's.
+/// the first, whose delete had waited for the citation. The others, and a message of nobody's, are read until their own end.
+/// It rejects a pass that ends what another project alone cited, and one that leaves the deleted session's message.
 #[tokio::test]
 async fn a_message_that_another_project_cited_ends_as_its_own_project_ends_it() {
     for end in [erase("note"), correction("note")] {
@@ -1041,11 +1039,13 @@ async fn a_message_that_another_project_cited_ends_as_its_own_project_ends_it() 
         };
         let [edited, run, present] =
             ["edited", "run", "present"].map(|id| publish(id, "first", 200));
-        let theirs = store.evidence_holder(&deleted.0.evidence_id).unwrap();
-        let of = |project: &str| keyed(&store, &format!("{project}:said"));
-        let (own, theirs) = (of(&daemon.project_digest()), of(&theirs.unwrap()));
-        let left = [keyed(&store, "nobody"), theirs, edited, run, present];
-        for (said, _) in left.iter().chain([&deleted, &own]) {
+        let left = [
+            nobodys(&store, &daemon.project_digest()),
+            edited,
+            run,
+            present,
+        ];
+        for (said, _) in left.iter().chain([&deleted]) {
             cite(&store, "dec-note", &said.evidence_id);
         }
         for id in ["edited", "run"] {
@@ -1055,14 +1055,12 @@ async fn a_message_that_another_project_cited_ends_as_its_own_project_ends_it() 
 
         write(&daemon, "end", vec![end]).await;
         maintain(&daemon);
-        for (said, _) in [&deleted, &own] {
-            assert_refused(&daemon, said);
-        }
+        assert_refused(&daemon, &deleted.0);
         for (said, text) in &left {
             assert_read(&daemon, said, text);
         }
         delete_session_in(&daemon, elsewhere.path(), "ses-stands").await;
-        for (said, _) in &left[2..] {
+        for (said, _) in &left[1..] {
             assert_refused(&daemon, said);
         }
     }
@@ -1645,7 +1643,7 @@ fn maintain_and_recount(daemon: &KernelDaemon) {
 
 /// It rejects a pass that takes the file of what is live, cited or held, and one that leaves a message for which none of
 /// the three stands. No file is gone whose evidence is live, cited or pinned. And no message that a decision once cited,
-/// by its own row or by an event, is live without a live row that cites it, its descriptor among them, or a memory
+/// by its own row or by an event, is live in a store of one project without a live row that cites it or a memory
 /// review's hold at `now`.
 fn recount(root: &Path, now: i64) {
     let store = kernel(root);

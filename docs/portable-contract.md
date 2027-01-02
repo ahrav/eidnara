@@ -2309,8 +2309,8 @@ says so.
   published from the record still stands, unless other live evidence names the same bytes. If any of those checks
   fails or a retirement behind the erase's own commit failed, the erase result is `pending`, with the first cause
   that applies: `search_projection` for the projection check, `claim_artifacts` for the claim consumer or artifact
-  check or that retirement, and `write_ahead_log` otherwise. Beside either, `memory_store_log` tells whether this call `emptied`
-  the Memory Store's write-ahead log or that is `pending`, and can then still hold the erased text. A repeat of the same request under the same operation
+  check or that retirement, and `write_ahead_log` otherwise. On a build whose Section 7.16 names it, `memory_store_log` tells beside either whether this call `emptied`
+  the Memory Store's write-ahead log or that is `pending`, and can then still hold the erased text; an answer without it tells neither. A repeat of the same request under the same operation
   key, with the same `--principal` as the first, or with none where the first had none, makes no further commit of
   the request and checks again. On a build whose host wire overwrites the address and byte length of retired
   evidence, the operator's `done` and `pending` follow Sections 7.16 and 7.17 of the host wire protocol, including

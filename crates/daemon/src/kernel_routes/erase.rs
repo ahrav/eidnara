@@ -251,7 +251,7 @@ pub(super) fn settle(
     let emptied = |within| {
         let deadline = until.0.min(Instant::now() + within);
         let memory = waiting.store.as_ref();
-        memory.is_none_or(|memory| memory.truncate_log(Some(deadline)).is_ok())
+        memory.is_some_and(|memory| memory.truncate_log(Some(deadline)).is_ok())
     };
     let of = (project.scope(), false);
     let left = left_outside(store, &decisions, of, behind, data_home, emptied, until);
@@ -287,7 +287,7 @@ type Until<'a> = (Instant, &'a dyn Fn() -> bool);
 /// ([`consumer_behind`]). Where `stopped` says so, the claims' step ends early and no checkpoint runs. Only where no
 /// cause is left are the addresses overwritten: until then a repeat finds a late publication, an ingest in flight and an
 /// unreadable object file by them. `memory_log_emptied` says whether this call truncated the Memory Store's log
-/// within the time that it is given, or `true` where none is open; a failure is a cause for a delete alone. An erase truncates
+/// within the time that it is given, `false` where none is open; that is a cause for a delete alone. An erase truncates
 /// when it is asked, behind the claims' step, since a held log can spend the deadline; a project's delete has already.
 fn left_outside(
     store: &KernelStore,
@@ -1323,8 +1323,8 @@ mod tests {
             ["own", "person's", "elsewhere"]
         );
     }
-    /// Where no Memory Store is open, nothing is asked of its log, and an erase whose other checks hold is `done`. It rejects
-    /// a store that is absent read as a log that was not emptied.
+    /// Where no Memory Store is open, an erase whose checks hold is `done`, and its answer does not claim that a log was emptied.
+    /// It rejects an absent store read as an emptied log or as a check that failed.
     #[test]
     fn an_erase_with_no_memory_store_open_asks_nothing_of_its_log() {
         let dir = tempfile::tempdir().unwrap();
@@ -1356,7 +1356,7 @@ mod tests {
         let budget = RequestBudget::derive(idle, Some(5_000), Some(READ_WAIT)).unwrap();
         let (record, home) = (("note", erased.unwrap().commit_seq), Some(dir.path()));
         let settled = settle(&kernel, &project, record, &waiting, home, budget.shared());
-        let done = json!({"state": "done", "joined": [], "memory_store_log": "emptied"});
+        let done = json!({"state": "done", "joined": [], "memory_store_log": "pending"});
         assert_eq!(settled, Ok(done));
     }
 

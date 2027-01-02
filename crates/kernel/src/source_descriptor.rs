@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 
 use super::KernelStore;
 use super::envelope::{Envelope, Sensitivity};
-use super::evidence_holder::{holder_in, holds};
 use super::redaction::{identity, redact};
 use super::slice::{EVIDENCE_CITED_SQL, EvidenceStanding, ObservationPayload, ObservationSpec};
 use super::source_hold::{Descriptors, descriptor_rows_sql};
@@ -1481,7 +1480,7 @@ impl Envelope<'_> {
             .map_err(map_sqlite)?;
         let mut captures = Vec::new();
         for (id, mut standing, evidence) in cited {
-            let is_own = holds(self.tx, &evidence, project)?;
+            let is_own = crate::evidence_holder::holds(self.tx, &evidence, project)?;
             standing.retirable &= is_own == Some(true);
             if is_own.unwrap_or(standing.live) {
                 captures.push((id, standing));
@@ -1534,7 +1533,7 @@ impl Envelope<'_> {
         let mut ids = Vec::new();
         for row in statement.query_map(of, listed).map_err(map_sqlite)? {
             let (id, evidence, projects): (String, String, String) = row.map_err(map_sqlite)?;
-            let holder = match holder_in(self.tx, &evidence) {
+            let holder = match crate::evidence_holder::holder_in(self.tx, &evidence) {
                 Err(KernelError::CorruptCanonicalRow) => None,
                 holder => holder?,
             };

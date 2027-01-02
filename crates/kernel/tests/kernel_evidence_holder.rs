@@ -8,13 +8,17 @@ use std::time::{Duration, Instant};
 use kernel::source_identity::Occurrence;
 use kernel::{
     ArtifactDestination, ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest,
-    ArtifactStorageStep, CommitIntent, DecisionPayload, DecisionSpec, DomainSpec, Envelope,
-    KernelError, KernelStore, ObservationPayload, ObservationSpec, ProjectScope, ProviderEgress,
-    ScopeSpec, ScopeTermSpec, Sensitivity, SourceDescriptorPolicy, SourceDescriptorRequest,
+    ArtifactStorageStep, CommitIntent, DecisionSpec, DomainSpec, Envelope, KernelError,
+    KernelStore, ObservationPayload, ObservationSpec, ProjectScope, ProviderEgress, ScopeSpec,
+    ScopeTermSpec, Sensitivity, SourceDescriptorPolicy, SourceDescriptorRequest,
 };
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
 use storage::log_sync_fault::{LogSyncFault, fail_log_writes, install_log_sync_faults};
+
+#[path = "support/eligibility_fixture.rs"]
+mod eligibility_fixture;
+use eligibility_fixture::decision;
 
 const DOMAIN: &str = "domain";
 const TEXT: &str = "Keep the harbour lights on until the last boat is in.";
@@ -855,33 +859,28 @@ fn a_descriptor_whose_commit_is_missing_names_nobody() {
     assert_eq!(fixture.holder("unit"), None);
 }
 
-/// Each row is a message with the key of its commit, the scopes of its source descriptors, which have ended, and the scope
-/// of the one decision that cited it and has ended too. An erase for `ours` may end it, leaves it as nobody's or does not
-/// name it, by the message's holder alone. A pass ends it where the citing decision is of the holder's project. Rejects
-/// either one that goes by any descriptor, by the citing decision's scope, or by descriptors alone.
+/// Each row is a message with its commit's key, the scopes of its source descriptors and those of the decisions that cited
+/// it. All of these have ended, and the last decision is erased. An erase for `ours` may end it, leaves it as nobody's or
+/// does not name it, by its holder alone. A pass ends it where a decision of its holder's project cited it. Rejects either
+/// one where it goes by any descriptor, by descriptors alone or by the citing decision's scope.
 #[test]
 fn an_ended_citation_ends_what_the_citing_project_holds() {
     let fixture = Fixture::open();
     let store = &fixture.store;
     let [ours, theirs] = [&fixture.ours, &fixture.theirs].map(|it| format!("{it}:upload"));
     let project = ProjectScope::new(&fixture.ours).unwrap();
-    let (may_end, nobodys) = (Some(true), Some(false));
-    type Row<'a> = (&'a str, &'a [&'a str], &'a str, Option<bool>, bool);
-    let rows: [Row<'_>; 8] = [
-        (&ours, &[], "ours", may_end, true),
-        (&ours, &["theirs"], "theirs", may_end, false),
-        (&theirs, &["ours"], "ours", None, false),
-        (&theirs, &[], "either", None, false),
-        ("source-evidence:4", &["ours"], "ours", may_end, true),
-        ("source-evidence:5", &["ours"], "theirs", may_end, false),
-        (
-            "source-evidence:6",
-            &["ours", "theirs"],
-            "ours",
-            nobodys,
-            false,
-        ),
-        ("source-evidence:7", &[], "ours", nobodys, false),
+    let (may_end, nobodys, alone) = (Some(true), Some(false), "source-evidence:unit");
+    type Row<'a> = (&'a str, &'a [&'a str], &'a [&'a str], Option<bool>, bool);
+    let rows: [Row<'_>; 9] = [
+        (&ours, &[], &["ours"], may_end, true),
+        (&theirs, &[], &["theirs", "ours"], None, true),
+        (&ours, &["theirs"], &["theirs"], may_end, false),
+        (&theirs, &["ours"], &["ours"], None, false),
+        (&theirs, &[], &["either"], None, false),
+        (alone, &["ours"], &["ours"], may_end, true),
+        (alone, &["ours"], &["theirs"], may_end, false),
+        (alone, &["ours", "theirs"], &["ours"], nobodys, false),
+        (alone, &[], &["ours"], nobodys, false),
     ];
     for (at, (key, scopes, citing, erase, pass)) in rows.into_iter().enumerate() {
         let (id, key) = (format!("said-{at}"), format!("{key}-{at}"));
@@ -894,36 +893,23 @@ fn an_ended_citation_ends_what_the_citing_project_holds() {
         let mut ended = Vec::new();
         let cited = store.commit(intent(&format!("source-descriptor:{at}")), |envelope| {
             for scope in scopes {
-                ended.push(describe(
-                    envelope,
-                    &id,
-                    &format!("{id}-{scope}"),
-                    Some(scope),
-                )?);
+                let of = format!("{id}-{scope}");
+                ended.push(describe(envelope, &id, &of, Some(scope))?);
             }
-            envelope.insert_decision(DecisionSpec {
-                decision_id: format!("decision-{at}"),
-                object_id: format!("note-{at}"),
-                domain_id: DOMAIN.to_owned(),
-                proposition_id: None,
-                scope_id: Some(citing.to_owned()),
-                anchor_id: None,
-                evidence_id: Some(id.clone()),
-                decision_kind: "DECISION".to_owned(),
-                payload: DecisionPayload {
-                    summary: "noted".to_owned(),
-                    rationale: String::new(),
-                },
-                source_kind: "fixture".to_owned(),
-                source_id: format!("note-{at}"),
-                source_revision: 1,
-                sensitivity: Sensitivity::Normal,
-            })?;
+            for (by, citing) in citing.iter().enumerate() {
+                let object = format!("note-{at}-{by}");
+                envelope.insert_decision(DecisionSpec {
+                    evidence_id: Some(id.clone()),
+                    ..decision(&object, Some(citing), Sensitivity::Normal)
+                })?;
+            }
             Ok(String::new())
         });
         cited.unwrap();
         let retired = store.commit(intent(&format!("retire:{at}")), |envelope| {
-            envelope.retire_decision(&format!("note-{at}"))?;
+            for by in 0..citing.len() {
+                envelope.retire_decision(&format!("note-{at}-{by}"))?;
+            }
             for descriptor in &ended {
                 envelope.retire_observation(descriptor)?;
             }
@@ -933,7 +919,8 @@ fn an_ended_citation_ends_what_the_citing_project_holds() {
         let soon = Instant::now() + Duration::from_secs(20);
         let (_, (erased, passed)) = store
             .preview(soon, |read| {
-                let erased = read.uncited_captures_of_decision(&format!("note-{at}"), &project)?;
+                let last = format!("note-{at}-{}", citing.len() - 1);
+                let erased = read.uncited_captures_of_decision(&last, &project)?;
                 let passed = read.captures_past_their_last_citation(0, NonZeroUsize::MAX)?;
                 Ok((erased, passed))
             })
