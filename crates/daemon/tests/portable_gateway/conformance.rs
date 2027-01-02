@@ -518,7 +518,7 @@ impl Provider for Library {
                     operator: OPERATOR.to_owned(),
                     principal: None,
                 };
-                runtime.block_on(whole(async || erase.send(&config).await))
+                runtime.block_on(whole(async || erase.send(&config, |_, _| ()).await))
             }
             Statement::Delete { workspace } => {
                 let stated = store.workspaces.get(workspace);
@@ -533,9 +533,9 @@ impl Provider for Library {
                     project: None,
                     operator: OPERATOR.to_owned(),
                 };
-                // A delete's line is the member `erase` as the daemon sent it, which is what an erase returns.
+                // A delete's line begins with the member `erase` as the daemon sent it, which is what an erase returns.
                 runtime.block_on(whole(async || {
-                    let (erase, _) = delete.send(&config).await?;
+                    let (erase, _) = delete.send(&config, |_, _| ()).await?;
                     Ok(serde_json::to_value(erase).expect("a delete's line is JSON"))
                 }))
             }

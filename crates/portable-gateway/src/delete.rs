@@ -183,8 +183,8 @@ pub struct MemoryOrder {
     /// refused: a harness can keep a memory of its own under it, and the root's is another. So is a path that the kernel
     /// follows to another directory than a Bind does.
     pub directory: Option<String>,
-    /// The name by which `eidnara projects` prints the project that the operator means: an act beside a directory of
-    /// another project is refused. `None` holds the directory to no name.
+    /// The name by which `eidnara projects` prints the project that the operator means: an act whose route serves a root of
+    /// another name is refused, with a directory as with none. `None` holds the route to no name.
     pub project: Option<String>,
     /// Who ordered it, in 1 to 512 bytes that are not all blank. The daemon stores it with an archive, a restore and each
     /// memory that a delete takes; where a delete takes messages alone, only the operation key's digest holds it.
@@ -193,8 +193,10 @@ pub struct MemoryOrder {
 
 impl MemoryOrder {
     /// Sends the order over a route of its own and returns the operator's JSON line, a delete's with the member `erase` as the
-    /// daemon sent it, and whether the act is done. An order is not sent where the daemon did not count what the workspace
-    /// holds. The error is the operator's line for every other end. What
+    /// daemon sent it, and whether the act is done. Once the route stands and no check of this side refuses the act, and
+    /// ahead of its first write, `opened` is handed the name that [`Self::project`] is held to, of the root that the route
+    /// serves, and what stands at the path that a workspace without a directory holds. An order is not sent where the
+    /// daemon did not count what the workspace holds. The error is the operator's line for every other end. What
     /// [`RecordErase::send`](crate::RecordErase::send) says of an erase's lines, its values and the connection holds here, but that the refusal of a directory below a checkout's
     /// root, and of one whose path leads elsewhere, names both. A repeat with the same values is the same request to the
     /// daemon, and yet it acts again: a delete takes every memory stored, and every message captured, since the last one,
@@ -203,11 +205,15 @@ impl MemoryOrder {
     /// # Panics
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
-    pub async fn send(&self, config: &GatewayConfig) -> Result<(Ordered, bool), String> {
+    pub async fn send(
+        &self,
+        config: &GatewayConfig,
+        opened: impl FnOnce(&str, Option<ProjectAtPath>),
+    ) -> Result<(Ordered, bool), String> {
         let act = self.act;
         let words = (act.word(), act.cause(), act.does());
-        let of = [&self.directory, &self.project].map(Option::as_deref);
-        let route = open_for(config, words, &self.workspace, of).await?;
+        let (directory, project) = (self.directory.as_deref(), self.project.as_deref());
+        let route = open_for(config, words, &self.workspace, directory, project, opened).await?;
         let (held, _, archive) = match show::held(Ok(route.shown())) {
             Ok(held) => held,
             Err(reason) => {
@@ -258,48 +264,53 @@ pub struct ProjectAtPath {
     pub folder_stands: bool,
 }
 
-/// The project at `path`, given alone as the id of a workspace, where nothing is stored under it as an id: that of the folder
-/// that stands there, as a Bind maps it, or one of which the daemon tells while its folder is gone. The error is the word for
-/// why nobody can tell. The connection is as a [`seed`](crate::seed) call's.
-///
-/// # Panics
-///
-/// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
-pub async fn project_at(
+/// Hands `opened` the name of the root that `route` serves and, where no `directory` stands beside `workspace`, what
+/// [`project_at`] finds. Where the daemon does not answer that, the act goes on and ends by its own word.
+pub(crate) async fn tell_opened(
     config: &GatewayConfig,
+    route: &Route,
+    workspace: &str,
+    directory: Option<&str>,
+    opened: impl FnOnce(&str, Option<ProjectAtPath>),
+) {
+    let at_path = match directory {
+        None => project_at(config, route, workspace)
+            .await
+            .unwrap_or_default(),
+        Some(_) => None,
+    };
+    opened(&shared_scope(route.project_root()), at_path);
+}
+
+/// The project at `path`, the id of `route`'s workspace, where nothing is stored under it as an id: that of the folder that
+/// stands there, as a Bind maps it, or one of which the daemon tells while its folder is gone. The error is the word for why
+/// nobody can tell.
+async fn project_at(
+    config: &GatewayConfig,
+    route: &Route,
     path: &str,
 ) -> Result<Option<ProjectAtPath>, String> {
-    let bind = operator_bind("workspace_path", path, None);
-    let identity = Identity::of(&bind).map_err(|_| word(&Refusal::MalformedRequest))?;
-    let daemon = Wire::new(config.connection_file());
-    let (route, _) =
-        (route::open(&daemon, config, &identity).await).map_err(|failed| not_opened(&failed))?;
-    let asked = async {
-        let folder = Path::new(path);
-        let folder_stands = folder.is_dir();
-        // The list prints a path with no slash at its end.
-        let root = match mapped_root(folder, config.home()) {
-            Some(root) => root,
-            None if folder_stands => return Ok(None),
-            None => folder.components().collect(),
-        };
-        if stores_any(&route).await? {
-            return Ok(None);
-        }
-        let beside = (route.beside(&root).await).map_err(|_| word(&Refusal::DaemonUnreachable))?;
-        if !folder_stands && !stores_any(&beside).await? {
-            return Ok(None);
-        }
-        let shown = beside.request(&beside.body("kernel.project.show")).await;
-        let (memories, ..) = show::held(shown)?;
-        Ok(Some(ProjectAtPath {
-            memories,
-            folder_stands,
-        }))
+    let folder = Path::new(path);
+    if !folder.is_absolute() || stores_any(route).await? {
+        return Ok(None);
+    }
+    let folder_stands = folder.is_dir();
+    // The list prints a path with no slash at its end.
+    let root = match mapped_root(folder, config.home()) {
+        Some(root) => root,
+        None if folder_stands => return Ok(None),
+        None => folder.components().collect(),
     };
-    let project = asked.await;
-    route.close().await;
-    project
+    let beside = (route.beside(&root).await).map_err(|_| word(&Refusal::DaemonUnreachable))?;
+    if !folder_stands && !stores_any(&beside).await? {
+        return Ok(None);
+    }
+    let shown = beside.request(&beside.body("kernel.project.show")).await;
+    let (memories, ..) = show::held(shown)?;
+    Ok(Some(ProjectAtPath {
+        memories,
+        folder_stands,
+    }))
 }
 
 /// Whether the daemon tells of a memory under `route`'s root, also of one that a read hides or that was retired or erased.
@@ -315,12 +326,15 @@ async fn stores_any(route: &Route) -> Result<bool, String> {
 pub(crate) type Words = (&'static str, &'static str, [&'static str; 2]);
 
 /// The route of an operator's act on the memory of the workspace or of the existing project at `directory`, which is the one
-/// that `project` names where that is given, or the act's line for a refusal.
+/// that `project` names where that is given, or the act's line for a refusal. Ahead of its return `opened` is handed the
+/// name of the root.
 pub(crate) async fn open_for(
     config: &GatewayConfig,
     words @ (act, cause, _): Words,
     workspace: &str,
-    [directory, project]: [Option<&str>; 2],
+    directory: Option<&str>,
+    project: Option<&str>,
+    opened: impl FnOnce(&str, Option<ProjectAtPath>),
 ) -> Result<Route, String> {
     let bind = operator_bind(cause, workspace, directory);
     let identity =
@@ -343,6 +357,7 @@ pub(crate) async fn open_for(
         route.close().await;
         return Err(refused_another(act, &root));
     }
+    tell_opened(config, &route, workspace, directory, opened).await;
     Ok(route)
 }
 

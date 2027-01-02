@@ -121,7 +121,7 @@ describe("eidnara projects", () => {
                 "/work/repo-b  directory: here  memories stored: 0  waiting: 2 (Pi), 1 (OpenCode), 7 (other)",
                 `project:${digest("0")}  (no path is kept for it)  memories stored: 3  waiting: none`,
                 `project:${digest("5")}  (no path is kept for it)  memories stored: 0  waiting: 4 (Pi)`,
-                "`eidnara-host workspace` takes a name that stands here for a path as `--project`, beside `--directory` with the project's folder, and refuses another project's folder there. As `--workspace` it is a host's own id.",
+                "A row with no path is a project or a workspace that a host keeps with no folder; the list does not know which. For a project, give `eidnara-host workspace` its folder as `--directory` and the name here as `--project`, which refuses another project's folder. For a host's workspace, give as `--workspace` the id that the host binds, which is not shown here.",
             ].join("\n"),
         ]);
         expect(err).toEqual([]);

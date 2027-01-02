@@ -690,41 +690,56 @@ fn a_wrong_argument_of_show_is_a_usage_error() {
     assert_eq!(unresolved, refused("directory_unresolved"));
 }
 
-/// What the line of an act says first where `--workspace` stands alone and is spelled as the list prints a project.
-const ALONE: &str = "--workspace is taken as the id of a workspace that a host keeps; it is spelled as `eidnara projects` prints a project, and no project is reached by it: for a project give its folder as --directory, and its name as --project; ";
+/// What an act says of an id that stands alone and is spelled as the list prints a row with no path.
+const ALONE: &str = "--workspace is taken as the id of a workspace that a host keeps; it is spelled as `eidnara projects` prints a row with no path, and reaches no project: for a project give its folder as --directory and that name as --project, and for a host's workspace on the list the id that the host binds";
 
-/// What it says first where `--workspace` holds such a name beside the folder of the project `taken`, which is another.
+/// What it says where `--workspace` holds such a name beside the folder of the project `taken`, which is another.
 fn beside(taken: &str) -> String {
     format!(
-        "the folder's project, which alone is meant, is {taken}; --workspace holds another name that `eidnara projects` prints, and it is not read beside --directory; "
+        "the folder's project, which alone is meant, is {taken}; --workspace holds another name that `eidnara projects` prints, and it is not read beside --directory"
     )
 }
 
-/// Whether `stderr` says `words` as a line of its own ahead of the act and first in the line behind it; a `show` takes
-/// nothing, and says them in its one line.
-fn is_said(act: &str, words: &str, stderr: &str) -> bool {
+/// Whether `stderr` has `words` as a line of its own and first in the line behind it, or nothing of an id where there are
+/// none; a `show` writes nothing, and has them in its one line.
+fn is_said(act: &str, words: Option<&str>, stderr: &str) -> bool {
     let lines = Vec::from_iter(stderr.lines());
+    let Some(words) = words else {
+        return lines.len() == 1 && !stderr.contains("eidnara projects");
+    };
     let words = format!("eidnara-host workspace: {words}");
-    let behind = lines.last().is_some_and(|line| line.starts_with(&words));
+    let behind = (lines.last()).is_some_and(|line| line.starts_with(&format!("{words}; ")));
     match &lines[..] {
         [_] => act == "show" && behind,
-        [ahead, _] => act != "show" && behind && words.strip_suffix("; ") == Some(ahead),
+        [ahead, _] => act != "show" && behind && *ahead == words,
         _ => false,
     }
 }
 
-/// A project with six memories, and one with two, each of a root that the list shows by its digest alone.
+/// A project with six memories, and one with two, each of a root that the list shows by its digest alone, and a file of
+/// each that an export wrote.
 struct Listed {
     root: PathBuf,
     daemon: FixtureProcess,
     folders: [PathBuf; 2],
     names: [String; 2],
-    _scratch: [tempfile::TempDir; 3],
+    files: [String; 2],
+    /// Where the exports of a test go.
+    out: PathBuf,
+    _scratch: [tempfile::TempDir; 4],
+}
+
+/// The memories that a run of each act begins with, those of the file that its import takes, and one that its erase does.
+struct Acted<'a> {
+    held: u64,
+    more: u64,
+    from: &'a str,
+    key: &'a str,
 }
 
 impl Listed {
     async fn start() -> Self {
-        let scratch = [(); 3].map(|()| tempfile::tempdir().expect("a scratch directory"));
+        let scratch = [(); 4].map(|()| tempfile::tempdir().expect("a scratch directory"));
         let root = std::fs::canonicalize(scratch[0].path()).expect("the root resolves");
         let folders = [&scratch[1], &scratch[2]].map(|it| checkout_in(it.path())[0].clone());
         let daemon = start(&root);
@@ -739,13 +754,32 @@ impl Listed {
         let mut sorted = names.each_ref().map(String::as_str);
         sorted.sort_unstable();
         assert_eq!(read, sorted.join(" "));
-        Self {
+        let file = |folder: &PathBuf| folder.with_file_name("file").to_str().unwrap().to_owned();
+        let listed = Self {
+            files: folders.each_ref().map(file),
+            out: scratch[3].path().to_owned(),
             root,
             daemon,
             folders,
             names,
             _scratch: scratch,
+        };
+        for at in [0, 1] {
+            for (act, further) in [
+                ("archive", vec![]),
+                ("export", vec!["--to", &listed.files[at]]),
+                ("restore", vec![]),
+            ] {
+                let of = ["--workspace", "x", "--directory", listed.folder(at)];
+                let (status, _, stderr) = listed.run(act, &[&of[..], &further].concat());
+                assert_eq!(status, 0, "{act}: {stderr}");
+            }
         }
+        listed
+    }
+
+    fn folder(&self, at: usize) -> &str {
+        self.folders[at].to_str().unwrap()
     }
 
     /// The status, standard output and standard error of `act`, which an operator orders where it takes one.
@@ -766,18 +800,71 @@ impl Listed {
     /// Each project's count by its folder alone.
     fn counted(&self, memories: [u64; 2]) {
         for at in [0, 1] {
-            let line = self.line(memories[at], at, "open");
-            let folder = self.folders[at].to_str().unwrap();
-            let read = self.show(&["--workspace", "any id", "--directory", folder]);
-            assert_eq!(read, shown(&line));
+            let of = ["--workspace", "any id", "--directory", self.folder(at)];
+            assert_eq!(self.show(&of), shown(&self.line(memories[at], at)));
         }
     }
 
-    fn line(&self, memories: u64, at: usize, state: &str) -> String {
+    fn line(&self, memories: u64, at: usize) -> String {
         let (root, name) = (json!(self.folders[at]), json!(self.names[at]));
         format!(
-            "{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"{state}\",\"root\":{root},\"project\":{name}}}\n"
+            "{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{root},\"project\":{name}}}\n"
         )
+    }
+
+    /// Runs each of the seven acts on the memory that `of` names, with `words` of the id. Behind each, a `show` of `same`,
+    /// which names that memory without `words`, prints what it holds, and `stands` looks at what the act must not reach.
+    fn acted(
+        &self,
+        (of, words): (&[&str], Option<&str>),
+        same: &[&str],
+        Acted {
+            held,
+            more,
+            from,
+            key,
+        }: Acted<'_>,
+        stands: impl Fn(),
+    ) {
+        let to = self.out.join("exported");
+        for (act, further, memories, state) in [
+            ("show", vec![], held, "open"),
+            ("archive", vec![], held, "archived"),
+            (
+                "export",
+                vec!["--to", to.to_str().unwrap()],
+                held,
+                "archived",
+            ),
+            ("restore", vec![], held, "open"),
+            ("import", vec!["--from", from], held + more, "open"),
+            ("erase-record", vec!["--key", key], held + more - 1, "open"),
+            ("delete-memory", vec![], 0, "open"),
+        ] {
+            let (status, stdout, stderr) = self.run(act, &[of, &further].concat());
+            assert_eq!(status, 0, "{act}: {stderr}");
+            assert!(is_said(act, words, &stderr), "{act}: {stderr}");
+            let counted = match act {
+                "archive" | "restore" => Some(("memories", held)),
+                "import" => Some(("written", more)),
+                "delete-memory" => Some(("taken", held + more - 1)),
+                _ => None,
+            };
+            if let Some((name, count)) = counted {
+                assert_eq!(less_names(of, [name], &stdout).1, [count], "{act}");
+            }
+            if act == "export" {
+                let records = format!("{{\"records\":{held},");
+                assert!(stdout.starts_with(&records), "{stdout}");
+            }
+            let count = format!(
+                "{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"{state}\""
+            );
+            let (_, read, _) = self.run("show", same);
+            assert!(read.starts_with(&count), "{act}: {read}");
+            stands();
+        }
+        std::fs::remove_file(to).expect("the export's file");
     }
 }
 
@@ -796,11 +883,11 @@ fn rules(of: &str, count: usize) -> Vec<Value> {
 }
 
 /// A host keeps a workspace with two memories under an id that is, byte for byte, the name by which the list prints a
-/// project with six. Given alone as `--workspace`, that id reaches the host's workspace by each of the seven acts: `show`
-/// counts the two, an archive, an export, a restore, an import, an erase and a delete take effect there, and the
-/// project's six stand behind each. An id of that spelling that was never written reads zeros, and its delete answers
-/// `done`. Each act says ahead of it, and first in its line, that the id is taken as a host's and reached no project. An id of one digit less or more,
-/// with a digit in upper case or with a letter past `f`, and an id that is spelled `--project`, get no such words.
+/// project with six. Given alone as `--workspace`, that id reaches the host's workspace by each of the seven acts, an
+/// import of another project's two memories among them, and both projects stand behind each. The name of the other
+/// project, under which no host keeps one, reads zeros as an id, and its delete answers `done`. Each act says that the id
+/// is taken as a host's and reaches no project. An id of one digit less or more, with a digit in upper case or with a
+/// letter past `f`, and an id that is spelled `--project`, get no such words.
 ///
 /// Rejects an act that refuses the spelling, which leaves the host's operator without a way to her workspace; an act
 /// that takes the project's memory for it; an act that answers in silence, as a delete printed `done` while the six
@@ -808,55 +895,33 @@ fn rules(of: &str, count: usize) -> Vec<Value> {
 #[tokio::test]
 async fn an_id_spelled_as_a_listed_project_reaches_the_hosts_own_workspace_alone() {
     let listed = Listed::start().await;
-    let [id, _] = listed.names.each_ref().map(String::as_str);
-    let of_host = unmapped_root(id);
-    put(&listed.daemon, &of_host, "own", rules("own", 2)).await;
-    let count = |memories: u64, state: &str| {
-        format!("{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"{state}\"")
+    let [id, unwritten] = listed.names.each_ref().map(String::as_str);
+    put(&listed.daemon, &unmapped_root(id), "own", rules("own", 2)).await;
+    let stands = || listed.counted([6, 2]);
+    let of_host = ["--workspace", id];
+    let acted = Acted {
+        held: 2,
+        more: 2,
+        from: &listed.files[1],
+        key: "own0",
     };
-    let out = tempfile::tempdir().unwrap();
-    let file = out.path().join("file");
-    let file = file.to_str().unwrap();
-    for (act, further, memories, state) in [
-        ("show", vec![], 2, "open"),
-        ("archive", vec![], 2, "archived"),
-        ("export", vec!["--to", file], 2, "archived"),
-        ("restore", vec![], 2, "open"),
-        ("import", vec!["--from", file], 2, "open"),
-        ("erase-record", vec!["--key", "own0"], 1, "open"),
-        ("delete-memory", vec![], 0, "open"),
-        ("delete-memory", vec![], 0, "open"),
-    ] {
-        let (status, stdout, stderr) =
-            listed.run(act, &[&["--workspace", id], &further[..]].concat());
-        assert_eq!(status, 0, "{act}: {stderr}");
-        assert!(!stdout.is_empty(), "{act}");
-        assert!(is_said(act, ALONE, &stderr), "{act}: {stderr}");
-        assert!(!stderr.contains(id), "{act}: {stderr}");
-        let read = listed.run("show", &["--workspace", id]);
-        assert!(
-            read.1.starts_with(&count(memories, state)),
-            "{act}: {read:?}"
-        );
-        listed.counted([6, 2]);
-    }
-    let unwritten = format!("project:{}", "0123456789abcdef".repeat(4));
-    let words = READ.replace("workspace: ", &format!("workspace: {ALONE}"));
-    let read = listed.run("show", &["--workspace", &unwritten]);
+    listed.acted((&of_host, Some(ALONE)), &of_host, acted, stands);
+
+    let words = READ.replace("workspace: ", &format!("workspace: {ALONE}; "));
+    let read = listed.run("show", &["--workspace", unwritten]);
     assert_eq!(read, (0, NOTHING.to_owned(), words));
-    let named = ["--workspace", &unwritten];
-    let (status, stdout, stderr) = listed.run("delete-memory", &named);
-    let (line, taken) = less_names(&named, ["taken"], &stdout);
-    assert_eq!(
-        (status, line, taken),
-        (0, format!("{}\n", done()), [0]),
-        "{stderr}"
-    );
+    let (status, stdout, stderr) = listed.run("delete-memory", &["--workspace", unwritten]);
+    let (line, taken) = less_names(&["--workspace", unwritten], ["taken"], &stdout);
+    let whole = (0, format!("{}\n", done()), [0]);
+    assert_eq!((status, line, taken), whole, "{stderr}");
+    assert!(is_said("delete-memory", Some(ALONE), &stderr), "{stderr}");
+    stands();
+    let spelled = format!("project:{}", "0123456789abcdef".repeat(4));
     for id in [
-        &unwritten[..unwritten.len() - 1],
-        &format!("{unwritten}0"),
-        &unwritten.replace('f', "F"),
-        &unwritten.replace('f', "g"),
+        &spelled[..spelled.len() - 1],
+        &format!("{spelled}0"),
+        &spelled.replace('f', "F"),
+        &spelled.replace('f', "g"),
         "--project",
     ] {
         assert_eq!(
@@ -869,10 +934,11 @@ async fn an_id_spelled_as_a_listed_project_reaches_the_hosts_own_workspace_alone
 }
 
 /// Beside a folder no id is read, one that the list prints for another project among them: each act takes the folder's
-/// project, which its line names first, and the other project's two stand. Of the folder's own name nothing is said. Given as `--project`, a name of the list is
-/// held to the folder: each act refuses another project's with nothing written, and the folder's own goes on, with an id
-/// beside it or with none, also through a link to the folder. `--project` with no folder, or with what the list prints
-/// for no project, is a usage error that repeats no value.
+/// project, which it names by the root that its route serves, and neither the other project nor a host's workspace under
+/// that id. Of the folder's own name nothing is said. Given as `--project`, a name of the list is held to the folder:
+/// each act refuses another project's with nothing written and no file left, and goes on under the folder's own. Each
+/// act is given the folder by a link. `--project` with no folder, or with what the list prints for no project, is a
+/// usage error that repeats no value.
 ///
 /// Rejects an act that refuses an id for its spelling beside a folder; one that takes the project that the id names; one
 /// that says nothing of it; an act that takes a folder's memory under another project's name as `--project`; a refusal of
@@ -881,67 +947,38 @@ async fn an_id_spelled_as_a_listed_project_reaches_the_hosts_own_workspace_alone
 async fn beside_a_folder_no_id_is_read_and_a_project_is_held_to_it() {
     let listed = Listed::start().await;
     let [own, another] = listed.names.each_ref().map(String::as_str);
-    let directory = listed.folders[0].to_str().unwrap();
-    let out = tempfile::tempdir().unwrap();
-    let [file, to] = ["file", "to"].map(|name| out.path().join(name));
-    let [file, to] = [&file, &to].map(|path| path.to_str().unwrap());
-    let another_id = ["--workspace", another, "--directory", directory];
-    for (act, further, memories, state) in [
-        ("archive", vec![], 6, "archived"),
-        ("export", vec!["--to", file], 6, "archived"),
-        ("restore", vec![], 6, "open"),
-        ("import", vec!["--from", file], 6, "open"),
-        ("erase-record", vec!["--key", "rule0"], 5, "open"),
-    ] {
-        let (status, _, stderr) = listed.run(act, &[&another_id[..], &further].concat());
-        assert_eq!(status, 0, "{act}: {stderr}");
-        assert!(is_said(act, &beside(own), &stderr), "{act}: {stderr}");
-        let words = READ.replace("workspace: ", &format!("workspace: {}", beside(own)));
-        let (status, mut line, said) = listed.run("show", &another_id);
-        if let Some(by) = line.find(",\"operator\"").filter(|_| state == "archived") {
-            line.replace_range(by..line.find(",\"root\"").unwrap(), "");
-        }
-        assert_eq!(
-            (status, line, said),
-            (0, listed.line(memories, 0, state), words),
-            "{act}"
-        );
-    }
-    listed.counted([5, 2]);
-    let own_id = ["--workspace", own, "--directory", directory];
-    let line = listed.line(5, 0, "open");
-    assert_eq!(listed.run("show", &own_id), shown(&line));
-
+    let [directory, elsewhere] = [0, 1].map(|at| listed.folder(at));
+    let to = listed.out.join("to");
+    let to = to.to_str().unwrap();
+    let further = |act: &str| match act {
+        "erase-record" => vec!["--key", "rule1"],
+        "export" => vec!["--to", to],
+        "import" => vec!["--from", &listed.files[1]],
+        _ => vec![],
+    };
+    let acts = [
+        "show",
+        "archive",
+        "restore",
+        "delete-memory",
+        "erase-record",
+        "export",
+        "import",
+    ];
     let before = stored(&listed.root);
-    for (act, further) in [
-        ("archive", vec![]),
-        ("restore", vec![]),
-        ("delete-memory", vec![]),
-        ("erase-record", vec!["--key", "rule1"]),
-        ("export", vec!["--to", to]),
-        ("import", vec!["--from", file]),
-        ("show", vec![]),
-    ] {
+    for act in acts {
         for id in [&[][..], &["--workspace", "any id"]] {
             let held = ["--project", another, "--directory", directory];
-            let ended = listed.run(act, &[id, &held, &further].concat());
-            let act = act.split('-').next().unwrap();
-            let why = match act {
-                "show" => "with project_mismatch".to_owned(),
-                _ => format!(
-                    "the list of projects names that folder's project {own}, and --project holds another name"
-                ),
+            let ended = listed.run(act, &[id, &held, &further(act)].concat());
+            let named = format!("the list of projects names that folder's project {own}");
+            let why = match act.split('-').next().unwrap() {
+                "show" => format!("show refused with another_project, since {named}"),
+                act => format!("{act} refused: {named}, and --project holds another name"),
             };
-            let why = why
-                .replacen("the list", ": the list", 1)
-                .replacen("with", " with", 1);
-            let line = format!("eidnara-host workspace: {act} refused{why}; nothing was written\n");
+            let line = format!("eidnara-host workspace: {why}; nothing was written\n");
             assert_eq!(ended, (1, String::new(), line));
         }
     }
-    assert_eq!(stored(&listed.root), before);
-    assert!(!Path::new(to).exists());
-
     for (args, reason) in [
         (vec!["--project", own], "--project requires --directory"),
         (
@@ -953,14 +990,8 @@ async fn beside_a_folder_no_id_is_read_and_a_project_is_held_to_it() {
             "--project requires a name that `eidnara projects` prints",
         ),
     ] {
-        for act in ["show", "delete-memory", "erase-record", "export", "import"] {
-            let further: &[&str] = match act {
-                "erase-record" => &["--key", "rule1"],
-                "export" => &["--to", to],
-                "import" => &["--from", file],
-                _ => &[],
-            };
-            let args = [&args, further, by(act)].concat();
+        for act in acts {
+            let args = [&args[..], &further(act), by(act)].concat();
             let (status, stdout, stderr) = ended(workspace_command(&listed.root, act, &args));
             assert_eq!((status, stdout.as_str()), (2, ""), "{act}: {stderr}");
             let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
@@ -968,34 +999,48 @@ async fn beside_a_folder_no_id_is_read_and_a_project_is_held_to_it() {
             assert!(!stderr.contains(&own[8..]), "{act}: {stderr}");
         }
     }
-    listed.counted([5, 2]);
+    assert_eq!(stored(&listed.root), before);
+    assert_eq!(std::fs::read_dir(&listed.out).unwrap().count(), 0);
 
-    let link = listed.folders[0].with_file_name("link");
-    std::os::unix::fs::symlink(&listed.folders[0], &link).unwrap();
-    let through = ["--project", own, "--directory", link.to_str().unwrap()];
-    assert_eq!(
-        listed.run("show", &through),
-        shown(&listed.line(5, 0, "open"))
-    );
-    let erase = [&through[..], &["--key", "rule1"]].concat();
-    assert_eq!(listed.run("erase-record", &erase).0, 0);
-    listed.counted([4, 2]);
-    // The delete of the release: an id that the list prints for another project, and the folder's memory goes.
-    let (status, stdout, stderr) = listed.run("delete-memory", &another_id);
-    let (line, taken) = less_names(&another_id, ["taken"], &stdout);
-    assert_eq!(
-        (status, line, taken),
-        (0, format!("{}\n", done()), [4]),
-        "{stderr}"
-    );
-    listed.counted([0, 2]);
+    let own_id = ["--workspace", own, "--directory", directory];
+    assert_eq!(listed.run("show", &own_id), shown(&listed.line(6, 0)));
+    let words = beside(own);
+    let links = listed.folders.each_ref().map(|folder| {
+        let link = folder.with_file_name("link");
+        std::os::unix::fs::symlink(folder, &link).unwrap();
+        link.to_str().unwrap().to_owned()
+    });
+    let another_id = ["--workspace", another, "--directory", &links[0]];
+    let acted = Acted {
+        held: 6,
+        more: 2,
+        from: &listed.files[1],
+        key: "rule0",
+    };
+    let stands = || {
+        let of_host = listed.run("show", &["--workspace", another]);
+        assert_eq!((of_host.0, of_host.1.as_str()), (0, NOTHING));
+        let other = ["--workspace", "x", "--directory", elsewhere];
+        assert_eq!(listed.run("show", &other), shown(&listed.line(2, 1)));
+    };
+    listed.acted((&another_id, Some(&words)), &own_id, acted, stands);
+
+    let through = ["--project", another, "--directory", &links[1]];
+    let with_id = [&["--workspace", "any id"], &through[..]].concat();
+    let acted = Acted {
+        held: 2,
+        more: 6,
+        from: &listed.files[0],
+        key: "other0",
+    };
+    let stands = || assert_eq!(listed.show(&own_id), shown(&listed.line(0, 0)));
+    listed.acted((&through, None), &with_id, acted, stands);
     listed.daemon.shutdown();
 }
 
 /// `eidnara projects` prints a project that a harness worked in by its path. That path typed as `--workspace` with no
-/// directory is a host's id like every other, and each of the seven acts answers for that id. Its first line on standard
-/// error says that the project is untouched, how many memories it holds and how it is reached, and the six stand behind
-/// each. So it is with a slash at the path's end, below the checkout's root, through a link, for a folder whose project
+/// directory is a host's id like every other, and each of the seven acts answers for that id. It says, ahead of what it
+/// does, that the project is untouched, how many memories it holds and how it is reached, and the six stand behind each. So it is with a slash at the path's end, below the checkout's root, through a link, for a folder whose project
 /// holds nothing, and once the folder is gone while the six stand. Nothing is said of a path at which neither stands, nor
 /// beside a directory, and nothing once a memory is stored under the id.
 ///
@@ -1007,31 +1052,21 @@ async fn an_act_on_a_projects_path_as_the_id_says_that_the_project_is_untouched(
     let listed = Listed::start().await;
     let folder = &listed.folders[0];
     let directory = folder.to_str().unwrap();
-    let out = tempfile::tempdir().unwrap();
-    let file = out.path().join("file");
-    let file = file.to_str().unwrap();
-    let by_folder = ["--workspace", "any id", "--directory", directory];
-    for (act, further) in [
-        ("archive", vec![]),
-        ("export", vec!["--to", file]),
-        ("restore", vec![]),
-    ] {
-        let ended = listed.run(act, &[&by_folder[..], &further].concat());
-        assert_eq!(ended.0, 0, "{act}: {}", ended.2);
-    }
     let told = |memories: u64, once: &str| {
         format!(
-            "eidnara-host workspace: --workspace is taken as the id of a workspace that a host keeps, and nothing is stored under it; nothing of the project at that path is touched, which holds memories: {memories}; to reach it, run the same command with that path as --directory{once}\n"
+            "--workspace is taken as the id of a workspace that a host keeps, and no memory is stored under it; nothing of the project at that path is touched, which holds memories: {memories}; to reach it, run the same command with that path as --directory{once}"
         )
     };
-    let (_, nothing, read) = shown(NOTHING);
     let show = |path: &Path| listed.run("show", &["--workspace", path.to_str().unwrap()]);
-    let says = |memories: u64, once: &str| (0, nothing.clone(), told(memories, once) + &read);
+    let says = |memories: u64, once: &str| {
+        let words = format!("workspace: {}; ", told(memories, once));
+        (0, NOTHING.to_owned(), READ.replace("workspace: ", &words))
+    };
 
     let id = ["--workspace", directory];
     let archived = "{\"memories\":0,\"kept_for_one_person\":0,\"state\":\"archived\",";
     for (act, further, status, line) in [
-        ("show", vec![], 0, &*nothing),
+        ("show", vec![], 0, NOTHING),
         ("erase-record", vec!["--key", "rule0"], 1, ""),
         ("export", vec!["--to", "/nowhere"], 1, ""),
         ("archive", vec![], 0, "{\"state\":\"archived\","),
@@ -1043,13 +1078,17 @@ async fn an_act_on_a_projects_path_as_the_id_says_that_the_project_is_untouched(
             0,
             "{\"joined\":[],\"state\":\"done\",\"taken\":0,",
         ),
-        ("import", vec!["--from", file], 0, "{\"records\":6,"),
+        (
+            "import",
+            vec!["--from", &listed.files[0]],
+            0,
+            "{\"records\":6,",
+        ),
     ] {
         let ended = listed.run(act, &[&id[..], &further].concat());
         assert_eq!(ended.0, status, "{act}: {}", ended.2);
         assert!(ended.1.starts_with(line), "{act}: {}", ended.1);
-        let behind = ended.2.strip_prefix(&told(6, "")).unwrap_or_default();
-        assert_eq!(behind.lines().count(), 1, "{act}: {}", ended.2);
+        assert!(is_said(act, Some(&told(6, "")), &ended.2), "{}", ended.2);
         assert!(!ended.2.contains(directory), "{act}: {}", ended.2);
         listed.counted([6, 2]);
     }
@@ -1062,9 +1101,9 @@ async fn an_act_on_a_projects_path_as_the_id_says_that_the_project_is_untouched(
     for path in [&other.join(""), &other.join("deep/below"), &link] {
         assert_eq!(show(path), says(2, ""), "{}", path.display());
     }
-    assert_eq!(show(out.path()), says(0, ""));
+    assert_eq!(show(&listed.out), says(0, ""));
     let beside = ["--workspace", directory, "--directory", directory];
-    let line = listed.line(6, 0, "open");
+    let line = listed.line(6, 0);
     assert_eq!(listed.run("show", &beside), shown(&line));
     std::fs::rename(other, other.with_file_name("away")).unwrap();
     let once = ", once an empty folder stands there";
@@ -1104,7 +1143,7 @@ async fn nothing_is_said_of_a_folder_whose_path_is_the_id_of_a_workspace_that_ho
         let (line, read) = less_names(&alone, ["taken"], &stdout);
         let whole = (0, format!("{}\n", done()), [taken]);
         assert_eq!((status, line, read), whole, "{stderr}");
-        assert_eq!(stderr.lines().count(), 1, "{stderr}");
+        assert!(is_said("delete-memory", None, &stderr), "{stderr}");
         count(0);
     }
     listed.daemon.shutdown();
@@ -1130,9 +1169,7 @@ async fn each_line_names_the_memory_that_its_act_reached_and_how_much_it_met() {
         let (root, name) = (json!(listed.folders[at]), json!(listed.names[at]));
         format!("\"root\":{root},\"project\":{name}}}\n")
     };
-    let out = tempfile::tempdir().unwrap();
-    let file = out.path().join("file");
-    let file = file.to_str().unwrap();
+    let file = &*listed.files[0];
     // Standard output less the time of an archive, and standard error behind its first words.
     let run = |act: &str, args: &[&str]| {
         let (status, mut line, said) = listed.run(act, args);
@@ -1166,7 +1203,6 @@ async fn each_line_names_the_memory_that_its_act_reached_and_how_much_it_met() {
         format!("{{\"state\":\"archived\",\"memories\":6,{}", place(0))
     );
     is_first("", &said, "the workspace is archived; ");
-    run("export", &[&right[..], &["--to", file]].concat());
 
     let was_open = "the workspace was not archived as the command began, and it is open\n";
     let (line, said) = run("restore", &["--workspace", "checkout"]);
@@ -1211,4 +1247,48 @@ async fn each_line_names_the_memory_that_its_act_reached_and_how_much_it_met() {
     assert_eq!(line, format!("{erased},\"taken\":0,{}", place(0)));
     is_first(NOTHING_IN_PROJECT, &said, "the delete is applied; ");
     listed.daemon.shutdown();
+}
+
+/// A host holds its answer to the act's request until the line on the id was read, so the line stands ahead of what the
+/// act does. Each wait ends within the 30 s for which the command waits for that answer.
+///
+/// Rejects an act that says what it took the id for behind its end alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_act_says_what_it_takes_an_id_for_while_its_request_is_unanswered() {
+    use std::io::BufRead as _;
+    let within = std::time::Duration::from_secs(10);
+    let state = private_dir();
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let host = Scripted::answering(Value::Null);
+    let gate = std::sync::Arc::new(tokio::sync::Notify::new());
+    *host.gate.lock().unwrap() = Some(gate.clone());
+    let own = host_runtime::wire_digest().to_owned();
+    let (stop, running) = host.serve(&root, Some(own)).await;
+    let name = listed_name(&root);
+    let args = ["--workspace", &name, "--operator", OPERATOR];
+    let mut command = workspace_command(&root, "delete-memory", &args);
+    let mut act = (command.stdout(std::process::Stdio::null()))
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("eidnara-host spawns");
+    let stderr = std::io::BufReader::new(act.stderr.take().unwrap());
+    let first = tokio::task::spawn_blocking(move || stderr.lines().next());
+    let first = tokio::time::timeout(within, first).await;
+    let is_waiting = act.try_wait().expect("the act's state").is_none();
+    let asked = tokio::time::timeout(within, async {
+        while host.requests.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    });
+    asked.await.expect("the act's request");
+    gate.notify_one();
+    act.wait().expect("the act ends");
+    stop.cancel();
+    running.await.unwrap().expect("the host ends");
+    let first = first.expect("a line ahead of the answer").unwrap();
+    assert_eq!(
+        first.unwrap().unwrap(),
+        format!("eidnara-host workspace: {ALONE}")
+    );
+    assert!(is_waiting, "the act ended ahead of its answer");
 }

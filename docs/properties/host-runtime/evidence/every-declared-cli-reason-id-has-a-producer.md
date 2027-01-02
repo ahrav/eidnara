@@ -62,7 +62,8 @@ authenticated connect that each of its connections is taken. `data_dir_too_long`
 (`crates/daemon/src/bin/eidnara-host.rs`): the first for a data root whose setup
 socket path fits no Unix socket address, the second for a root, or a directory on
 the way to it, that the rule of owner, mode and link refuses or whose open the
-system denies, and for a root that the environment spells with a `..` component.
+system denies, and for a root within the length bound that the environment spells
+with a `..` component.
 `kernel_ingestion_fail_closed` comes from `cmd_status` in the same file, and so
 does `kernel_unavailable`, where the running daemon reports an open first store
 beside a Kernel store that this build cannot use. `kernel_starting` has no Rust site

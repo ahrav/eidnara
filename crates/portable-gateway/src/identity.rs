@@ -69,12 +69,6 @@ pub fn is_listed_name(name: &str) -> bool {
     crate::memory_file::is_term(name, "project:")
 }
 
-/// The name of [`is_listed_name`] of the project that a Bind maps `directory` to, or `None` where it maps it to none.
-pub fn listed_name(directory: &str) -> Option<String> {
-    let home = std::env::home_dir();
-    mapped_root(Path::new(directory), home.as_deref()).map(|root| shared_scope(&root))
-}
-
 /// The term by which the daemon's stores and an export's file name `principal` (`docs/host-wire-protocol.md`, Section 7.2).
 pub(crate) fn principal_term(principal: &str) -> String {
     let digest = tagged_digest(b"eidnara.principal.v1", &[principal]);

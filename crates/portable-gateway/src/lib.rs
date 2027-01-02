@@ -262,11 +262,11 @@ use portable_contract::{
 use subtle::ConstantTimeEq as _;
 
 pub use capture::LEASE_MS;
-pub use delete::{MemoryAct, MemoryOrder, Ordered, ProjectAtPath, Settled, project_at};
+pub use delete::{MemoryAct, MemoryOrder, Ordered, ProjectAtPath, Settled};
 pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
-pub use identity::{RESERVED_PATH, internal_session, is_listed_name, listed_name, unmapped_root};
+pub use identity::{RESERVED_PATH, internal_session, is_listed_name, unmapped_root};
 pub use import::{Imported, WorkspaceImport};
 pub use memory_file::{Revision, RevisionState};
 #[cfg(feature = "test-support")]

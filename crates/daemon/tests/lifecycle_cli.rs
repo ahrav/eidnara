@@ -3890,6 +3890,26 @@ fn climbing_roots(home: &Path) -> [(&'static str, PathBuf, String); 2] {
     })
 }
 
+/// What a command that goes through its daemon says of the root that `line` refuses: the bound on the length, or that no
+/// data directory is named.
+#[cfg(target_os = "linux")]
+fn root_told(line: &str) -> &str {
+    match line.starts_with("data directory ") {
+        true => line,
+        false => "no data directory",
+    }
+}
+
+/// A root with a `..` is refused for that component within the 84 bytes alone.
+#[cfg(target_os = "linux")]
+fn assert_within_bound(root: &std::ffi::OsStr) {
+    let length = root.len();
+    assert!(
+        length <= 84,
+        "{length} bytes; set TMPDIR to a shorter directory"
+    );
+}
+
 /// Two homes below `root` with an empty data root each: spelled with `..`, one root is within the 84 bytes that a data
 /// root may take, and the other is past them. The first home's name is one letter, which leaves the temporary directory
 /// the most of those bytes.
@@ -3975,7 +3995,7 @@ async fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_
             drop(held);
             out
         };
-        let [reason, remediation] = if line.starts_with("data directory ") {
+        let [reason, remediation] = if root_told(&line) == line {
             ["data_dir_too_long", "set_data_directory"]
         } else {
             ["data_dir_insecure", "secure_data_directory"]
@@ -4002,22 +4022,19 @@ async fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_
     for (variable, value, line) in climbing_roots(&home) {
         let refused = serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"});
         assert_eq!(bound(variable, &value), refused, "{line}");
+        let told = root_told(&line);
         for (mut command, said) in [
             (
                 gateway_command(&value, &["--seed", &seed]),
-                "eidnara-host gateway: no data directory\n",
+                format!("eidnara-host gateway: {told}\n"),
             ),
             (
                 erase_command(&value, &erase),
-                "eidnara-host workspace: no data directory; nothing was written\n",
+                format!("eidnara-host workspace: {told}; nothing was written\n"),
             ),
         ] {
             command.env_remove("XDG_DATA_HOME").env(variable, &value);
-            assert_eq!(
-                ended(command),
-                (1, String::new(), said.to_owned()),
-                "{line}"
-            );
+            assert_eq!(ended(command), (1, String::new(), said), "{line}");
         }
     }
     // No command above reached the daemon: it has activated no connection since the count was read. The control: a Bind
@@ -4069,6 +4086,7 @@ fn the_refusal_of_a_parent_component_takes_that_component_alone() {
     let climbs = "holds a \"..\" component: name the directory without it";
     let relative = "is not an absolute path; a harness given this value goes by $HOME/.local/share";
     let not_utf8 = OsString::from_vec([above.as_bytes(), b"/up\xff/../share"].concat());
+    assert_within_bound(&not_utf8);
     // Each refused value comes with its text between the quotes of the line.
     for (value, (ok, state, reason), told) in [
         (format!("{above}/share/").into(), serves, None),
@@ -4155,10 +4173,7 @@ fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_un
             "--operator",
             "op-1",
         ];
-        let told = match line.starts_with("data directory ") {
-            true => &*line,
-            false => "no data directory",
-        };
+        let told = root_told(&line);
         for (command, said) in [
             (
                 gateway_command(&value, &["--seed", &seed]),
@@ -4936,6 +4951,7 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
     make(&beneath.join("eidnara"), 0o700);
     make(&lifecycle, 0o755);
     let dotted = beneath.join("..").join("dotted");
+    assert_within_bound(dotted.as_os_str());
     let bytes = [root.path().as_os_str().as_bytes(), b"/d\xff"].concat();
     let not_utf8 = PathBuf::from(std::ffi::OsStr::from_bytes(&bytes));
     for (data, state, reason, cause) in [

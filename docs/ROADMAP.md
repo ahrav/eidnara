@@ -548,9 +548,10 @@ What `main` serves beyond that since 6925c2742, at which cycle 116 closed, each 
 - Workspaces:
   - `eidnara-host workspace import` writes nothing where it would store a memory of the workspace without an author that
     the file gives and the daemon would store, unless `--drop-unnamed-authors` stands in the command (#2790).
-  - The `workspace` commands refuse a name `project:` and a digest, as `eidnara projects` prints one for a project with
-    no kept path, where no `--directory` stands beside it, and beside one each but `show` refuses another project's.
-    `show --directory` prints the folder's own (#2791).
+  - The `workspace` commands hold a folder to a name `project:` and a digest, as `eidnara projects` prints one for a
+    project with no kept path, where it is given as `--project`, and refuse another project's with nothing written. Given
+    as `--workspace`, it is an id as every other: alone a host's own, and not read beside `--directory`. The command says
+    so. `show --directory` prints the folder's own name (#2791, changed for #1324).
 - Tests and tools:
   - `eval:compare --plan` refuses a harness, a means or a list of tools that the run of the same arguments refuses
     (#2798). The retention scan holds all its sessions to one build of its fixture (#2771).

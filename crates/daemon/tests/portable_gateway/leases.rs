@@ -666,7 +666,10 @@ async fn order(daemon: &Daemon, act: MemoryAct) {
         project: None,
         operator: "operator-1".to_owned(),
     };
-    let (_, done) = order.send(&daemon.config()).await.expect("the order");
+    let (_, done) = order
+        .send(&daemon.config(), |_, _| ())
+        .await
+        .expect("the order");
     assert!(done, "{act:?}");
 }
 

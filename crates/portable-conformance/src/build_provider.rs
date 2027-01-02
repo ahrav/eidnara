@@ -93,8 +93,8 @@ const CLIENTS_READING: &str = "; a client's reading (`BuildProvider::read_as_a_c
 /// - `workspace erase-record --workspace <id> --key <key> --operator portable-conformance`, with `--directory <dir>`
 ///   ahead of `--operator` for an existing project: an operator's erase of one record. It prints a JSON object with
 ///   `state` `done` and ends with 0. Where it prints `pending` with a `cause` in words and ends with 1, the provider sends
-///   the same command again, but at the `cause` `search_projection`; so it does for up to 10 s where the first line on
-///   standard error says that the act was `refused with daemon_busy` or `daemon_unreachable`, and up to eight times where
+///   the same command again, but at the `cause` `search_projection`; so it does for up to 10 s where a line on standard
+///   error says that the act was `refused with daemon_busy` or `daemon_unreachable`, and up to eight times where
 ///   it says that the act's `outcome` is `unknown`.
 /// - `workspace delete-memory --workspace <id> --operator portable-conformance`: an operator's delete of one workspace's
 ///   memory, with the answers of an erase.
@@ -887,17 +887,20 @@ impl BuildProvider {
             let [answer, said] = [&ran.stdout, &ran.stderr]
                 .map(|said| String::from_utf8_lossy(said).trim().to_owned());
             let now = clock();
-            let line = said.lines().next().filter(|_| answer.is_empty());
-            // The line can end with the data root, whose path can hold the words looked for.
-            let line = line.and_then(|line| line.split("; data root: ").next());
-            let unknown = line.is_some_and(|line| line.contains(" outcome unknown ("));
+            // A line can end with the data root, whose path can hold the words looked for, and one on the id that was given
+            // can stand ahead of the act's own.
+            let ends = |line: &str| line.find("; data root: ").unwrap_or(line.len());
+            let told = |is_it: fn(&str) -> bool| {
+                answer.is_empty() && said.lines().any(|line| is_it(&line[..ends(line)]))
+            };
+            let unknown = told(|line| line.contains(" outcome unknown ("));
             unknown_runs += usize::from(unknown);
             if pending || unknown {
                 answered = now;
             }
             let again = pending
                 || unknown && unknown_runs <= MAX_UNKNOWN_RESENDS
-                || line.is_some_and(refused_unwritten) && now < answered + RESEND_WINDOW;
+                || told(refused_unwritten) && now < answered + RESEND_WINDOW;
             if !again || now >= deadline {
                 let name = act[0];
                 return Err(error(format!(
@@ -924,7 +927,7 @@ fn retryable(word: &str) -> bool {
     serde_json::from_value::<Refusal>(json!(word)).is_ok_and(Refusal::retryable)
 }
 
-/// Whether the first line of a seed or of an operator's command that printed no answer says that a busy or an unreachable
+/// Whether a line of a seed or of an operator's command that printed no answer says that a busy or an unreachable
 /// daemon refused it, where nothing was written.
 fn refused_unwritten(line: &str) -> bool {
     let refused = (line.split_once(" refused with ")).and_then(|(_, rest)| rest.split_once(';'));
@@ -1934,7 +1937,7 @@ mod tests {
     /// window takes the `done`. Each row states the seconds that the clock reads at the start and behind each run, so no
     /// time that passes moves a row: at 60 the window of the act is over, and at 30 that of a refusal alone. An unknown
     /// outcome asks for the same command again there all the same, and a refusal behind it or behind a `pending` has a
-    /// window of its own.
+    /// window of its own. Each line of the act stands behind another, as it does where the command speaks of its id.
     #[test]
     fn a_window_that_is_over_ends_the_runs_of_a_command_but_behind_an_unknown_outcome() {
         let base = std::env::temp_dir().join(format!("window-{}", std::process::id()));
@@ -1946,7 +1949,7 @@ line=$(printf '%s\n' "$ANSWERS" | sed -n "$(wc -l < "$XDG_DATA_HOME/runs")p")
 case "$line" in
   '') echo '{"state":"done"}'; exit 0 ;;
   '{'*) echo "$line" ;;
-  *) echo "$line" >&2 ;;
+  *) echo "a line on the id ahead of the act" >&2; echo "$line" >&2 ;;
 esac
 exit 1
 "#;

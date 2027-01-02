@@ -61,8 +61,9 @@ before that change each lifecycle command answered `wedged` with the words of
 insecure evidence, also beside a healthy daemon, where the root was within the
 length bound, and `data_dir_too_long` past it. The component is not folded
 out: behind a link, `<link>/..` is the parent of the link's target. The plugins
-refuse the same spelling with the same reason
-(`packages/opencode-plugin/src/shared/host-lifecycle/paths.ts#rootSpellingRefusal`).
+refuse the same spelling with `data_dir_insecure` at any length
+(`packages/opencode-plugin/src/shared/host-lifecycle/paths.ts#rootSpellingRefusal`),
+which is the host's reason within the length bound alone.
 The refusal stands behind the length bound, so a value that is too long and
 holds `..` gets the bound's, as the contract's section Deployment gives for every
 longer root. An override (`Some(dir)`) is not looked at here: one
@@ -191,8 +192,9 @@ The record's check is fully constructed: the unit test's table pairs each
 shape of `XDG_DATA_HOME`, but for an absolute one with a `..` component, with
 each of four values of `HOME`. An absolute value with a `..` component, such as
 `/root/../root`, is refused for the variable that names the root. That the length
-comes ahead of this takes one value with both faults, through `data_dir_path`:
-the tests of the built host hold it for both variables. A value with a `.`
+comes ahead of this takes one value with both faults: the unit test holds it for
+both variables with a root at the bound and one a byte past it, and the tests of
+the built host hold the answers. A value with a `.`
 component or a doubled slash is accepted as it is spelled.
 
 ## Investigation log

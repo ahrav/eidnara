@@ -13,7 +13,9 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
-use crate::delete::{PRODUCER, Reached, Words, not_opened, open_for, operator_bind, refused_with};
+use crate::delete::{
+    PRODUCER, ProjectAtPath, Reached, Words, not_opened, open_for, operator_bind, refused_with,
+};
 use crate::export::{MOST_BYTES, page_of};
 use crate::find::{Met, said};
 use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
@@ -131,12 +133,17 @@ impl WorkspaceImport {
     /// answered from its receipt where this import names each person that the one which stored it named, by the same names.
     /// A record that no import stored has no receipt: one that stood here ahead of the first import is passed over while the
     /// workspace shows it, and once it is hidden the same import stops at its line on every run, with nothing of it written.
-    /// The connection is as a [`seed`](crate::seed) call's.
+    /// The connection is as a [`seed`](crate::seed) call's, and `opened` is called as
+    /// [`MemoryOrder::send`](crate::MemoryOrder::send) calls it.
     ///
     /// # Panics
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
-    pub async fn send(&self, config: &GatewayConfig) -> Result<Imported, String> {
+    pub async fn send(
+        &self,
+        config: &GatewayConfig,
+        opened: impl FnOnce(&str, Option<ProjectAtPath>),
+    ) -> Result<Imported, String> {
         let file = bounded(&self.from).map_err(|_| refused_with(ACT, "file_not_read"))?;
         let (from, mut rows) = read(&file).map_err(because)?;
         let mut people = People::new();
@@ -145,8 +152,8 @@ impl WorkspaceImport {
                 return Err(refused_with(ACT, &word(&Refusal::MalformedRequest)));
             }
         }
-        let of = [&self.directory, &self.project].map(Option::as_deref);
-        let route = open_for(config, WORDS, &self.workspace, of).await?;
+        let (directory, project) = (self.directory.as_deref(), self.project.as_deref());
+        let route = open_for(config, WORDS, &self.workspace, directory, project, opened).await?;
         let here = shared_scope(route.project_root());
         if from != here {
             rows.iter_mut().for_each(|row| anew(row, &here));

@@ -1075,6 +1075,8 @@ pub struct Scripted {
     pub routes: Arc<Mutex<Vec<String>>>,
     pub unshown: Arc<Mutex<usize>>,
     pub opened: Arc<Mutex<Value>>,
+    /// Holds the answer to each kept request until it is notified, where one is set.
+    pub gate: Arc<Mutex<Option<Arc<tokio::sync::Notify>>>>,
 }
 
 /// The answer to `kernel.project.show` of an open workspace that holds `memories`.
@@ -1095,6 +1097,7 @@ impl Scripted {
             refuses_persons: Arc::default(),
             requests: Arc::default(),
             routes: Arc::default(),
+            gate: Arc::default(),
         }
     }
 
@@ -1175,6 +1178,10 @@ impl HostHandler for Scripted {
             self.opened.lock().unwrap().to_string()
         } else {
             self.requests.lock().unwrap().push(request);
+            let gate = self.gate.lock().unwrap().clone();
+            if let Some(gate) = gate {
+                gate.notified().await;
+            }
             match &*self.answer.lock().unwrap() {
                 Ok(answer) => of_the_method.as_ref().unwrap_or(answer).to_string(),
                 Err(code) => return RequestOutcome::error(*code, "zebrine-key is not taken"),

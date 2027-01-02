@@ -789,7 +789,7 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
             principals: named.collect(),
             drops_unnamed_authors: false,
         };
-        let malformed = import.send(&config).await.err();
+        let malformed = import.send(&config, |_, _| ()).await.err();
         let said = "import refused with malformed_request; nothing was written";
         assert_eq!(malformed.as_deref(), Some(said), "{names:?}");
     }
@@ -2342,6 +2342,10 @@ fn a_wrong_argument_of_import_is_a_usage_error() {
             "--principal requires a value",
         ),
         (
+            with(&["--project", DROP, "zebrine"]),
+            "--project requires a value",
+        ),
+        (
             [&whole[..3], &[" "], &whole[4..]].concat(),
             "--operator requires 1 to 512 bytes that are not all blank",
         ),
@@ -2359,4 +2363,16 @@ fn a_wrong_argument_of_import_is_a_usage_error() {
     let longest = format!("{}={}", "o".repeat(256), "=".repeat(256));
     let unread = import_in(&root, &root.join("absent"), &[&longest, DROP, "b=c", "c=c"]);
     assert_eq!(unread, refused("import refused with file_not_read"));
+    // `--project` in a value's place is that value, also where the word of no value stands behind it.
+    for at in [1, 3, 5] {
+        let mut args = Vec::from(whole);
+        args[at] = "--project";
+        args.insert(at + 1, DROP);
+        let unread = ended_under(&root, workspace_command(&root, "import", &args));
+        assert_eq!(
+            unread,
+            refused("import refused with file_not_read"),
+            "{args:?}"
+        );
+    }
 }

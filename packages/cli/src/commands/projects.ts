@@ -32,7 +32,7 @@ const HARNESSES = new Map([
 const GONE =
     "An empty directory at that path, with no link on the way to it, reaches these memories again; where a folder above that path holds a `.git`, it needs an empty `.git` of its own for Pi and for a host with tool access. Making it can need rights that you do not have, as under another person's home.";
 const UNNAMED =
-    "`eidnara-host workspace` takes a name that stands here for a path as `--project`, beside `--directory` with the project's folder, and refuses another project's folder there. As `--workspace` it is a host's own id.";
+    "A row with no path is a project or a workspace that a host keeps with no folder; the list does not know which. For a project, give `eidnara-host workspace` its folder as `--directory` and the name here as `--project`, which refuses another project's folder. For a host's workspace, give as `--workspace` the id that the host binds, which is not shown here.";
 const GONE_WAITING =
     "While that directory is gone, no session that you open elsewhere on this machine sends what waits here.";
 /** Only the harnesses that have the command are named with it. */

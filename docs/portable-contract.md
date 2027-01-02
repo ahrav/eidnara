@@ -2426,8 +2426,8 @@ says so.
   principal, but with `--directory` it counts the resolved project and prints its `root`. In a build made from a revision
   that holds this sentence, it also prints the operator's id and the time of the last delete that took a record that
   every principal of the workspace reads, and the path of the configuration file that turns the workspace's memory off. On
-  builds that support it, each `eidnara-host workspace` command takes an id that no `--directory` stands beside as the id of an unmapped
-  workspace, as a Bind does, also one that is spelled `project:` and 64 lower-case hexadecimal digits. Under that
+  builds that support it, each `eidnara-host workspace` command reads an id that no `--directory` stands beside as the
+  id of an unmapped workspace, also one that is spelled `project:` and 64 lower-case hexadecimal digits. Under that
   spelling `eidnara projects` lists a project whose path the store does not keep, and `show` prints it as `project`
   beside the `root`; so where such an id stands alone, the command says on standard error that it reaches no listed
   project by it. Beside a `--directory` the id is not read, and where it has that spelling and is not the resolved
