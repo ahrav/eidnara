@@ -467,7 +467,8 @@ What `main` serves beyond that since f140f2182, at which cycle 93 closed, each w
   - In Pi, the output of a script that called a listed tool is kept as little as that tool's own result. On a route
     that lists any tool, so is the output of a script whose record of calls is not complete (#2714).
   - One command, `bun packages/e2e-tests/scripts/run-retention-scan.ts`, runs sessions of Pi and of OpenCode and ends
-    with 0 only where a listed tool's result stands in no file, file name or SQLite cell that Eidnara wrote (#2709).
+    with 0 only where a listed tool's result stands in no file, file name or SQLite cell that Eidnara wrote below a
+    session's directory, in the forms that the run lists (#2709).
 - Workspaces:
   - `eidnara-host workspace import` under another workspace or project gives each memory a key of the workspace that
     receives it, the same at every import of that file there. The file's first line names its workspace, and a key
@@ -489,8 +490,9 @@ What `main` serves beyond that since 6925c2742, at which cycle 116 closed, each 
 
 - The public contract and its gateway:
   - Once a `reach` has mapped a binding, also behind the `end` of its last alias, a host states the `source` of each
-    part of `assistant` that it hands in. Without it the `offer` is refused with `unsupported_use`, and no part of it is
-    taken in (#2742).
+    part of `assistant` that it hands in. Without it the `offer` is refused with `unsupported_use`, or answers
+    `denied` where another part names an alias or a source that the binding does not list, and no part of it is taken in
+    (#2742).
   - Find and Read label `outdated` work of the user's own that a later statement ended, and a statement of the user's
     that a later one replaced or made moot, where memory capture recorded the change (#2759). They read `inferred`
     before.
@@ -524,12 +526,14 @@ What `main` serves beyond that since 6925c2742, at which cycle 116 closed, each 
     again, and no call to sort memories begins for a project that nobody has open (#2786).
   - Pi's footer and `/session` hold what Eidnara's readings and summaries took, with the exceptions that the README
     names (#2794).
-  - The memory block lists no unread document where the project's root has come to lead to another directory (#2787).
+  - The memory block lists no unread document where the path of the project's root now resolves to another
+    path (#2787).
   - The README's table names each tool and what waits in the store, setup's last line says what waits where no
     summarizer model is named, and the comparison's figures stand in the README (#2789).
 - Retention:
-  - What was withheld in a session stays withheld once no tool is listed, and what only an unreadable list withheld is
-    taken up again behind the repair (#2664).
+  - What was withheld in a session stays withheld once no tool is listed, but for the output of a `!` line in Pi, a file
+    given with a message and an answer typed into OpenCode's `question`. What only an unreadable list withheld is taken
+    up again behind the repair, where the repaired list does not name its tool (#2664).
   - With `read` listed, of a file that a person gives with her message its name and its size are kept, with the limits
     that the README names (#2770). With any tool listed, a summary that Pi or OpenCode made itself is kept by its size
     alone (#2781).
@@ -542,10 +546,11 @@ What `main` serves beyond that since 6925c2742, at which cycle 116 closed, each 
   - A text that an operator's erase or delete, or a host's `refer` or `retire`, overwrote while a reader held the Kernel
     store's log leaves the store's file at a later maintenance pass, with no command (#2768, #2796).
 - Workspaces:
-  - `eidnara-host workspace import` writes nothing where it would store a memory of the workspace without the author
-    that the file gives it, unless `--drop-unnamed-authors` stands in the command (#2790).
-  - The `workspace` commands refuse a name that `eidnara projects` printed where no `--directory` stands beside it, and
-    beside one each but `show` refuses another project's. `show --directory` prints the folder's own (#2791).
+  - `eidnara-host workspace import` writes nothing where it would store a memory of the workspace without an author that
+    the file gives and the daemon would store, unless `--drop-unnamed-authors` stands in the command (#2790).
+  - The `workspace` commands refuse a name `project:` and a digest, as `eidnara projects` prints one for a project with
+    no kept path, where no `--directory` stands beside it, and beside one each but `show` refuses another project's.
+    `show --directory` prints the folder's own (#2791).
 - Tests and tools:
   - `eval:compare --plan` refuses a harness, a means or a list of tools that the run of the same arguments refuses
     (#2798). The retention scan holds all its sessions to one build of its fixture (#2771).
