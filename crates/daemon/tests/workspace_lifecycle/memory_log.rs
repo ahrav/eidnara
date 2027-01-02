@@ -1,28 +1,32 @@
-//! The Memory Store's write-ahead log behind an erase of one record. That store holds the capture queue and each session's
-//! state, so its log holds a rule that a session typed or was served.
+//! The Memory Store's write-ahead log behind an erase of one record, a delete of a project or one of a session. That store
+//! holds the capture queue and each session's state, so its log holds a rule that a session typed or was served.
 
 use std::path::Path;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
+use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{intent, route_identity};
+use host_runtime::RouteHandle;
 use memory_store::MemoryStore;
 use portable_gateway::unmapped_root;
 use rusqlite::Connection;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::claims::{NOW, at_the_next_checkpoint, live, materialize, traces};
 use super::command::erase_in;
-use super::delete::{MEMORY_STORE, capture};
+use super::delete::{MEMORY_STORE, bind_as, capture, delete};
+use super::evidence::maintain;
 use super::export::{CAPTURED, WAITING, capture_one_and_leave_one};
 use super::files::send_on;
+use super::references::memory_store_owes;
 use super::route::{write, write_within};
 use super::scene::*;
 use super::support::applied::applied_messages;
 use super::support::data_files::scan;
 use super::support::direct_host::FixtureProcess;
-use super::support::kernel_daemon::{KernelDaemon, StartOptions};
+use super::support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 
 const MEMORY_LOG: &str = "eidnara/context/store.db-wal";
 const PERSON: &str = "alice";
@@ -38,19 +42,24 @@ fn times<const N: usize>(root: &Path, files: [&str; N]) -> [usize; N] {
     })
 }
 
-/// Serves [`CAPTURED`] to a session that did not type it.
-async fn serve(daemon: &FixtureProcess, project: &Path) {
-    let mut identity = route_identity(project, "pi", "served");
-    identity.principal = Some(PERSON.to_owned());
-    let request = json!({
+/// A turn of the session `served`, which did not type [`CAPTURED`]. Another `config` has the turn build its context anew.
+fn turn(config: &str) -> Value {
+    json!({
         "method": "transform", "kind": "transform", "boundary": null, "base_revision": "served",
-        "serializer_profile": "owned-llmrunner", "session_id": "served", "render_config": "served",
+        "serializer_profile": "owned-llmrunner", "session_id": "served", "render_config": config,
         "messages": [{"mid": "m1", "ordinal": 1, "ck": {
             "role": "user",
             "content": [{"kind": {"type": "text", "text": "Which port?"}}],
             "meta": {"harness_id": "m1"},
         }}],
-    });
+    })
+}
+
+/// Serves [`CAPTURED`] to a session that did not type it.
+async fn serve(daemon: &FixtureProcess, project: &Path) {
+    let mut identity = route_identity(project, "pi", "served");
+    identity.principal = Some(PERSON.to_owned());
+    let request = turn("served");
     let answer = send_on(daemon, identity, request.clone()).await;
     let served = json!(applied_messages(&request, &answer)).to_string();
     assert!(served.contains(CAPTURED), "{served}");
@@ -66,11 +75,16 @@ async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = FixtureProcess::start_folding_at(root.clone());
     let project = unmapped_root("workspace-a");
+    let asked = json!({"kind": "status", "session_id": "served"});
+    send_on(&daemon, route_identity(&project, "pi", "served"), asked).await;
+    // Both stores are open behind that answer. The readers keep the daemon's own passes from both logs until the look.
+    let readers = [KERNEL_STORE, MEMORY_STORE].map(|store| reader(&root, store));
     capture_one_and_leave_one(&daemon, &project, PERSON, CAPTURED, None).await;
     serve(&daemon, &project).await;
     let logs = [KERNEL_LOG, MEMORY_LOG];
     let ahead = times(&root, logs);
     assert!(ahead.iter().all(|held| *held > 0), "{ahead:?}");
+    drop(readers);
 
     let sql = "SELECT object_id FROM object_registry WHERE source_id='memory_capture'";
     let rule: String = (kernel(&root).query_row(sql, [], |row| row.get(0))).unwrap();
@@ -138,8 +152,8 @@ async fn a_memory_store_log_that_is_held_is_pending_and_the_repeat_settles_it() 
     let log = |log: &str| std::fs::metadata(root.join(log)).unwrap().len();
     assert_eq!(log(KERNEL_LOG), 0, "the log that nothing held");
     assert_eq!((live(root, "evidence"), traces(root, &texts).0), (0, 0));
+    assert!(log(MEMORY_LOG) > 0, "the log that the reader held");
     drop(reader);
-    assert!(log(MEMORY_LOG) > 0, "the log that the repeat has to empty");
     let requests = "SELECT COUNT(*) FROM commit_log WHERE producer<>'eidnara-daemon/kernel-erase'";
     let made = count(root, requests);
     let again = write_within(&daemon, "erase", erase("note"), 30_000).await;
@@ -240,4 +254,120 @@ async fn an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound() {
             "{deadline_ms} ms beside {held_for:?}"
         );
     }
+}
+
+/// A connection of its own to `store`, in a read that keeps each truncation of what is written from here on away.
+fn reader(root: &Path, store: &str) -> Connection {
+    let reader = Connection::open(root.join(store)).unwrap();
+    let snapshot = "BEGIN; SELECT COUNT(*) FROM sqlite_master";
+    reader.execute_batch(snapshot).unwrap();
+    reader
+}
+
+/// Passes of the daemon's maintenance until neither store owes a truncation, for a minute at most: one pass makes one try
+/// at each log, whose wait a loaded machine can miss.
+fn maintain_until_paid(daemon: &KernelDaemon) {
+    let until = Instant::now() + Duration::from_secs(60);
+    loop {
+        maintain(daemon);
+        if !memory_store_owes(daemon) && !daemon.store().owes_log_truncation() {
+            return;
+        }
+        assert!(Instant::now() < until, "a truncation stayed owed");
+    }
+}
+
+/// Captures [`CAPTURED`] and serves it to the session of the route that it answers beside the rule's id, whose stored state
+/// then holds it.
+async fn served_rule(daemon: &KernelDaemon) -> (RouteHandle, String) {
+    let memory = daemon.memory_store().unwrap();
+    let job = capture(daemon, "m-1", CAPTURED).await;
+    let rule = json!({"category": "CONFIG_VALUES", "content": format!("User stated: {CAPTURED}"), "quote": CAPTURED, "speaker": "user"});
+    let plan = json!({"version": 3, "model": "test/model", "existing": [], "memories": [rule]});
+    let project = daemon.project_digest();
+    let row = memory.capture_row_for_test(&project, &job);
+    let frozen = memory.prepare_memory_capture(row, &plan.to_string());
+    assert!(frozen.unwrap().is_some());
+    let next = json!({"method": "memory.capture.next", "session_id": SESSION});
+    assert_eq!(daemon.call(next).await["completed"], 1);
+    // It pays what the capture owes.
+    memory.truncate_write_ahead_log().unwrap();
+    let route = bind_as(daemon, 8, daemon.project(), "pi", "served", None).await;
+    assert!(served(daemon, route, "first").await.contains(CAPTURED));
+    let sql = "SELECT object_id FROM object_registry WHERE source_id='memory_capture'";
+    let rule = kernel(daemon.data_home()).query_row(sql, [], |row| row.get(0));
+    (route, rule.unwrap())
+}
+
+/// What a [`turn`] on `route` is served.
+async fn served(daemon: &KernelDaemon, route: RouteHandle, config: &str) -> String {
+    let answer = daemon.call_on(route, turn(config)).await;
+    json!(applied_messages(&turn(config), &answer)).to_string()
+}
+
+/// Beside a reader of the Memory Store's log a rule is erased or its project deleted, and the next turn of a session that
+/// was served it takes it out of the session's stored state; or the session is deleted behind an erase. Each command ends
+/// with that log held back. Behind the reader's end the daemon's maintenance leaves the words in no file, with no repeat
+/// of the command. Rejects a command that leaves the log to its repeat.
+#[tokio::test]
+async fn a_pass_behind_the_reader_leaves_no_word_that_a_session_was_served() {
+    let commands: [fn(&str) -> Option<Value>; 3] =
+        [|rule| Some(erase(rule)), |_| Some(delete()), |_| None];
+    for command in commands {
+        let daemon = start().await;
+        let root = daemon.data_home();
+        let (route, rule) = served_rule(&daemon).await;
+        let operation = command(&rule);
+        if operation.is_none() {
+            let erased = write(&daemon, "ahead", vec![erase(&rule)]).await;
+            assert_eq!(erased["erase"], done());
+        }
+        let reader = reader(root, MEMORY_STORE);
+
+        if let Some(operation) = operation {
+            let mut told = log_pending(done());
+            if operation["op"] == "erase_project" {
+                told = held("write_ahead_log");
+            }
+            let held = write_within(&daemon, "over", operation, 30_000).await;
+            assert_eq!(held["erase"], told);
+            assert!(memory_store_owes(&daemon), "by the command alone");
+            assert!(!served(&daemon, route, "second").await.contains(NEEDLE));
+        } else {
+            let request = json!({"method": "session.delete", "session_id": "served"});
+            let held = daemon.outcome_on(route, request).await;
+            assert!(
+                matches!(held, PreparedOutcome::Error { code, .. } if code == "store_write_failed")
+            );
+        }
+        assert_ne!(scan(root, NEEDLE, &[]), [""; 0]);
+        drop(reader);
+        maintain_until_paid(&daemon);
+        assert_eq!(scan(root, NEEDLE, &[]), [""; 0]);
+    }
+}
+
+/// An erase that nothing holds back is `done` while the stored state of an open session still holds the words. The
+/// session's next turn lets go of them, and the maintenance behind it leaves them in no file. A turn that stores the same state
+/// again owes nothing. Rejects a turn that leaves the replaced state to the log, and a mark at each turn.
+#[tokio::test]
+async fn a_pass_leaves_no_word_that_an_open_session_let_go_behind_a_done_erase() {
+    let daemon = start().await;
+    let root = daemon.data_home();
+    let (route, rule) = served_rule(&daemon).await;
+    let erased = write(&daemon, "erase", vec![erase(&rule)]).await;
+    assert_eq!(erased["erase"], done());
+    assert_ne!(scan(root, NEEDLE, &[]), [""; 0]);
+    assert!(!served(&daemon, route, "second").await.contains(NEEDLE));
+    maintain_until_paid(&daemon);
+    assert_eq!(scan(root, NEEDLE, &[]), [""; 0]);
+    // One more message is written beside the same state. The reader keeps each pass from what that owes.
+    let _reader = reader(root, MEMORY_STORE);
+    let mut further = turn("second");
+    let mut message = further["messages"][0].clone();
+    (message["mid"], message["ordinal"]) = (json!("m2"), json!(2));
+    message["ck"]["meta"]["harness_id"] = json!("m2");
+    further["messages"].as_array_mut().unwrap().push(message);
+    daemon.call_on(route, further).await;
+    assert!(!memory_store_owes(&daemon));
 }
