@@ -2971,9 +2971,9 @@ names the first, the last and the count of those between. A range goes from the 
 is left out to the last of the last one beside it. An archive has no summary and is named too. The budget counts the
 line and never drops it. Where every stored summary is shown there is no such line, and m1 has none. The summaries that
 a pass serves behind the ones in m0 stand in the next message, m1, and the response's `boundary` covers them too. That
-text begins with `<session-history-since>` on a line of its own where a `SOFT` rendered it; a `HARD` leaves
-m1 no summary, so that its text is the `<new-notes>` block alone, as it is in an answer that serves of a stored m1 no more
-than the notes. Behind that line come `<memory-updates>`, where the new summaries
+text begins with `<session-history-since>` on a line of its own where a `SOFT` rendered it and had something to tell; a
+`HARD` leaves m1 no summary, so that its text is the `<new-notes>` block alone where a note is ready, as it is in an answer
+that serves of a stored m1 no more than the notes. An m1 that has nothing to tell is one placeholder. Behind that line come `<memory-updates>`, where the new summaries
 correct a value in m0, and `<new-history_segments>`, each closed on a line of its own, then any stored
 `<new-user-profile>` delta and any notes. The daemon escapes the corrections in `<memory-updates>`, the titles and bodies of the summaries in
 `<new-history_segments>`, and the content, condition and ready reason it writes into `<new-notes>`. An m1 that an earlier
@@ -2984,9 +2984,8 @@ profile, the notes or the end of m1. Under native fold authority an answer leave
 an m0 that is `<session-history></session-history>` alone, and an m1 that is
 `(no new content since last materialization)`. The store keeps both. So m1 can stand in the first place, where a response
 with `note_deliveries` has it as the last of the two, and an answer with neither begins with the harness's own first
-message. A session that an earlier build served goes on with both, also while they hold nothing, as long as its window
-holds reasoning or has `suffix_follows`, and neither of the two changes: a provider can refuse reasoning that was signed
-behind another beginning. An empty one that is out of a session stays out. Under Eidnara's fold authority the two stand in
+message. A session that an earlier build served goes on with both, also while they hold nothing, until the stored text
+of one changes: a provider can refuse reasoning that was signed behind another beginning. An empty one that is out of a session stays out. Under Eidnara's fold authority the two stand in
 each transformed answer to a primary session, also the ones that hold nothing. The Pi plugin writes m1 up to the closing
 tag of `<new-history_segments>` behind m0 into Pi's session file, and nothing of an m1 without that block. Where one of the two does not end, or m1 is one
 placeholder or has it below each heading, m1 can hold summaries that this text would not tell, and the plugin writes

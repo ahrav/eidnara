@@ -6,7 +6,8 @@ use std::cmp::Ordering;
 
 /// The body of a `<session-history>` without a summary. Where Eidnara edits the history, an m0 that holds no more is served
 /// as it is, since leaving it out would shift subsequent prompt bytes and invalidate the provider's cache. Where it edits
-/// none, such an m0 is stored and not served, and so is an m1 that is [`M1_PLACEHOLDER`].
+/// none, such an m0 is stored and not served, and so is an m1 that is [`M1_PLACEHOLDER`], but in a session to which an
+/// earlier build sent the two.
 pub const M0_EMPTY_BODY: &str = "<session-history></session-history>";
 /// `M1_PLACEHOLDER` keeps the m1 delta block non-empty when it has no new content.
 /// The m1 block remains non-empty to preserve the provider prompt-cache breakpoint.

@@ -50,11 +50,15 @@ export const emptyOnesIn = (request: CapturedRequest | undefined): string[] =>
         text !== undefined && EMPTY_ONES.includes(text) ? [text] : [],
     );
 
-/** Waits until the daemon's `log` has the line of a pass for each of `count` requests: without one nothing was served. */
+/**
+ * Waits until the daemon's `log` has a pass for each of `count` requests: without one nothing was served. Each request holds
+ * more messages than the last one, so the passes are told apart by what they emitted, and a second one of a request or a
+ * second copy of its line counts for none.
+ */
 export const servedByTheDaemon = (log: () => string, count: number) =>
     waitFor(
         `the pass of each of ${count} requests`,
-        () => log().split("eidnara-pass-timing session=").length > count || undefined,
+        () => new Set(log().match(/ tail_messages_emitted=\d+/g)).size >= count || undefined,
         30_000,
         log,
     );

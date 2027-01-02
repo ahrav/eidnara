@@ -2287,10 +2287,12 @@ export function createTransformSessionClient(
                 }
                 const cutAt = isWithoutMemory ? cutMemory(source, served) : -1;
                 if (cutAt === undefined) return false;
-                // Where Eidnara edits no history, what is left of a message that held the memory alone is not sent.
+                // Where Eidnara edits no history, what is left of a message that held the memory alone is not sent. The
+                // daemon's have an id. A message without one is another plugin's, whatever it reads as.
                 const isEmptied =
                     state.nativeAuthority === true &&
                     cutAt >= 0 &&
+                    source.idOf(served[cutAt]) !== undefined &&
                     source.textAhead?.(served[cutAt]) === EMPTY_HISTORY;
                 if (isEmptied) served.splice(cutAt, 1);
                 const { boundaryIndex, end } = failOpen;

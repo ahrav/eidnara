@@ -216,8 +216,8 @@ identity map from the record entirely. The output clause survives: an
 additive pass serves m0, m1, then the ingress messages unchanged. #1324
 makes it exacter: of the two it serves those that hold something, so a pass
 with nothing to add serves the ingress messages alone. Both stay stored. A
-session that an earlier build served keeps both while its window holds
-reasoning and the pair stands.
+session that an earlier build served keeps both until the stored text of one
+changes.
 Exercised: yes - the replacement is witnessed: #903's
 `native_authority_skips_every_fold_step_even_with_a_live_chain` asserts an
 empty identity table after native passes (also green in #859 PR A's run at
@@ -237,7 +237,7 @@ the two rows hold nothing there, and it asserts the submitted rows and the keep
 alone. Which of the two stands ahead of them is witnessed by
 `crates/daemon/src/transform.rs#a_message_of_ours_that_holds_nothing_is_sent_only_where_the_history_is_edited`
 and, for a session that an earlier build served, by
-`crates/daemon/src/transform.rs#a_session_of_an_earlier_build_keeps_the_empty_two_while_its_reasoning_stands_behind_them`.
+`crates/daemon/src/transform.rs#a_session_of_an_earlier_build_keeps_the_empty_two_until_the_text_of_one_changes`.
 Guarantee: Accepted compaction-off passes prepend those of m0/m1 that hold
 something, preserve ingress messages, and retain non-provisional identities.
 Check: `always` - replaced clause (not checked at HEAD): identity keys become
@@ -2479,9 +2479,11 @@ m1, the lead slots, and the suffix from the head, omitting the rows between
 lead and head.
 Check: `always` - baseline clause, not checked at HEAD: publication equals
 `[m0, m1, ...H[:lead], ...H[head:]]`. Replacement: for every accepted native
-pass, the output behind Eidnara's own messages equals the host array `H`. There
-were two of them, and since #1324 there are none, one or two (FA-E01). Since D78 of
-`docs/DECISIONS.md` this holds also for a pass whose window ended at the cap.
+pass, the output behind Eidnara's own messages equals the host array `H`, without
+the older summaries of OpenCode's own that Section 7.10.3 of the wire document
+leaves out. Eidnara's own were two, and since #1324 they are none, one or two
+(FA-E01). Since D78 of `docs/DECISIONS.md` this holds also for a pass whose
+window ended at the cap.
 Fault/timing angle: A cold session crosses the half-cap threshold.
 Required faults and enabling state: No anchor; a host above 400 CK blocks
 or 16 MiB; an accepted additive response and publication; for the pin arm,

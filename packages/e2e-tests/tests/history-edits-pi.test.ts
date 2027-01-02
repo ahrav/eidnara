@@ -97,7 +97,7 @@ describe.skipIf(!prereqs.ok)("history edits in a Pi session without a summary", 
             await readFile(session, KEPT, "path");
             const requests = session.mock.requests();
             expect(requests.length).toBeGreaterThanOrEqual(4);
-            await servedByTheDaemon(() => stack.hostLog(), requests.length);
+            await servedByTheDaemon(() => stack.logFile(), requests.length);
             expect(requests.map(holdsAnEdit)).toEqual(
                 requests.map(() => ({ tool: false, tag: false })),
             );

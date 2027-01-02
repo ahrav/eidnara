@@ -5398,7 +5398,8 @@ describe("fail-open after an applied pass", () => {
         expect(bodies[1]?.native_messages).toEqual(own);
     });
 
-    // Rejects a build that takes the first message that reads as an empty history for the one that it has just emptied.
+    // Rejects a build that takes a message that reads as Eidnara's for one of hers. The block that is gone shows that what
+    // went out last was served again.
     it("leaves another plugin's message that reads as an empty history where Eidnara edits no history", async () => {
         const sessionId = `rust-fail-open-look-alike-${Date.now()}`;
         const rows = rawRows(1);
@@ -5411,15 +5412,17 @@ describe("fail-open after an applied pass", () => {
         });
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         await transform.run(sessionId, { messages: rowMessages(sessionId, rows) });
-        // It has no id, as no message of OpenCode's own.
-        const added = {
+        // It has no id, where each message of OpenCode's and of the daemon's has one.
+        const added = (text: string) => ({
             info: { role: "user", sessionID: sessionId },
-            parts: [{ type: "text", text: "<session-history></session-history>" }],
-        };
-        const own = [...rowMessages(sessionId, rows), added];
-        const output = { messages: [...own] as unknown[] };
+            parts: [{ type: "text", text }],
+        });
+        const empty = "<session-history></session-history>";
+        const block = "\n\n<project-memory>\nmem_1: a\n</project-memory>";
+        const own = rowMessages(sessionId, rows);
+        const output = { messages: [...own, added(`${empty}${block}`)] as unknown[] };
         await transform.run(sessionId, output);
-        expect(output.messages).toEqual(own);
+        expect(output.messages).toEqual([...own, added(empty)]);
     });
 
     it.each([

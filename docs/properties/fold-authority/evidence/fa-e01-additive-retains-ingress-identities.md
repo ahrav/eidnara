@@ -137,17 +137,17 @@ Ticket #1061; PR #1068 (head `f04c54e4d`, `cargo +1.98 nextest run
 
 - `crates/daemon/src/transform.rs#apply_additive_only` pushes m0 and m1 only
   where their served text is not `M0_EMPTY_BODY` or `M1_PLACEHOLDER`. The
-  stored units are as before, and in a session that this build began the answer
+  stored texts are as before, and in a session that this build began the answer
   changes on no other passes than it did with both messages in it.
-- The recipe of a pass with nothing to add is one keep, of the input or of the
-  previous output where that is the same, and the two `eidnara:synthetic:` rows
+- The recipe of a pass with nothing to add holds keeps alone, of the previous output
+  where a row is the same there and of the input behind it, and the two `eidnara:synthetic:` rows
   of the entries above are gone from it.
   `crates/daemon/src/pi_native_serving_tests.rs#a_native_pi_pass_serves_every_row_alone_and_starts_no_summarizer`
   is the test of the entries above in its present form.
 - A session that an earlier build served has no `EMPTY_UNSENT_RULE` on its stored
   m0. `crates/daemon/src/transform.rs#keeps_empty_messages` lets it go on with
-  both while its window holds reasoning, or goes on behind its end, and the pair
-  stands, since a provider can refuse reasoning behind another prefix.
+  both until the stored text of one changes, since a provider can refuse reasoning
+  that was signed behind another prefix. No window tells that there is none.
 - `crates/daemon/src/transform.rs#a_message_of_ours_that_holds_nothing_is_sent_only_where_the_history_is_edited`
   walks a primary session of `pi` and of `opencode-aisdk` through nothing, a
   memory, a note and a document under both authorities, and a subagent's under

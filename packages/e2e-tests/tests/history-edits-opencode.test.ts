@@ -60,7 +60,8 @@ describe.skipIf(!rustPrereqs.ok)("history edits in an OpenCode session without a
             await readFile(session, KEPT, "filePath");
             const requests = session.mock.requests();
             expect(requests.length).toBeGreaterThanOrEqual(4);
-            await servedByTheDaemon(() => harness.host.hostLog(), harness.mainRequests().length);
+            // OpenCode asks for a title beside the four, and the daemon serves no such request.
+            await servedByTheDaemon(() => harness.host.logFile(), 4);
             expect(requests.map(holdsAnEdit)).toEqual(
                 requests.map(() => ({ tool: false, tag: false })),
             );

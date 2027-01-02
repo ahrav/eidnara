@@ -469,9 +469,8 @@ Eidnara's store alone, and in Pi in its session file too, once Pi has committed 
 Without `compaction.edits`, Eidnara edits no history as long as no summarizer model is in use or `compaction.enabled` is
 `false`. It then puts a message of its own at the start of a request, under the user's role, only when that message holds
 something: one holds the project's documents and the `<project-memory>` block, and one the notes that are ready. In a
-session that an earlier build served, either can hold the user's profile, and both go on, also while they are empty, as
-long as the session holds reasoning of the model and neither of the two changes: a provider can refuse reasoning behind
-another beginning. Where Eidnara edits the history, the two stand in every request that it serves in a session that is no
+session that an earlier build served, either can hold the user's profile, and both go on, also while they are empty,
+until one of the two changes: a provider can refuse the reasoning of a model behind another beginning. Where Eidnara edits the history, the two stand in every request that it serves in a session that is no
 subagent's, also while they are empty.
 
 The repository's comparison of memory means, `eval:compare`, ran twice, each time on 42 questions about a fresh project
