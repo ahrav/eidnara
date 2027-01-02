@@ -165,7 +165,7 @@ fn publish_as(
         transient_answers: TransientAnswers::default(),
     };
     handler
-        .capture_after_response(offer)
+        .capture_after_response(offer, None)
         .expect("a charged window")
         .run();
 }
@@ -1751,7 +1751,7 @@ async fn a_job_whose_document_capture_ends_in_deadline_still_offers_its_publishe
         transient_answers: TransientAnswers::default(),
     };
     handler
-        .capture_after_response(offer)
+        .capture_after_response(offer, None)
         .expect("a charged window")
         .run();
     settle(&handler).await;

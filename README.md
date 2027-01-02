@@ -2217,8 +2217,8 @@ it exits 1:
   `done` the search file that the rebuild made can still hold the SHA-256 of the erased text, in its record of what the
   rebuild took out; one more `eidnara-host search rebuild` takes it away.
 - The memory's text is replaced in the store, and with the cause `claim_artifacts` the daemon had yet to finish its work
-  behind the erase when its wait ended, or a copy made for search, or a source message that the memory cited, may still
-  stand. Run the same command again after a few seconds; where it keeps answering so for a minute,
+  behind the erase when its wait ended, or a copy made for search, or a source message that the memory cited or that says
+  its words, may still stand. Run the same command again after a few seconds; where it keeps answering so for a minute,
   `eidnara-host search status` shows whether search is blocked or was disabled. Where `eidnara daemon status` reads
   `kernel_ingestion_fail_closed`, the daemon takes no new stored file until it is started again, as behind one that it
   could not write or remove. First put right what stopped it, where something did, such as the rights of the directories
@@ -2261,10 +2261,12 @@ them from what Eidnara had stored no text of: the arguments of a tool call, a me
 the erase, and any message of a session that does not have the tool `eidnara_reduce`. An erase does not reach a note that the agent wrote, a page that
 an earlier build freed in the store's file, or a gap that a moved row left there. Until the erase prints `done`, the log of the store that
 holds your sessions can keep the words, unless the daemon has ended by a stop or Eidnara has deleted a session.
-A source message that the memory cites, which is stored only where source
-capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
+Where source capture or memory review was turned on, Eidnara stored messages and results of tool calls as sources. An
+erase ends each of the project's in which it finds the memory's words, in the way that it finds them in a session, also
+while its session stands and where the memory did not cite it, unless another memory cites it. A cited one that says the
+memory in other words stays for as long as its session holds it, which ends with the session's delete
 or, at the earliest, with the message's 30 days, or another memory cites it; where
-neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read; the contract's section
+neither holds it, the erase ends it. Once the erase prints `done`, what it ended can no longer be read; the contract's section
 [Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session whose own
 start is not refused, but whose requests the daemon refuses, goes on sending the block that it has, with the erased
 words in it, until you close OpenCode or leave that session. While the daemon is away, stopped or still starting, an
@@ -2331,7 +2333,8 @@ what an erase does not reach, but for four things that it takes: every statement
 workspace, whoever it is kept for; the list of files that your messages named; the references that a host handed in;
 and the text of each message that waited. Of a message that waited it can leave a copy of the text in the
 Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, and of their
-histories and summaries all other words, the project's notes, the source messages of its sessions and the kept copies of its listed
+histories and summaries all other words, the project's notes, the source messages of its sessions in which it finds no
+deleted memory's words, and the kept copies of its listed
 files, which are stored where source
 capture or memory review was turned on, and the record of which memories each session was shown. A source message of a
 session that was deleted before, and that only the deleted memories still cited, ends with them; deleting all, as

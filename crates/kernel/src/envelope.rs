@@ -933,6 +933,25 @@ impl Envelope<'_> {
             .map_err(map_sqlite)
     }
 
+    /// The artifacts that the evidence named which a commit of `producer` ended, one whose operation key begins with `prefix`.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn artifacts_ended_under(
+        &self,
+        producer: &str,
+        prefix: &str,
+    ) -> Result<Vec<String>, KernelError> {
+        // No index leads from a commit to what it ended, so the evidence is read once.
+        let sql = "SELECT DISTINCT e.artifact_digest FROM evidence_meta e
+                   CROSS JOIN commit_log c ON c.commit_seq=e.invalidated_commit_seq
+                   WHERE c.producer=?1 AND substr(c.operation_key,1,length(?2))=?2";
+        let mut statement = self.tx.prepare_cached(sql).map_err(map_sqlite)?;
+        let digests = statement.query_map([producer, prefix], |row| row.get(0));
+        digests.and_then(Iterator::collect).map_err(map_sqlite)
+    }
+
     /// The commits of `producer` whose operation key begins with `prefix`, oldest first. Inside a commit's operation the
     /// log holds that commit too.
     pub fn commits_of(

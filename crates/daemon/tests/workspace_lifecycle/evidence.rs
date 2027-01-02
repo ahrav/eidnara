@@ -1095,6 +1095,86 @@ async fn an_erase_leaves_the_evidence_of_another_class_that_the_memory_cited() {
     assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
 }
 
+/// Messages of three standing sessions say what a memory says, a tool's result too, and the memory cites one of them alone.
+/// Another message says something else, another project's says the same, and one is cited by a second memory. The erase ends
+/// the first four, and no file holds their words behind its `done` but for the two that stay. A repeat commits nothing.
+/// Rejects an erase that ends what its memory cited alone, or messages alone, or those of its caller's session alone; one
+/// that takes the other message, or the other project's; and a `done` ahead of the file's end.
+#[tokio::test]
+async fn an_erase_ends_each_stored_message_that_says_its_words() {
+    let daemon = start_opencode().await;
+    let (store, project, at) = (daemon.store(), daemon.project(), now_ms());
+    let said = prose("said", 12);
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &said, "")});
+    write(&daemon, "notes", vec![note, insert("second", "second")]).await;
+    let mut ended = Vec::new();
+    for (session, id) in [
+        (SESSION, "cited"),
+        (SESSION, "again"),
+        ("ses-other", "there"),
+    ] {
+        let text = format!("In {id} we say: {said}");
+        let message = (id, text.as_str());
+        ended.push((capture_in(session, &store, project, message, at), text));
+    }
+    let output = format!("config: {said}");
+    let result = printed("tool", &output, 120);
+    ended.push((capture_one(&store, project, &result, &output, at), output));
+    cite(&store, "dec-note", &ended[0].0.evidence_id);
+    let others = prose("others", 12);
+    let other = capture(&store, project, "other", &others, at);
+    let held = format!("For both: {said}");
+    let of_second = capture(&store, project, "both", &held, at);
+    cite(&store, "dec-second", &of_second.evidence_id);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let theirs = format!("Here too: {said}");
+    let their_message = capture(&store, elsewhere.path(), "theirs", &theirs, at);
+
+    let first = write(&daemon, "erase", vec![erase("note")]).await;
+    for (message, _) in &ended {
+        assert_refused(&daemon, message);
+    }
+    assert_ne!(
+        first["erase"],
+        done(),
+        "the consumer has yet to pass the end"
+    );
+    erased_record(&daemon, "note").await;
+    for (message, text) in &ended {
+        assert_ended(&daemon, message, text);
+    }
+    assert_read(&daemon, &other, &others);
+    assert_read(&daemon, &of_second, &held);
+    assert_read(&daemon, &their_message, &theirs);
+    let tip = daemon.tip();
+    let again = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
+}
+
+/// The disk refuses at first to remove the file of a message that says the erased words, and the erase is `pending` with
+/// `claim_artifacts` until the file goes. Rejects an erase that hands the file over once and answers `done`.
+#[tokio::test]
+async fn an_erase_is_pending_while_the_file_of_a_message_that_says_its_words_stands() {
+    let daemon = start_opencode().await;
+    let (store, said) = (daemon.store(), prose("said", 12));
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &said, "")});
+    write(&daemon, "note", vec![note]).await;
+    let text = format!("We say: {said}");
+    let message = capture(&store, daemon.project(), "msg", &text, now_ms());
+    let refused = || Some(rustix::io::Errno::NOSPC.raw_os_error());
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    store.on_storage_step_for_test(ArtifactStorageStep::Unlink, refused);
+    let kept = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(kept["erase"], pending("claim_artifacts"));
+    assert_refused(&daemon, &message);
+    assert!(published(&daemon, &text));
+    store.on_storage_step_for_test(ArtifactStorageStep::Unlink, || None);
+    let gone = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(gone["erase"], done());
+    assert_ended(&daemon, &message, &text);
+}
+
 /// The memory cites the message of a standing session, and the statement that approved it one of a deleted session. It
 /// rejects a repeat that commits once more for a capture that has ended or for one that stays, and an erase that
 /// reads the citations of the record's revisions and not of its copies.

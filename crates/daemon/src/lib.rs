@@ -11582,6 +11582,8 @@ impl HandlerCore {
         // The pass leaves the configured documents it reads for its prompt here, and capture takes them once the response is built.
         let document_reads = (consents && binding.config.inject_docs)
             .then(|| project_docs::DocumentReads::new(binding.config.project_doc_files_refused));
+        // An erase waits for what this window will publish: [`MemoryStore::begin_pass`].
+        let began = consents.then(|| store.begin_pass(binding.kernel_project.root()));
         let capture = consents.then(|| source_capture::Offer {
             profile: serializer_profile,
             session_id: parsed.session_id.clone(),
@@ -11651,13 +11653,14 @@ impl HandlerCore {
                 .holding(charges),
             Err(failed) => return unit_failed_error(failed),
         };
-        outcome.after_response(capture.and_then(|offer| self.capture_after_response(offer)))
+        outcome.after_response(capture.and_then(|offer| self.capture_after_response(offer, began)))
     }
 
     /// Charges the built pass's window for source capture and returns the work that starts its tracked job once the response settles: the job takes the publication slot then, and a closed admission or a busy slot refuses it. A response that never settles drops it unrun.
     fn capture_after_response(
         &self,
         mut offer: source_capture::Offer,
+        began: Option<Arc<str>>,
     ) -> Option<dispatch::AfterResponse> {
         // The route's frozen consent decides whether the job's settled publication is offered to a candidate pass; the pass's Kernel handle travels only with that offer, so a job without one releases the Kernel when it ends.
         let candidates = offer
@@ -11685,6 +11688,7 @@ impl HandlerCore {
                 let follow_on = admission.clone();
                 let task = async move {
                     let (end, settled) = job.run_settled().await;
+                    drop(began);
                     if let (Some(settled), Some((counts, store, kernel))) = (settled, candidates)
                         && let Some(pass) = counts.offer(settled, kernel, store, cancel)
                         && follow_on.spawn(pass.run()).is_none()

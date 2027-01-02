@@ -31,9 +31,10 @@ pub const SAMPLE_STALE_AFTER: Duration = Duration::from_secs(300);
 pub const MAINTENANCE_PASSES_PER_SLICE: usize = 4;
 /// The kind of a commit of [`end_uncited_captures`], which leads its operation key.
 const CITATION_END: &str = "source-citation-end";
-/// The commits whose ended artifacts each pass asks the collector for again: the pages of a session's retirement, the retirement of an erased record's claims, and the end of captured messages behind their last citation. Each is a producer and the kind that leads its operation key. An erase that ended `done` beside live evidence of the same bytes has overwritten the address in its own rows, so a walk that reads the erase's commit behind that finds no file by it.
-pub(crate) const ENDED_BY: [(&str, &str); 3] = [
+/// The commits whose ended artifacts each pass asks the collector for again: the pages of a session's retirement, the end of the messages that hold an erased memory's words, the retirement of an erased record's claims, and the end of captured messages behind their last citation. Each is a producer and the kind that leads its operation key. An erase that ended `done` beside live evidence of the same bytes has overwritten the address in its own rows, so a walk that reads the erase's commit behind that finds no file by it.
+pub(crate) const ENDED_BY: [(&str, &str); 4] = [
     (source_capture::PRODUCER, source_capture::SESSION_RETIRE),
+    (source_capture::PRODUCER, source_capture::ERASED_SOURCE),
     (erase::PRODUCER, erase::CLAIMS),
     (source_capture::PRODUCER, CITATION_END),
 ];

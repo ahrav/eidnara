@@ -14,7 +14,11 @@ use std::time::{Duration, Instant};
 use host_runtime::wire::{ByteBudget, ByteCharge};
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
-use kernel::{CommitIntent, KernelError, KernelStore, ProviderEgress, Sensitivity};
+use kernel::{
+    ArtifactErrorKind, ArtifactHandle, CommitIntent, KernelError, KernelStore, ProviderEgress,
+    Sensitivity,
+};
+use memory_store::{erase_cut::Until, erased_words::ErasedWords};
 use serde_json::{Value, json};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -1586,6 +1590,8 @@ const SESSION_INVENTORY_PAGES: usize = 16;
 const PREVIEW_WAIT: Duration = Duration::from_secs(5);
 /// The kind of a session-retirement page, which leads its operation key.
 pub(crate) const SESSION_RETIRE: &str = "source-session-retire";
+/// The kind of a commit of [`retire_erased`], which leads its operation key.
+pub(crate) const ERASED_SOURCE: &str = "source-erased";
 /// Leads the bytes a session-retirement page's receipt key binds.
 const SESSION_RETIREMENT_FORMAT: &str = "source-session-retire.v1";
 
@@ -1675,6 +1681,83 @@ pub(crate) fn retire_session_pages<E: From<KernelError>>(
             return Ok(true);
         }
     }
+}
+
+/// What leads the operation key of each commit of [`retire_erased`] for the project `project_id`.
+pub(crate) fn erased_under(project_id: &str) -> String {
+    format!("{ERASED_SOURCE}:{project_id}:")
+}
+
+/// Retires each live message and tool result of the project, of whichever session, in which `erased` finds the words of a memory that an operator erased. Evidence that a live row still cites stays. The caller asks the collector for the artifacts behind the consumers' pass ([`kernel::Envelope::artifacts_ended_under`]), and each maintenance pass does. A publication of a window from ahead of the erase has ended by now ([`memory_store::MemoryStore::begin_pass`]). Answers `false` where `until` ended the work between two pages.
+pub(crate) fn retire_erased(
+    store: &KernelStore,
+    project_id: &str,
+    erased: &ErasedWords,
+    (deadline, stopped): Until<'_>,
+) -> Result<bool, KernelError> {
+    let page_rows = std::num::NonZeroUsize::new(SESSION_RETIREMENT_PAGE).expect("a nonzero page");
+    for class in SESSION_CLASSES {
+        let (mut after, mut is_last) = (None, false);
+        while !is_last {
+            if stopped() || Instant::now() >= deadline {
+                return Ok(false);
+            }
+            let (tip, (rows, next)) = store.preview(Instant::now() + PREVIEW_WAIT, |preview| {
+                let found = preview.live_source_descriptors_with(
+                    class,
+                    "project_id",
+                    &[project_id],
+                    after.as_deref(),
+                    page_rows,
+                )?;
+                let rows = found.rows.into_iter().map(|row| {
+                    let cited = preview.source_descriptor_evidence(&row.object_id)?;
+                    let (evidence_id, evidence) = cited.ok_or(KernelError::CorruptCanonicalRow)?;
+                    let digest = row.detail.artifact_digest;
+                    Ok((
+                        row.object_id,
+                        evidence,
+                        ArtifactHandle {
+                            digest,
+                            evidence_id,
+                        },
+                    ))
+                });
+                let rows = rows.collect::<Result<Vec<_>, KernelError>>()?;
+                Ok((rows, found.next))
+            })?;
+            let (mut descriptors, mut evidence) = (Vec::new(), Vec::new());
+            for (descriptor, cited, handle) in rows {
+                let holds = match store.read_artifact(&handle) {
+                    Ok(text) => erased.cut(&String::from_utf8_lossy(&text)).is_some(),
+                    Err(error) => match error.kind() {
+                        ArtifactErrorKind::MissingObject => false,
+                        // Nobody can read it, and it can hold the words.
+                        ArtifactErrorKind::CorruptObject => true,
+                        _ => return Err(KernelError::Busy),
+                    },
+                };
+                if holds {
+                    descriptors.push(descriptor);
+                    evidence.push((cited, handle.digest));
+                }
+            }
+            if !descriptors.is_empty() {
+                let page =
+                    kernel::source_identity::identity_digest(descriptors.join("\u{1f}").as_bytes());
+                let intent = CommitIntent {
+                    producer: PRODUCER.to_owned(),
+                    operation_key: format!("{}{page}@{tip}", erased_under(project_id)),
+                    request_digest: page,
+                    actor: "daemon".to_owned(),
+                    cause: "erased memory".to_owned(),
+                };
+                retire_page(store, intent, &descriptors, &evidence, &mut HashSet::new())?;
+            }
+            (is_last, after) = (next.is_none(), next);
+        }
+    }
+    Ok(true)
 }
 
 /// Commits one page of a session's retirement: the live ones of `descriptors`, then each of `evidence` that no live row cites. The page's artifacts join `artifacts` first: a commit that failed can be durable, and a live row keeps the artifact of one that is not.

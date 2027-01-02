@@ -34,6 +34,7 @@ use crate::memory_capture::{
 };
 use crate::request_budget::SharedBudget;
 use crate::search_replacement::selection::residue::built_from;
+use crate::source_capture;
 
 pub(crate) const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 /// The kind of the step that retires a record's claims ([`retire_claims`]), which leads its operation key.
@@ -472,12 +473,13 @@ pub(super) fn settle(
     waiting.drop_starts(project, |id| {
         decisions.iter().any(|row| row.object_id == id)
     });
-    let behind = consumer_behind(store, commit_seq, budget);
-    // The erase stands, so its steps ask nothing of a cancel; it ended the wait alone.
+    // The erase stands, so its steps ask nothing of a cancel; it ends the wait for the consumer alone.
     let until: Until = (budget.deadline(), &|| false);
     let is_unsearched = waiting.cut_out(store, &memories(&decisions), until);
+    let behind = consumer_behind(store, commit_seq.max(ended_last(store, project)), budget);
     let emptied = |within| waiting.empties_log(until.0.min(Instant::now() + within));
-    let cause = left_outside(store, &decisions, false, behind, data_home, emptied, until);
+    let of = (&*decisions, project, false);
+    let cause = left_outside(store, of, behind, data_home, emptied, until);
     Ok(erase_member(cause, is_unsearched, &record.joined))
 }
 
@@ -501,7 +503,17 @@ fn erase_member(
     erase
 }
 
-/// Clears what the overwritten `decisions` left outside their rows, those of one record or of a whole `project`, and names
+/// The newest commit that ended a source message of the project for an erase. Where that cannot be read no projection is known
+/// to be clean.
+fn ended_last(store: &KernelStore, project: &ProjectBinding) -> i64 {
+    let under = source_capture::erased_under(project.digest());
+    let newest = store.preview(Instant::now() + READ_WAIT, |preview| {
+        preview.newest_commit_under(source_capture::PRODUCER, &under)
+    });
+    newest.map_or(i64::MAX, |(_, newest)| newest.unwrap_or(0))
+}
+
+/// Clears what the overwritten `decisions` left outside their rows, those of one record or of the `whole` project, and names
 /// the first cause for which a file may still hold a text of theirs, or a row its address. `commit_seq` is the commit
 /// that the claim consumer must have passed and a projection's snapshot must hold; `consumer` is the read that says so
 /// ([`consumer_behind`]). Where `stopped` says so, the claims' step ends early and no checkpoint runs. Only where no
@@ -511,8 +523,7 @@ fn erase_member(
 /// when it is asked, behind the claims' step, since a held log can spend the deadline; a project's delete has already.
 fn left_outside(
     store: &KernelStore,
-    decisions: &[ObjectRow],
-    project: bool,
+    of: (&[ObjectRow], &ProjectBinding, bool),
     (commit_seq, consumer): ConsumerBehind,
     data_home: Option<&Path>,
     memory_log_emptied: impl Fn(Duration) -> bool,
@@ -527,7 +538,7 @@ fn left_outside(
     // The artifacts are asked ahead of the projection's files: a build whose snapshot holds one of them pins it until
     // its own files stand. The checkpoint comes behind the commits of this step.
     let (artifacts_gone, clean_from, addressed) =
-        clear_claims(store, decisions, project, commit_seq, (deadline, stopped)).unwrap_or((
+        clear_claims(store, of, commit_seq, (deadline, stopped)).unwrap_or((
             false,
             commit_seq,
             Vec::new(),
@@ -672,7 +683,7 @@ impl WaitingMessages {
             Err(error) => return unpaid(error),
         };
         for ((root, queue), owed) in due {
-            let paid = self.pay_cut(memory, (&root, &queue), &owed, until);
+            let paid = self.pay_cut((memory, kernel), (&root, &queue), &owed, until);
             are_paid &= paid.unwrap_or_else(unpaid);
         }
         are_paid
@@ -726,14 +737,15 @@ impl WaitingMessages {
     /// `queue` and would bring a memory back, behind the last pass that can still write one.
     fn pay_cut(
         &self,
-        memory: &MemoryStore,
+        (memory, kernel): (&MemoryStore, &KernelStore),
         (root, queue): (&str, &str),
         owed: &[OwedCut],
         until: Until,
     ) -> Result<bool, MemoryStoreError> {
         let texts = owed.iter().map(|owed| serde_json::from_str(&owed.texts));
         let texts = texts.collect::<Result<Vec<Vec<String>>, _>>();
-        let texts = texts.map_err(|_| MemoryStoreError::Serde("its texts".to_owned()))?;
+        let unreadable = || MemoryStoreError::Serde("its texts".to_owned());
+        let texts = texts.map_err(|_| unreadable())?;
         let texts = json!(texts.concat()).to_string();
         let is_over = || until.1() || Instant::now() >= until.0;
         if !memory.await_passes(root, until) {
@@ -744,7 +756,13 @@ impl WaitingMessages {
         };
         self.abandon_holders(memory, &gate, (queue, &texts), until)?;
         drop(gate);
-        let is_cut = memory.cut_sessions(root, &texts, until)?;
+        // A session that names its person gives no source message, so the queue of the project alone is asked about.
+        let is_cut = memory.cut_sessions(root, &texts, until)?
+            && (queue.contains(':') || {
+                let erased = ErasedWords::new(&texts).map_err(|_| unreadable())?;
+                let ended = source_capture::retire_erased(kernel, queue, &erased, until);
+                ended.map_err(|_| StoreError::Deadline)?
+            });
         if is_cut {
             memory.settle_cuts(owed, true, until.0)?;
         }
@@ -894,35 +912,32 @@ pub(super) fn erase_project(
             .filter_map(|row| row.invalidated_commit_seq);
         retired.chain(newest).fold(commit_seq, i64::max)
     };
-    let behind = consumer_behind(store, ended, budget);
     let until: Until = (budget.deadline(), &|| budget.is_exhausted());
     let is_unsearched = waiting.cut_out(store, &memories(&decisions), until);
+    let behind = consumer_behind(store, ended.max(ended_last(store, project)), budget);
     // The cut writes into the log again.
     let emptied =
         |within| log_is_truncated && waiting.empties_log(until.0.min(Instant::now() + within));
-    let cause = left_outside(store, &decisions, true, behind, data_home, emptied, until);
+    let of = (&*decisions, project, true);
+    let cause = left_outside(store, of, behind, data_home, emptied, until);
     answer(cause, is_unsearched)
 }
 
 /// Retires the source descriptors and the evidence that the claim materializer published from the decisions, those of a
 /// record in one commit and of a project in one for each [`CLAIMED_DECISIONS`], and each harness capture that they cited
-/// and no live row cites, and has the collector reclaim each artifact that this evidence names. The flag it returns
-/// speaks of the published evidence alone: it is set where each artifact of it that is left is named by other live
-/// evidence and no live row cites the evidence of a project. The number is the first commit that a clean projection can
+/// and no live row cites, and has the collector reclaim each artifact that this evidence names, or a source message that
+/// an erase of the `project` ended by its words ([`source_capture::retire_erased`]). The flag it returns
+/// speaks of the published evidence and of those messages: it is set where each artifact of them that is left is named by
+/// other live evidence and no live row cites the evidence of a `whole` project. The number is the first commit that a clean projection can
 /// be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs. The ids are those of
 /// the retired published evidence that still holds its artifact's address.
 fn clear_claims(
     store: &KernelStore,
-    decisions: &[ObjectRow],
-    project: bool,
+    (decisions, project, whole): (&[ObjectRow], &ProjectBinding, bool),
     commit_seq: i64,
     (deadline, stopped): Until,
 ) -> Result<(bool, i64, Vec<String>), KernelError> {
-    let width = if project {
-        CLAIMED_DECISIONS
-    } else {
-        usize::MAX
-    };
+    let width = if whole { CLAIMED_DECISIONS } else { usize::MAX };
     let mut digests = BTreeSet::new();
     for decisions in decisions.chunks(width) {
         if stopped() {
@@ -935,6 +950,11 @@ fn clear_claims(
             (deadline, stopped),
         )?);
     }
+    let under = source_capture::erased_under(project.digest());
+    let (_, messages) = store.preview(Instant::now() + READ_WAIT, |preview| {
+        preview.artifacts_ended_under(source_capture::PRODUCER, &under)
+    })?;
+    digests.extend(messages.iter().cloned());
     let mut held = BTreeSet::new();
     for digest in digests {
         if stopped() {
@@ -947,6 +967,12 @@ fn clear_claims(
     let (_, evidence) = published_ids(decisions.iter())?;
     let own: HashSet<&String> = evidence.iter().collect();
     let (mut stands, mut end, mut addressed) = (false, commit_seq, Vec::new());
+    let (_, ()) = store.preview(Instant::now() + READ_WAIT, |preview| {
+        for digest in messages.iter().filter(|digest| held.contains(*digest)) {
+            stands |= preview.live_evidence_of(digest)?.is_empty();
+        }
+        Ok(())
+    })?;
     // A reader and a look at a stop for each part, since a project's ids are many.
     for decisions in decisions.chunks(width) {
         if stopped() {
@@ -959,7 +985,7 @@ fn clear_claims(
                     continue;
                 };
                 let is_held = held.contains(&standing.artifact_digest);
-                stands |= project && standing.live
+                stands |= whole && standing.live
                     || is_held
                         && (preview.live_evidence_of(&standing.artifact_digest)?.iter())
                             .all(|id| own.contains(id));
@@ -1321,8 +1347,7 @@ mod tests {
             let until = (Instant::now() + Duration::from_secs(120), stopped);
             left_outside(
                 &store,
-                &decisions,
-                true,
+                (&decisions, &ProjectBinding::new(dir.path()), true),
                 behind(&store),
                 Some(dir.path()),
                 |_| true,
@@ -1367,8 +1392,7 @@ mod tests {
             let until: Until = (deadline, &|| false);
             left_outside(
                 &store,
-                &decisions,
-                false,
+                (&decisions, &ProjectBinding::new(dir.path()), false),
                 behind(&store),
                 Some(dir.path()),
                 |_| true,

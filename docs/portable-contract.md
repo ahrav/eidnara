@@ -2351,7 +2351,9 @@ says so.
   another live row still cites it, staged review facts, review proposals that wrote no revision of the record, a
   statement record (the store's own record of words that it approved as the user's own statement) that stands under
   another scope than the record and on whose approval a revision of the record was admitted, host copies such as
-  backups, or the memory of a daemon, a gateway or a harness that still runs. A source message here is a message, or the result of a tool call, that source capture stored. One that the
+  backups, or the memory of a daemon, a gateway or a harness that still runs. A source message here is a message, or the result of a tool call, that source capture stored. On a build
+  whose Section 7.16 says so, a record's erase ends each of the project's that holds its words, cited or not, but for
+  one that another live row cites. One that the
   record cited and that no live row cites when the call looks is retired by that call, in a commit behind the erase's
   own; where that commit fails the answer is `pending`, and from the retirement on the store answers no read of it.
   The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
@@ -2419,7 +2421,7 @@ says so.
   records' texts out of what the harness's sessions stored, on a build that does so for an erase, and leaves the rest of
   their histories and summaries and the project's notes. The delete
   retires the source descriptors published from the deleted records' text and follows the rule above for source messages
-  that those records cited; it leaves other observations, every other source retained by source capture, and the records
+  that those records cited or that hold their words; it leaves other observations, every other source retained by source capture, and the records
   of which memories a session was served.
   It stops no writer: a write that lands behind it is
   stored as any first write, a message that is captured behind it can become a record as any other, and a `kernel.commit`

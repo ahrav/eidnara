@@ -345,17 +345,20 @@ impl Rig {
     ) {
         self.settle_capture().await;
         self.handler
-            .capture_after_response(source_capture::Offer {
-                profile,
-                session_id: session.to_owned(),
-                project: kernel_routes::ProjectBinding::new(project),
-                window: window.into_iter().map(Arc::new).collect(),
-                epoch: self.handler.source_capture.epoch(),
-                documents: None,
-                candidates: true,
-                transient_tools: Default::default(),
-                transient_answers: TransientAnswers::default(),
-            })
+            .capture_after_response(
+                source_capture::Offer {
+                    profile,
+                    session_id: session.to_owned(),
+                    project: kernel_routes::ProjectBinding::new(project),
+                    window: window.into_iter().map(Arc::new).collect(),
+                    epoch: self.handler.source_capture.epoch(),
+                    documents: None,
+                    candidates: true,
+                    transient_tools: Default::default(),
+                    transient_answers: TransientAnswers::default(),
+                },
+                None,
+            )
             .expect("a charged window")
             .run();
     }
