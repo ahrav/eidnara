@@ -486,7 +486,10 @@ describe("registerRpcHandlers", () => {
     test("status-detail says behind the daemon's refusal of the session what a user who took a name out can do", async () => {
         const refusal = new HostCallError("terminal", "start anew.", "session_unresolved");
         for (const [status, advice] of [
-            [refusal, "If you set a name (`principal` in your Eidnara configuration) earlier, set it again."],
+            [
+                refusal,
+                "If you set a name (`principal` in your Eidnara configuration) earlier, set it again.",
+            ],
             [new Error("no answer"), undefined],
         ] as const) {
             const { handlers } = register({}, status);
