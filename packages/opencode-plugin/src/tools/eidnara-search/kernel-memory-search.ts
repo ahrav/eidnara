@@ -15,6 +15,7 @@ import {
     type MemoryState,
     type ReadCursor,
     type ReadDecision,
+    type ReadPayload,
     type ReadRow,
     type RouteCausality,
     type Surface,
@@ -660,7 +661,7 @@ function rankLexicalRows(
 }
 
 /** A later page's position: the first page's snapshot and the last row served so far, whose id is encoded once per page. */
-interface ScanPosition {
+export interface ScanPosition {
     asOf: number;
     before: ReadCursor;
     beforeId: Buffer;
@@ -673,6 +674,21 @@ function followsCursor(position: ScanPosition, row: ReadRow): boolean {
         seq < position.before.createdCommitSeq ||
         (seq === position.before.createdCommitSeq &&
             Buffer.compare(Buffer.from(row.object.object_id, "utf8"), position.beforeId) > 0)
+    );
+}
+
+/** Where the page behind `read` begins, or `undefined` behind a page with no row. */
+export function positionBehind(read: ReadPayload): ScanPosition | undefined {
+    const last = read.rows.at(-1)?.object;
+    if (last === undefined) return undefined;
+    const before = { createdCommitSeq: last.created_commit_seq, objectId: last.object_id };
+    return { asOf: read.known_as_of, before, beforeId: Buffer.from(before.objectId, "utf8") };
+}
+
+/** Whether `read`, asked for at `position`, is the next page of the same snapshot. A reply over another daemon connection can reuse the same `known_as_of` for a different store state, which the caller looks at. */
+export function continuesSnapshot(position: ScanPosition, read: ReadPayload): boolean {
+    return (
+        read.known_as_of === position.asOf && read.rows.every((row) => followsCursor(position, row))
     );
 }
 
@@ -789,29 +805,18 @@ export async function scanSnapshotForLexicalSearch(args: {
                 ? { ok: false, state: read.state }
                 : { ok: true, rows: kept, truncated: true, knownAsOf };
         }
-        // A reply from another daemon connection can reuse the same `known_as_of` for a different store state.
-        const continuesSnapshot =
+        const isNextPage =
             prior === null ||
-            (read.known_as_of === prior.asOf &&
-                args.client.connectionIdentity() === connection &&
-                read.rows.every((row) => followsCursor(prior, row)));
-        if (!continuesSnapshot) return { ok: true, rows: kept, truncated: true, knownAsOf };
+            (args.client.connectionIdentity() === connection && continuesSnapshot(prior, read));
+        if (!isNextPage) return { ok: true, rows: kept, truncated: true, knownAsOf };
         knownAsOf = read.known_as_of;
         const candidates = read.rows.filter((row) => isSearchableMemoryRow(row, nowMs));
         kept = retainRankedRows([...kept, ...candidates], words, args.limit);
-        const last = read.rows.at(-1);
-        if (!read.truncated || last === undefined || words.terms.length === 0) {
+        const next = positionBehind(read);
+        if (!read.truncated || next === undefined || words.terms.length === 0) {
             return { ok: true, rows: kept, truncated: read.truncated, knownAsOf };
         }
-        const before = {
-            createdCommitSeq: last.object.created_commit_seq,
-            objectId: last.object.object_id,
-        };
-        position = {
-            asOf: read.known_as_of,
-            before,
-            beforeId: Buffer.from(before.objectId, "utf8"),
-        };
+        position = next;
     }
     return { ok: true, rows: kept, truncated: true, knownAsOf };
 }

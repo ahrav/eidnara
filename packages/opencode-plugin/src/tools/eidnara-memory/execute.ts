@@ -47,9 +47,12 @@ import {
 import {
     CAPTURE_LABEL,
     contestMemoryId,
+    continuesSnapshot,
     isCaptureRow,
     PASTED_LABEL,
+    positionBehind,
     readObjectRowsChunked,
+    type ScanPosition,
 } from "../eidnara-search/kernel-memory-search";
 import { executeCandidates } from "./candidates";
 import {
@@ -819,7 +822,7 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow, writte
     });
 }
 
-/** How many equal memories `findEqualMemory` asks the marks of: the ids that one `kernel.chain` takes. */
+/** How many equal memories `findEqualMemory` asks the marks of at a time: the ids that one `kernel.chain` takes. */
 const EQUAL_ROWS_ASKED = 64;
 
 /** Two texts that differ in the white space around them, or in the kind or the width of a run inside them, are the same memory. White space is what Unicode calls so, as the daemon folds it: `\s` holds U+FEFF and lacks U+0085. U+FEFF counts as white space at the two ends alone, where a stored text has lost it. */
@@ -839,13 +842,13 @@ function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
 /**
  * Looks for the memory that `create` would store a second time, since a model that asks again in a later turn sends a
  * new call id, which no receipt answers. The answer is a memory of the tool's lineage with the category of `spec` whose
- * text `held` says holds the create's words, whatever its reason, that the route is served, that is no
- * rejected approach past its expiry at the read and again when it is chosen, that reaches everyone whom the new
- * memory would reach, that no
- * mark holds stale or disputed, and that is still the live head of its chain when the marks are asked. `keptForPerson`
- * says whether the new memory is kept for the route's person, and is asked behind the read, which can open the route.
- * The answer is "not_compared" where the daemon did not serve every row or every mark that it
- * rests on. The row that this call's own id wrote ends the look, since the receipt answers its redelivery; where that
+ * text holds the create's words, whatever its reason, that the route is served, that is no rejected approach past its
+ * expiry at the read and again when it is chosen, that reaches everyone whom the new memory would reach, that no mark
+ * holds stale or disputed, and that is still the live head of its chain when the marks are asked. `held` says whether a
+ * row holds the create's words. `keptForPerson` says whether the new memory is kept for the route's person, and is asked
+ * behind each read, which can open the route.
+ *
+ * The answer is "not_compared" where the daemon did not serve every row or every mark that it rests on. The row that this call's own id wrote ends the look, since the receipt answers its redelivery; where that
  * row is no longer served, an equal one answers it. Two creates in flight do not see each other.
  */
 async function findEqualMemory(
@@ -855,48 +858,65 @@ async function findEqualMemory(
     keptForPerson: () => boolean,
     signal?: AbortSignal,
 ): Promise<ReadRow | "not_compared" | undefined> {
-    // The rows are compared and dropped, so their tokens stay out of the cache.
-    const read = await client.read({
-        surface: "explicit_search",
-        gated: false,
-        cacheTokens: false,
-        ...(signal ? { signal } : {}),
-    });
-    if (!isAvailable(read)) return "not_compared";
-    if (read.rows.some((row) => row.object.object_id === spec.object_id)) return undefined;
-    if (read.truncated) return "not_compared";
-    const isOwn = keptForPerson();
-    const nowMs = Date.now();
-    const equal = read.rows.filter(
-        (row) =>
-            isMemoryDecisionRow(row) &&
-            row.object.source_id === spec.source_id &&
-            row.decision.decision_kind === spec.decision_kind &&
-            reachesReadersOf(isOwn, row) &&
-            held(row) &&
-            isServedMemoryDecisionRow(row, nowMs),
-    );
+    const bounds = signal ? { signal } : {};
+    const equal: ReadRow[] = [];
+    let connection: string | undefined;
+    let position: ScanPosition | undefined;
+    do {
+        // The rows are compared and dropped, so their tokens stay out of the cache.
+        const read = await client.read({
+            surface: "explicit_search",
+            gated: false,
+            cacheTokens: false,
+            ...(position && { asOf: position.asOf, before: position.before }),
+            ...bounds,
+        });
+        if (!isAvailable(read)) return "not_compared";
+        // A page of another daemon or for another reader goes on from no row of this one.
+        const isNextPage = !position || client.connectionIdentity() === connection;
+        if (!isNextPage || (position && !continuesSnapshot(position, read))) return "not_compared";
+        connection = client.connectionIdentity();
+        if (read.rows.some((row) => row.object.object_id === spec.object_id)) return undefined;
+        const isOwn = keptForPerson();
+        const nowMs = Date.now();
+        equal.push(
+            ...read.rows.filter(
+                (row) =>
+                    isMemoryDecisionRow(row) &&
+                    row.object.source_id === spec.source_id &&
+                    row.decision.decision_kind === spec.decision_kind &&
+                    reachesReadersOf(isOwn, row) &&
+                    held(row) &&
+                    isServedMemoryDecisionRow(row, nowMs),
+            ),
+        );
+        position = read.truncated ? positionBehind(read) : undefined;
+        if (read.truncated && !position) return "not_compared";
+    } while (position);
     // Only a labeled row can be marked.
     const unlabeled = equal.find((row) => !row.labeled);
     if (unlabeled) return unlabeled;
-    const asked = equal.slice(0, EQUAL_ROWS_ASKED);
-    if (asked.length === 0) return undefined;
-    // One question says of each row whether it is still the live head of its own chain and whether a mark is on it. A row that was retired or replaced since the read is not one that stands, and an answer of another daemon or for another reader says nothing of these rows.
-    const connection = client.connectionIdentity();
-    const objectIds = asked.map((row) => row.object.object_id);
-    const marks = await client.contestMarks({ objectIds, ...(signal ? { signal } : {}) });
-    if (!isAvailable(marks) || client.connectionIdentity() !== connection) return "not_compared";
-    const { marked, unread } = marks;
-    // The marks can take their time, and a rejected approach can pass its expiry meanwhile: one that has is not the one that stands.
-    const chosenAt = Date.now();
-    const stands = asked.find(
-        (row) =>
-            !marked.includes(row.object.object_id) &&
-            !unread.includes(row.object.object_id) &&
-            isServedMemoryDecisionRow(row, chosenAt),
-    );
-    const isWhole = unread.length === 0 && asked.length === equal.length;
-    return stands ?? (isWhole ? undefined : "not_compared");
+    let isWhole = true;
+    for (let at = 0; at < equal.length; at += EQUAL_ROWS_ASKED) {
+        const asked = equal.slice(at, at + EQUAL_ROWS_ASKED);
+        // One question says of each row whether it is still the live head of its own chain and whether a mark is on it. A row that was retired or replaced since the read is not one that stands, and an answer of another daemon or for another reader says nothing of these rows.
+        const objectIds = asked.map((row) => row.object.object_id);
+        const marks = await client.contestMarks({ objectIds, ...bounds });
+        if (!isAvailable(marks) || client.connectionIdentity() !== connection)
+            return "not_compared";
+        const { marked, unread } = marks;
+        // The marks can take their time, and a rejected approach can pass its expiry meanwhile: one that has is not the one that stands.
+        const chosenAt = Date.now();
+        const stands = asked.find(
+            (row) =>
+                !marked.includes(row.object.object_id) &&
+                !unread.includes(row.object.object_id) &&
+                isServedMemoryDecisionRow(row, chosenAt),
+        );
+        if (stands) return stands;
+        isWhole &&= unread.length === 0;
+    }
+    return isWhole ? undefined : "not_compared";
 }
 
 /** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. `isOwn` says that the create was for the route's person alone, and `wouldExpire` when a rejected approach of this call that stated no expiry would have expired. */

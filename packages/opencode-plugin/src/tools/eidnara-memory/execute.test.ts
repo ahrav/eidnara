@@ -142,6 +142,24 @@ describe("a create asked again under another call id", () => {
         };
     };
 
+    const BUSY = () => ({ state: { kind: "unavailable", reason: "store_busy" } });
+    /** The answer to the `at`th call of `method` is what `change` makes of it. */
+    const answersAt = (
+        transport: FakeKernelTransport,
+        method: string,
+        at: number,
+        change: (reply: object) => object,
+    ) => {
+        const send = transport.call.bind(transport);
+        let calls = 0;
+        transport.call = async (call) => {
+            const reply = (await send(call)) as object;
+            if (call.method !== method) return reply;
+            calls += 1;
+            return calls === at ? change(reply) : reply;
+        };
+    };
+
     // Rejects a create that commits with no look: it answers `applied`, and two memories stand.
     test("is answered with the memory that the first call stored, whose answer was lost, and sends no commit", async () => {
         const { kernel, transport, client } = harness();
@@ -436,24 +454,24 @@ describe("a create asked again under another call id", () => {
         expect(kernel.liveRows()).toHaveLength(2);
     });
 
-    // Rejects a question for fewer marks than one takes, one that calls a whole answer a part, and a second question or a longer one behind more equal memories than one takes.
+    // Rejects a question for more marks than one takes, and a look that ends at the first question: it stores a second memory where a later question finds the one that stands, as the build before did.
     test.each([
-        ["the oldest stands", 63, "already stored"],
-        ["none stands", 64, "applied"],
-        ["none stands, beside one more that is not asked", 65, "applied"],
-    ])("asks the marks of 64 equal memories, of which %s", async (_, marked, outcome) => {
+        ["63 that are marked, of which the oldest stands", 63, true, [64]],
+        ["64 that are marked, of which the oldest stands", 64, true, [64, 1]],
+        ["64 that are marked, of which none stands", 64, false, [64]],
+        ["65 that are marked, of which none stands", 65, false, [64, 1]],
+    ])("asks the marks of 64 equal memories at a time, beside %s", async (_, marked, stands, asked) => {
         const { kernel, transport, client } = harness();
-        if (marked < 64) kernel.seedDecision({ ...EQUAL, object_id: "mem_a" });
+        if (stands) kernel.seedDecision({ ...EQUAL, object_id: "mem_a" });
         for (let at = 0; at < marked; at += 1) {
             kernel.seedDecision({ ...EQUAL, object_id: `mem_stale_${at}`, disposition: "stale" });
         }
         const answer = await create(client, ARGS, "call-1");
-        expect(answer.outcome).toBe(outcome);
-        const note = marked < 64 ? STANDS("mem_a") : marked === 64 ? NOTE : NOT_COMPARED;
-        expect(answer.note).toBe(note);
+        expect(answer.outcome).toBe(stands ? "already stored" : "applied");
+        expect(answer.note).toBe(stands ? STANDS("mem_a") : NOTE);
         const chains = transport.calls.filter(({ method }) => method === "kernel.chain");
         const ids = chains.map(({ body }) => (body as { ids: string[] }).ids.length);
-        expect(ids).toEqual([64]);
+        expect(ids).toEqual(asked);
     });
 
     // Rejects a look that counts a row with no label among the 64, and one that waits for marks which it cannot have.
@@ -510,22 +528,78 @@ describe("a create asked again under another call id", () => {
                 void loseAnswers(transport, "kernel.chain"),
         ],
         [
-            "more marked memories than one question takes",
-            (kernel: FakeKernel) => {
-                for (let at = 0; at < 64; at += 1) {
-                    const object_id = `mem_stale_${at}`;
-                    kernel.seedDecision({ ...EQUAL, object_id, disposition: "stale" });
-                }
+            "a second page that fails",
+            (_: FakeKernel, transport: FakeKernelTransport) =>
+                void answersAt(transport, "kernel.read", 2, BUSY),
+        ],
+        [
+            "a second page of another snapshot",
+            (kernel: FakeKernel, transport: FakeKernelTransport) =>
+                void answersAt(transport, "kernel.read", 2, (reply) => {
+                    kernel.seedDecision({ ...EQUAL, object_id: "mem_later", summary: "Later." });
+                    const known_as_of = kernel.tip;
+                    const rows = (reply as { rows: { token: object }[] }).rows.map((row) => ({
+                        ...row,
+                        token: { ...row.token, known_as_of },
+                    }));
+                    return { ...reply, known_as_of, tip: known_as_of, rows };
+                }),
+        ],
+        [
+            "a second page that begins anew",
+            (_: FakeKernel, transport: FakeKernelTransport) => {
+                let first: object = {};
+                answersAt(transport, "kernel.read", 1, (reply) => {
+                    first = reply;
+                    return reply;
+                });
+                answersAt(transport, "kernel.read", 2, () => first);
+            },
+        ],
+        [
+            "a second page of another connection",
+            (_: FakeKernel, transport: FakeKernelTransport) => {
+                let connection = "one";
+                transport.connectionIdentity = () => connection;
+                answersAt(transport, "kernel.read", 2, (reply) => {
+                    connection = "two";
+                    return reply;
+                });
             },
         ],
     ] as const)("stores its memory and says that it was not compared behind %s", async (_, arrange) => {
         const { kernel, transport, client } = harness();
         kernel.seedDecision({ ...EQUAL, object_id: "mem_a" });
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_b", summary: "Another." });
+        kernel.readRowCap = 1;
         arrange(kernel, transport);
-        const live = kernel.liveRows().length;
         const answer = await create(client, ARGS, "call-1");
         expect(answer).toMatchObject({ outcome: "applied", note: NOT_COMPARED });
-        expect(kernel.liveRows()).toHaveLength(live + 1);
+        const equal = kernel.liveRows().filter((row) => row.decision?.payload.summary === CONTENT);
+        expect(equal.map((row) => row.object_id).sort()).toEqual(["mem_a", answer.objectId].sort());
+    });
+
+    // Rejects a look at the first page alone, which stored the words of an older memory a second time; a later page that is read at the tip or from the first row on; a question for the marks of each page; and a look that passes over this call's own row on a later page.
+    test("is answered with an equal memory behind the first page, and this call's own row there ends the look", async () => {
+        const { kernel, transport, client } = harness();
+        const own = await create(client, ARGS, "call-1");
+        for (const object_id of ["mem_b", "mem_c", "mem_d"])
+            kernel.seedDecision({ ...EQUAL, object_id, summary: object_id });
+        kernel.readRowCap = 2;
+        transport.calls.length = 0;
+        const stands = { outcome: "already stored", objectId: own.objectId };
+        expect(await create(client, ARGS, "call-2")).toMatchObject(stands);
+        const asked = transport.calls.map(({ method, body }) => {
+            const { as_of, before } = body as { as_of?: number; before?: object };
+            return [method, as_of, before];
+        });
+        expect(asked).toEqual([
+            ["kernel.read", null, undefined],
+            ["kernel.read", 4, { created_commit_seq: 3, object_id: "mem_c" }],
+            ["kernel.chain", undefined, undefined],
+        ]);
+        expect((await create(client, ARGS, "call-1")).outcome).toBe("already applied");
+        expect(kernel.liveRows()).toHaveLength(4);
     });
 
     // Rejects `already stored` for a call that is delivered again.
