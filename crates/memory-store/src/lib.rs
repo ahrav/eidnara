@@ -8592,6 +8592,8 @@ pub struct MemoryStore {
     inner: SqliteStore,
     /// The path of the store's write-ahead log.
     log: std::path::PathBuf,
+    /// The file that stood there behind the open, which the connection holds from then on.
+    log_file: Option<storage::FileIdentity>,
     connection_profile: ConnectionProfile,
     // Distinguishes independent stores in the process-local tail hygiene memo. Production
     // opens one store for the module lifetime; tests and embedded callers may open several.
@@ -9095,6 +9097,7 @@ impl MemoryStore {
         })?;
         let mut store = MemoryStore {
             inner,
+            log_file: storage::FileIdentity::of_path(log.as_ref()).ok(),
             log: log.into(),
             connection_profile,
             tag_cache_namespace: NEXT_TAG_CACHE_NAMESPACE.fetch_add(1, Ordering::Relaxed),
@@ -10277,7 +10280,8 @@ impl MemoryStore {
     /// store's busy timeout, during which every other call of this store waits, when another
     /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
     /// keeps its frames until a later call that nothing holds off. It fails too where the log's file
-    /// could not be opened or synced behind the truncation, or is not empty then: the mark stays.
+    /// could not be opened or synced behind the truncation, is not empty then, or is not the one that the store opened:
+    /// the mark stays.
     pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
         self.truncate_log(None)
     }
@@ -10291,11 +10295,14 @@ impl MemoryStore {
                 let held_off = "another connection held off the write-ahead log's truncation";
                 return Err(failed(held_off.to_owned()));
             }
-            // SQLite does not sync the truncation, and a power cut could bring the frames back.
-            let log = std::fs::File::open(&self.log)
-                .and_then(|log| log.sync_all().and_then(|()| log.metadata()));
-            let left = log.map(|log| log.len());
-            if !matches!(left, Ok(0)) {
+            // SQLite does not sync the truncation, and a power cut could bring the frames back. A file that took the
+            // log's name since the open is not the one that was truncated.
+            let left = storage::open_no_follow(&self.log).and_then(|log| {
+                log.sync_all()?;
+                let is_held = Some(storage::FileIdentity::of_file(&log)?) == self.log_file;
+                Ok((is_held, log.metadata()?.len()))
+            });
+            if !matches!(left, Ok((true, 0))) {
                 let unproven = "the truncated write-ahead log is not synced and empty";
                 return Err(failed(format!("{unproven}: {left:?}")));
             }

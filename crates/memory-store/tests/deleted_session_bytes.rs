@@ -165,11 +165,12 @@ fn a_reader_at_the_logs_end_holds_the_truncation_off() {
     assert_text_gone(dir.path(), "behind the truncation that nothing holds off");
 }
 
-/// A truncation counts where the log was synced and found empty behind it, and else the call is an error and the mark stays.
-/// The file that is missing under the log's name stands in for a failed sync, which the test does not make fail. It fails
-/// a truncation that counts as soon as SQLite has run it.
+/// A truncation counts where the store's own log stands under its name and is empty behind it, and else the call is an error
+/// and the mark stays: with no file there, with another one that holds bytes, with another empty one, and with a FIFO, on
+/// which the call does not wait. It fails a truncation that counts as soon as SQLite has run it, and one that takes another
+/// file for the log. It does not tell a log that was synced from one that was not.
 #[test]
-fn a_truncation_that_was_not_synced_stays_owed() {
+fn a_truncation_whose_log_is_not_shown_empty_stays_owed() {
     let dir = tempfile::tempdir().unwrap();
     let store = MemoryStore::open_for_test(dir.path(), "unsynced-truncation");
     queue(&store, "/project", "Keep the walnut on the list.", 1);
@@ -177,15 +178,21 @@ fn a_truncation_that_was_not_synced_stays_owed() {
     assert_eq!(dropped.unwrap().count, 1);
     let [log, aside] = ["memory.sqlite-wal", "aside"].map(|name| dir.path().join(name));
     std::fs::rename(&log, &aside).unwrap();
-    store
-        .truncate_write_ahead_log()
-        .expect_err("no log could be synced");
-    let length = std::fs::metadata(&aside).unwrap().len();
-    assert_eq!(length, 0, "SQLite ran the truncation");
-    std::fs::write(&log, "frames").unwrap();
-    store
-        .truncate_write_ahead_log()
-        .expect_err("the file under the log's name is not empty");
+    for name in ["no file", "one with bytes", "an empty one", "a FIFO"] {
+        match name {
+            "one with bytes" => std::fs::write(&log, "frames").unwrap(),
+            "an empty one" => std::fs::write(&log, "").unwrap(),
+            "a FIFO" => {
+                let made = std::process::Command::new("mkfifo").arg(&log).status();
+                assert!(made.unwrap().success());
+            }
+            _ => (),
+        }
+        store.truncate_write_ahead_log().expect_err(name);
+        let length = std::fs::metadata(&aside).unwrap().len();
+        assert_eq!(length, 0, "SQLite ran the truncation beside {name}");
+        let _ = std::fs::remove_file(&log);
+    }
     std::fs::rename(&aside, &log).unwrap();
     assert!(truncates(&store), "it is owed still");
     assert!(!truncates(&store));
