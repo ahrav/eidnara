@@ -94,6 +94,53 @@ fn noted<const N: usize>(words: [&str; N]) -> Vec<Value> {
     words.map(line).into_iter().chain([ended]).collect()
 }
 
+/// Versions 1 and 2 define no `source` of a part: an `offer` that names one is refused for its form with no call to the
+/// daemon, wherever the part stands, and the log names the rule it broke. Under a handle of no binding it is `denied`, and
+/// version 3 takes it. Rejects a gateway that denies it as it denies each `capture` of those versions, and a log that
+/// leaves the fault out.
+#[tokio::test]
+async fn a_part_that_names_a_source_is_refused_under_a_version_that_defines_none() {
+    let double = Workspaces::default();
+    let mut timed = offer_of(&[("k", "user", "a harbor"), ("l", "tool", "a lantern")]);
+    timed["offer"]["parts"][1]["source"] = json!("memory");
+    let mut bind = bind_of("ws-own", &[]);
+    bind.operations
+        .extend(["capture", "infer"].map(str::to_owned));
+    for version in [1, 2, 3] {
+        bind.versions = vec![version];
+        let mut bound = Bound::new(&double, &bind).await;
+        let before = double.store().seam_calls;
+        // The `source` alone breaks the rule under the earlier versions: their parts state no time.
+        let form = if version == 3 {
+            timed.clone()
+        } else {
+            untimed(timed.clone())
+        };
+        let line = |handle: &str| json!({"capture": capture_of(handle, form.clone())});
+        let input = format!("{}\n{}\n", line("another-handle"), line(&bound.handle));
+        let (mut output, mut log) = (Vec::new(), Vec::new());
+        if version == 3 {
+            (double.store().step_answers).push_back(Ok(json!({"state": "accepted"})));
+        }
+        let served = serve(&mut bound.gateway, input.as_bytes(), &mut output, &mut log).await;
+        assert_eq!(served.unwrap(), Served::Ended);
+        let (member, word) = match version {
+            3 => ("outcome", "accepted"),
+            _ => ("refusal", "malformed_request"),
+        };
+        let denied = json!({"request_id": "c-1", "outcome": "denied"});
+        let answered = json!({"request_id": "c-1", member: word});
+        assert_eq!(json_lines(output), [denied, answered], "{version}");
+        let calls = double.store().seam_calls - before;
+        assert_eq!(calls > 0, version == 3, "{version}");
+        let mut expected = noted(["denied", word]);
+        if version != 3 {
+            expected[1]["fault"] = json!({"what": "unknown_member"});
+        }
+        assert_eq!(timeless(&mut json_lines(log)), expected, "{version}");
+    }
+}
+
 /// A gateway on the double whose binding has `capture`.
 async fn capturing(double: &Workspaces) -> Bound {
     let mut bind = bind_of("ws-own", &[]);
