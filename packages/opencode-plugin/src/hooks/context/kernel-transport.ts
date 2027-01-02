@@ -52,8 +52,10 @@ const STORE_LIFECYCLE_REASONS: Readonly<Record<string, StoreLifecycleReason>> = 
 };
 
 function storeLifecycleReason(error: unknown): StoreLifecycleReason | undefined {
-    return isRecord(error) && typeof error.code === "string"
-        ? STORE_LIFECYCLE_REASONS[error.code]
+    // The pause behind a failed start check holds that failure, which says more than the pause.
+    const failure = isRecord(error) && isRecord(error.behind) ? error.behind : error;
+    return isRecord(failure) && typeof failure.code === "string"
+        ? STORE_LIFECYCLE_REASONS[failure.code]
         : undefined;
 }
 

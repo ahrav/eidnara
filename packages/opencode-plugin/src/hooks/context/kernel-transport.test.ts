@@ -290,10 +290,12 @@ describe("createKernelTransport store lifecycle translation", () => {
 
     test("a managed daemon whose store is starting or unavailable reads as the matching unavailable reason", async () => {
         for (const storage of ["starting", "unavailable"] as const) {
-            const result = await client(createKernelTransport(storageTransport(storage))).read({
-                surface: "auto_inject",
-            });
-            expect(result.state).toEqual({ kind: "unavailable", reason: `store_${storage}` });
+            const memory = client(createKernelTransport(storageTransport(storage)));
+            // The second and the third meet the pause behind the first. The daemon runs all the same.
+            for (let asked = 0; asked < 3; asked += 1) {
+                const result = await memory.read({ surface: "auto_inject" });
+                expect(result.state).toEqual({ kind: "unavailable", reason: `store_${storage}` });
+            }
         }
     });
 
