@@ -351,8 +351,6 @@ struct BoundRoute {
     scope_lists: Arc<kernel::ScopeListSlot>,
     /// What `memory.capture` holds back until a pass has shown whose words it is. It ends with the route as the lists do.
     held: memory_capture::RouteHold,
-    /// The limits that the route's latest pass brought, for a judging of the block order, which no pass starts. `None` on an OpenCode route until a pass of it has decoded: its limits are not known then, and its capture starts no judging.
-    provider_timeouts: Option<transform::ProviderTimeouts>,
 }
 
 /// `BindingAuthority` records a pass's fold-authority intent and the bind sequence of the
@@ -503,7 +501,6 @@ impl RouteBindings {
             channel,
             BoundRoute {
                 seq,
-                provider_timeouts: (binding.harness != OPENCODE_HARNESS).then(Default::default),
                 binding,
                 other_keys,
                 first_pass_settled: false,
@@ -11322,13 +11319,6 @@ impl HandlerCore {
         ticket: &TransformDispatchTicket<'_>,
     ) -> PreparedOutcome {
         let channel = entry.route;
-        // The route of the pass's session keeps the limits of its latest pass that decoded, whatever that pass is answered.
-        if let Some(route) = (self.bindings.lock().expect("bindings mutex").by_route)
-            .get_mut(&channel)
-            .filter(|route| route.binding.session == parsed.session_id)
-        {
-            route.provider_timeouts = Some(parsed.provider_timeouts);
-        }
         let handler_started_at = decode_started_at;
         let decode_started_at_ms =
             now_ms().saturating_sub(decode_started_at.elapsed().as_millis() as i64);
@@ -64738,22 +64728,20 @@ mod tests {
         pass
     }
 
-    /// What the route of `channel` keeps as the limit on a request to OpenAI.
-    fn kept_limit(handler: &Handler, channel: u16) -> Option<Duration> {
-        let bindings = handler.bindings.lock().unwrap();
-        let route = &bindings.by_route[&test_route(channel)];
-        (route.provider_timeouts).and_then(|limits| limits.of("openai/model"))
-    }
-
-    /// `provider_timeouts_ms` is an object with whole milliseconds from 1 to 2^53 - 1 under the names of the four providers. Any other value fails the request: no pass is served, the session's row stays as it was, and the route keeps the limits of its last pass that decoded. A member of another name is passed over, and a pass without the field takes the route's limits back.
+    /// `provider_timeouts_ms` is an object with whole milliseconds from 1 to 2^53 - 1 under the names of the four providers. Any other value fails the request: no pass is served, and the session's row stays as it was, with the limits of its last pass that decoded.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_malformed_limit_fails_the_pass_and_leaves_the_route_its_last_limits() {
+    async fn a_malformed_limit_fails_the_pass_and_leaves_the_sessions_row_as_it_was() {
         let (handler, store, _dir, _project) =
             handler_with_store(Arc::default(), default_test_config());
+        // The limits that the session's row keeps, each at the daemon's own ten minutes at the most.
+        let in_row = || {
+            let limits = store.load("ses").unwrap().meta.harness_limits_ms;
+            limits.map(|limits| limits.into_iter().flatten().collect::<Vec<_>>())
+        };
         let limits = json!({"openai": 1_500, "mistral": "x"});
         let served = call_transform_request(&handler, small_pass(Some(limits))).await;
         assert_eq!(served["status"], "ok", "{served}");
-        assert_eq!(kept_limit(&handler, 7), Some(Duration::from_millis(1_500)));
+        assert_eq!(in_row(), Some(vec![1_500]));
         let row_version = store.load("ses").unwrap().row_version;
         for malformed in [
             json!(null),
@@ -64771,29 +64759,15 @@ mod tests {
                 matches!(&refused, PreparedOutcome::Error { code, .. } if code == "bad_request"),
                 "{malformed}: {refused:?}"
             );
-            let kept = kept_limit(&handler, 7);
-            assert_eq!(kept, Some(Duration::from_millis(1_500)), "{malformed}");
+            assert_eq!(in_row(), Some(vec![1_500]), "{malformed}");
         }
         assert_eq!(store.load("ses").unwrap().row_version, row_version);
-        let mut other = small_pass(Some(json!({"openai": 9})));
-        other["session_id"] = json!("another");
-        call_transform_outcome(&handler, other).await;
-        let kept = kept_limit(&handler, 7);
-        assert_eq!(
-            kept,
-            Some(Duration::from_millis(1_500)),
-            "another session's"
-        );
 
         let largest = json!({"openai": 9_007_199_254_740_991_u64});
         call_transform_request(&handler, small_pass(Some(largest))).await;
-        let kept = kept_limit(&handler, 7);
-        assert_eq!(kept, Some(Duration::from_millis(9_007_199_254_740_991)));
-        // The session's row keeps a limit at the daemon's own ten minutes at the most, and none behind a pass without one.
-        let in_row = || store.load("ses").unwrap().meta.harness_limits_ms;
-        assert_eq!(in_row().unwrap().iter().flatten().max(), Some(&600_000));
+        assert_eq!(in_row(), Some(vec![600_000]));
         call_transform_request(&handler, small_pass(None)).await;
-        assert_eq!((kept_limit(&handler, 7), in_row()), (None, None));
+        assert_eq!(in_row(), None, "a pass without the member");
     }
 
     /// A pass serves the same messages with a limit and without one, and a limit makes no part of the request anew: a pass that adds one, and a pass that takes it away, are told as a pass that changes nothing is.
@@ -64820,9 +64794,9 @@ mod tests {
         assert_eq!(repeat, again, "a pass that takes it away");
     }
 
-    /// Eight tries on one part that the harness's limit ends: each is a failure and a run over its time at once, so the second to the fifth ask for half of the one before, and the later ones for the fifth's length. Under 95 percent of the model's limit no note stands behind the eighth, and at 95 percent the daemon's note takes the place of the first messages and calls no model.
+    /// Eight tries on one part that the harness's limit ends: each is a run over its time and no failure, so the second to the fifth ask for half of the one before, and the later ones for the fifth's length. No note comes of them, at a full request either: the next try asks the model again, every message stays in the request, and a pass says that the session keeps failing.
     #[tokio::test(flavor = "current_thread")]
-    async fn tries_that_the_harness_limit_ends_halve_the_part_at_once_and_count_to_the_note() {
+    async fn tries_that_the_harness_limit_ends_halve_the_part_and_bring_no_note() {
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
         let config = DaemonConfig {
@@ -64850,27 +64824,26 @@ mod tests {
         // One wait a try: a second look is one more.
         assert_eq!(producer.await_outputs.load(Ordering::SeqCst), 8);
         assert_eq!(producer.cancels.lock().unwrap().len(), 8);
+
+        // A full request, at which eight failures would bring the note.
+        fire_request_and_settle(&handler, &store, &limited(48_000)).await;
+        assert_eq!(
+            producer.prompts.lock().unwrap().len(),
+            9,
+            "a model is asked"
+        );
+        assert_eq!(store.load_history_segments("ses").unwrap(), []);
         let row = store.load("ses").unwrap().meta.history_summarizer;
         let counted = (row.chunk_retry).map(|retry| (retry.failures, retry.overruns));
-        assert_eq!(counted, Some((8, 8)));
+        assert_eq!(counted, Some((0, 9)));
         let told = &row.model_failures.expect("no summary").models[0];
         assert_eq!(told.harness_limit_ms, Some(1));
-        assert_eq!(store.load_history_segments("ses").unwrap(), []);
-
-        fire_request_and_settle(&handler, &store, &limited(48_000)).await;
-        let segments = store.load_history_segments("ses").unwrap();
-        let title = segments.first().map(|note| note.title.as_str());
-        assert!(
-            title.is_some_and(|title| title.starts_with("Unsummarized messages 1-")),
-            "{title:?}"
-        );
-        assert_eq!(producer.prompts.lock().unwrap().len(), 8);
-        // The note asked no model, so it ends no cooldown of one.
-        let row = store.load("ses").unwrap().meta.history_summarizer;
-        assert!(row.failure_backoff_at_ms.is_some(), "{row:?}");
+        let waiting = call_transform_request(&handler, limited(48_000)).await;
+        let said = &waiting["history_summarizer"];
+        assert_eq!(said["keeps_failing"], true, "she is told of it: {said}");
     }
 
-    /// The count of a part holds under the limits that the session's passes bring. Two tries end at a short limit and halve the part twice, the second pass keeping what the first counted. The person raises the limit, and the next pass drops what was counted under the old one: the model is asked with the whole part again, and the session folds by its summary.
+    /// The runs of a part over its time are counted under the limits that the session's passes bring. Two tries end at a short limit and halve the part twice, the second pass keeping what the first counted. A pass under other limits drops those runs and keeps a failure that another end counted. The person raises the limit: the model is asked with the whole part again, and the session folds by its summary.
     #[tokio::test(flavor = "current_thread")]
     async fn a_raised_limit_begins_the_count_of_a_part_anew() {
         let producer = Arc::new(ProducerState::default());
@@ -64898,7 +64871,21 @@ mod tests {
         fire_request_and_settle(&handler, &store, &limited(1)).await;
         let kept = counted().expect("the second try is counted");
         let halved = (kept.failures, kept.overruns, kept.chunk_end);
-        assert_eq!(halved, (2, 2, whole / 2));
+        assert_eq!(halved, (0, 2, whole / 2));
+        // A failure that another end counted stays under other limits: the runs over the time alone begin anew.
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer
+            .chunk_retry
+            .as_mut()
+            .unwrap()
+            .failures = 3;
+        let version = loaded.row_version;
+        store.commit("ses", version, &loaded.core, &meta).unwrap();
+        let waiting = call_transform_request(&handler, limited(2)).await;
+        assert_eq!(waiting["history_summarizer"]["fired"], false, "{waiting}");
+        let kept = counted().expect("the failures stay");
+        assert_eq!((kept.failures, kept.overruns), (3, 0));
 
         producer.block_output.store(false, Ordering::SeqCst);
         let summary = history_summarizer_output(1, whole, "under the raised limit");
@@ -64932,7 +64919,7 @@ mod tests {
         (dir, handler, store, producer)
     }
 
-    /// The limits of a summarizer run are those of the pass that began it. A later pass of the run's own route with other limits, which finds the run alive, moves what the route keeps and not the run: the second model's wait begins behind that pass and ends at the limit that the run began with. Each is told in the session's status with its limit, and in the daemon's report by its cause alone.
+    /// The limits of a summarizer run are those of the pass that began it. A later pass of the session with other limits, which finds the run alive, leaves the run its own: the second model's wait begins behind that pass and ends at the limit that the run began with. Each is told in the session's status with its limit, and in the daemon's report by its cause alone.
     #[tokio::test(flavor = "current_thread")]
     async fn a_run_ends_at_the_limits_of_the_pass_that_began_it() {
         let chain = ["anthropic/model", "openai/model"];
@@ -64947,7 +64934,6 @@ mod tests {
         wait_for_count(&producer.starts, 1).await;
         let later = call_transform_request(&handler, limited(1, 1)).await;
         assert_eq!(later["history_summarizer"]["no_fire"], "busy", "{later}");
-        assert_eq!(kept_limit(&handler, 7), Some(Duration::from_millis(1)));
         join_transform_firing(&handler).await;
         wait_for_idle(&store).await;
 

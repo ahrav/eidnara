@@ -1012,7 +1012,7 @@ impl WindowCoverage {
 const CALLED_PROVIDERS: [&str; 4] =
     host_runtime::model_execution::subprocess::EnvSnapshot::SUPPORTED_PROVIDERS;
 
-/// `provider_timeouts_ms` of a transform request: the limit in milliseconds that the consumer's harness sets on a whole request to each provider that the daemon calls, `anthropic`, `openai`, `google` and `amazon-bedrock`. A member of another name is passed over, so the four are all that a route keeps.
+/// `provider_timeouts_ms` of a transform request and of a `memory.capture.next`: the limit in milliseconds that the consumer's harness sets on a whole request to each provider that the daemon calls, `anthropic`, `openai`, `google` and `amazon-bedrock`. A member of another name is passed over, so the four are all that the daemon keeps.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "BTreeMap<String, Value>")]
 pub struct ProviderTimeouts([Option<u64>; 4]);
@@ -7787,11 +7787,14 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
-    // A count that was kept under other limits of the harness says nothing under these: a try that a limit ended can end otherwise. A limit over the daemon's own ten minutes ends no try and is kept as those. This commit stands ahead of every read of the count in its pass.
+    // The runs over the time that were counted under other limits of the harness say nothing under these: a try that a limit ended can end otherwise. The failures stay, since no limit counts one. A limit over the daemon's own ten minutes ends no try and is kept as those. This commit stands ahead of every read of the count in its pass.
     let capped = (req.provider_timeouts.0).map(|limit| limit.map(|ms| ms.min(600_000)));
     let limits = Some(capped).filter(|limits| limits.iter().any(Option::is_some));
     if std::mem::replace(&mut meta.harness_limits_ms, limits) != limits {
-        meta.history_summarizer.chunk_retry = None;
+        (meta.history_summarizer.chunk_retry).take_if(|counted| {
+            counted.overruns = 0;
+            counted.failures == 0
+        });
     }
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);

@@ -508,6 +508,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
     );
     const captureCheckpoint = createMemoryCaptureCheckpoint(captureClient);
+    /** OpenCode's limits on a whole request to a provider, as a drain's call for work tells them to the daemon. */
+    const requestTimeouts = () => modelLimits.requestTimeouts?.();
     // The names of this instance's commands, so that capture takes a part's mark only for one: those it
     // ran, and those the server lists, read once a transcript is to be offered.
     const knownCommands = new Set<string>();
@@ -1206,7 +1208,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // checkpoint.
             // It could read what a session has said whose deletion is noted. The next turn's end asks again.
             const isOver = () => isDeletionOpen(moduleClient, projectRoot, false);
-            scope = { sessionId, projectRoot, model, isUnattended, isOver };
+            scope = { sessionId, projectRoot, model, isUnattended, isOver, requestTimeouts };
             // The watermark stays, so the first checkpoint behind the naming offers what was let go.
             const createdAt = await namedOwnSession(sessionId, until, guard.stop);
             if (guard.stop()) return;
@@ -1385,7 +1387,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 (isDeletionOpen(moduleClient, projectRoot) || captureDisabled(sessionId)) &&
                 (openedSessions.delete(sessionId) || true);
             const isOver = () => excludedFromCapture(sessionId) || isLeft();
-            const scope = { sessionId, projectRoot, isUnattended, isOpening: true, isOver };
+            const scope = {
+                sessionId,
+                projectRoot,
+                isUnattended,
+                isOpening: true,
+                isOver,
+                requestTimeouts,
+            };
             if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule(scope);
         } finally {
             if (!hasRoot(sessionId)) openedSessions.delete(sessionId);

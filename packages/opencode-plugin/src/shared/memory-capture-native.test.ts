@@ -46,6 +46,35 @@ describe("native capture exchange", () => {
         expect(executed).toBe(items);
     });
 
+    // Rejects a pump that reads the limits once for a whole drain, and one that sends a member where the harness sets no
+    // limit, which would change the bytes of a call that has none today.
+    it("tells each call for work the harness's limits on a request as they stand at that call", async () => {
+        const asked: string[] = [];
+        const limits = [{ openai: 20_000 }, undefined, { anthropic: 5 }];
+        const result = await flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    const request = body as Record<string, unknown>;
+                    if (request.method === "memory.capture.submit") return { state: "processed" };
+                    asked.push(JSON.stringify(request));
+                    return asked.length < 3 ? work : { state: "ready" };
+                },
+            },
+            { ...scope, requestTimeouts: () => limits.shift() },
+            async (request) => ({ model: request.model, text: '{"version":1}' }),
+        );
+        expect(result).toBe("ready");
+        const next = (provider_timeouts_ms?: object) =>
+            JSON.stringify({
+                method: "memory.capture.next",
+                session_id: "s",
+                project_root: "/project",
+                model: "custom/model",
+                provider_timeouts_ms,
+            });
+        expect(asked).toEqual([next({ openai: 20_000 }), next(), next({ anthropic: 5 })]);
+    });
+
     // The daemon counts a harness's own call by what the submit says it took. A pump that drops the tally leaves the
     // call without a report, and one that sends a tally the executor did not give states a count nobody took.
     it("hands the daemon what the executor says the call took, and nothing where it says nothing", async () => {

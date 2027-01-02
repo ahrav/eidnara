@@ -635,7 +635,7 @@ impl HandlerCore {
         &self,
         store: Arc<MemoryStore>,
         binding: SessionBinding,
-        route: RouteHandle,
+        provider_timeouts: crate::transform::ProviderTimeouts,
     ) -> CaptureWork {
         let waits = self
             .native_capture
@@ -657,10 +657,6 @@ impl HandlerCore {
             model,
             ..config.statement_reading
         };
-        let bindings = self.bindings.lock().expect("bindings mutex");
-        let provider_timeouts =
-            (bindings.by_route.get(&route)).and_then(|route| route.provider_timeouts);
-        drop(bindings);
         CaptureWork {
             runs_its_own,
             store,
@@ -739,10 +735,18 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.next",
-            &["model", "unattended"],
+            &["model", "unattended", "provider_timeouts_ms"],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
+        };
+        // What the harness gives a whole request to each provider: a judging that this call starts goes by it.
+        let limits = request.get("provider_timeouts_ms").cloned();
+        let Ok(provider_timeouts) = serde_json::from_value(limits.unwrap_or_else(|| json!({})))
+        else {
+            return invalid_params_error(
+                "provider_timeouts_ms must hold integers from 1 to 2^53 - 1",
+            );
         };
         let Some(is_unattended) = is_unattended(request) else {
             return unattended_refusal();
@@ -834,7 +838,7 @@ impl HandlerCore {
             .capture_consent
             .for_session(&binding.config.session_keys);
         let last_restore = self.last_restore(&binding);
-        let mut work = self.native_capture_work(store, binding, channel);
+        let mut work = self.native_capture_work(store, binding, provider_timeouts);
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
         let state = Arc::clone(&self.native_capture);
@@ -1153,7 +1157,8 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        let work = self.native_capture_work(store, binding, channel);
+        // A submission starts no judging, so its work has no limits to go by.
+        let work = self.native_capture_work(store, binding, Default::default());
         let output = output.map(str::to_owned);
         let error = error.map(str::to_owned);
         // A stale reply cannot publish against a successor: the reservation

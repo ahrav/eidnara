@@ -212,7 +212,7 @@ pub(crate) struct Run {
     pub(crate) rooms: Vec<Room>,
     /// Whether capture is on by the user's own file at the moment, and which models that file names.
     pub(crate) consent: UserConsent<CaptureWord>,
-    /// What the harness of the run's route gives a whole request to the model's provider, as the route kept it when the capture work that starts the run was made; a call's wait is no longer.
+    /// What the harness gives a whole request to the model's provider, as the `memory.capture.next` brought it that starts the run; a call's wait is no longer.
     pub(crate) limit: Option<Duration>,
 }
 

@@ -863,12 +863,13 @@ filter ended, by a word that is known for one in Pi or OpenCode, and a request o
 the host's bound in bytes, which goes to no model. The first of these in a firing
 counts at once, also where the firing falls back
 (`crates/daemon/src/history_summarizer.rs#counted_behind_a_model`). So does a wait
-that the harness's limit on a request ended (`provider_timeouts_ms`), which is
-classed transient: it counts once, as a failure and as a run over its time
+that the harness's limit on a request ended (`provider_timeouts_ms`): it counts
+once, as a run over its time and as no failure
 (`crates/daemon/src/history_summarizer.rs#chunk_fault`), so a chunk whose every try
-ends so reaches the placeholder
-(`crates/daemon/src/lib.rs#tries_that_the_harness_limit_ends_halve_the_part_at_once_and_count_to_the_note`).
-A pass that brings other limits than the session's last clears the count
+ends so is halved and reaches no placeholder
+(`crates/daemon/src/lib.rs#tries_that_the_harness_limit_ends_halve_the_part_and_bring_no_note`).
+A pass that brings other limits than the session's last clears the count of runs
+over the time and leaves that of failures
 (`crates/daemon/src/transform.rs#apply_ingress_scalars`).
 The models behind
 it are asked without a `retry_key`, so nothing else of the firing counts, also
@@ -907,8 +908,8 @@ a tool arc the shrunken chunk end splits, and reaches the result of one that ope
 the chunk when the configured budget holds it. A reattachment presents the
 frozen range under the budget the firing recorded at fire time
 (`history_summarizer.rs:1881`, read at `lib.rs:5505-5516`), not the current
-configuration, so it withdraws the aliases the live prompt withdrew. A publish clears the count. Other transient
-failures, auth, and host setup failures do not count, so a chunk failing only with them
+configuration, so it withdraws the aliases the live prompt withdrew. A publish clears the count. Transient,
+auth, and host setup failures do not count, so a chunk failing only with them
 still retries every 60 seconds without bound.
 Impact: A chunk that fails only with the excluded transient, authentication,
 or host setup failures retries every 60 seconds without bound: live model spend

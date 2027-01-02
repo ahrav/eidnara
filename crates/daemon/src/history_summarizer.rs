@@ -491,16 +491,13 @@ fn count_on_chunk(
         chunk_end: range.to_ordinal,
         chunk_head: head.map(str::to_owned),
         failures: match fault {
-            ChunkFault::Failed | ChunkFault::HeldShort => failures.saturating_add(1),
+            ChunkFault::Failed => failures.saturating_add(1),
             ChunkFault::Certain => failures
                 .saturating_add(1)
                 .max(crate::history_summarizer_chunk::SHRINK_CHUNK_AFTER_FAILURES),
             ChunkFault::Overran => failures,
         },
-        overruns: overruns.saturating_add(u32::from(match fault {
-            ChunkFault::Overran | ChunkFault::HeldShort => true,
-            ChunkFault::Failed | ChunkFault::Certain => false,
-        })),
+        overruns: overruns.saturating_add(u32::from(fault == ChunkFault::Overran)),
         model_chain_digest: key.model_chain_digest.clone(),
         token_budget: key.token_budget,
     }
@@ -513,10 +510,8 @@ pub enum ChunkFault {
     Failed,
     /// The same bytes would fail again for certain: the provider's content filter ended the answer, which is paid each time, or the request is over the host's bound. An error of the provider that can be about the content counts here too, since the same bytes can be refused again. It is one failure, and the next chunk is built under half of the budget at once. A chunk that is shorter than that goes out whole again.
     Certain,
-    /// The run was ended by its time limit. A shorter chunk can be done in time, and a provider that hangs ends a run the same way, so this is no fault of the text.
+    /// The run was ended by its time limit, the daemon's or the one that the harness sets on a request to the model's provider. A shorter chunk can be done in time, and a provider that hangs ends a run the same way, so this is no fault of the text.
     Overran,
-    /// The run was ended by the limit that the harness sets on a request to the model's provider. A shorter chunk can be done in time, so the next one has half the budget at once, down to the sixteenth that four such runs leave; the limit stays until the user changes it, so the run counts as a failure too.
-    HeldShort,
 }
 
 /// What the end of a run by `err` says of the chunk that it was sent, `None` where that is nothing. A failed cancel or close around the run's own error says nothing of it either.
@@ -529,7 +524,7 @@ pub fn chunk_fault(err: &HistorySummarizerProducerError) -> Option<ChunkFault> {
         return Some(ChunkFault::Failed);
     }
     if err.harness_limit_ms().is_some() {
-        return Some(ChunkFault::HeldShort);
+        return Some(ChunkFault::Overran);
     }
     match err {
         HistorySummarizerProducerError::TimedOut => Some(ChunkFault::Overran),
@@ -574,10 +569,8 @@ fn counted_behind_a_model(
     err: &HistorySummarizerProducerError,
     falls_back: bool,
 ) -> Option<ChunkFault> {
-    chunk_fault(err).filter(|fault| match fault {
-        ChunkFault::Certain | ChunkFault::HeldShort => true,
-        ChunkFault::Failed | ChunkFault::Overran => !falls_back,
-    })
+    let at_the_limit = without_cleanup(err).harness_limit_ms().is_some();
+    chunk_fault(err).filter(|fault| !falls_back || at_the_limit || *fault == ChunkFault::Certain)
 }
 
 /// Whether a run's own error says something about the chunk itself, so a retry of the same bytes would likely fail again.
@@ -11452,9 +11445,9 @@ mod tests {
             .collect()
     }
 
-    /// The wait for a model's answer ends at the limit that the harness sets on its provider, and behind it nobody looks again: the run is cancelled, the firing has failed with its backoff, the chunk has a failure and a run over its time at once, and the session's failures name the limit. So it is at the largest limit under the daemon's own bound. An answer ahead of the limit is stored. A provider that is busy ahead of it has its own cause, and no limit beside it.
+    /// The wait for a model's answer ends at the limit that the harness sets on its provider, and behind it nobody looks again: the run is cancelled, the firing has failed with its backoff, the chunk has a run over its time and no failure, and the session's failures name the limit. So it is at the largest limit under the daemon's own bound. An answer ahead of the limit is stored. A provider that is busy ahead of it has its own cause, and no limit beside it.
     #[tokio::test(start_paused = true)]
-    async fn a_wait_that_the_harness_limit_ends_is_a_failed_try_without_a_second_look() {
+    async fn a_wait_that_the_harness_limit_ends_is_a_run_over_its_time_without_a_second_look() {
         let ms = Duration::from_millis;
         for (limit, after, busy, summarized, took) in [
             (1_000, Some(2_000), false, false, 1_000),
@@ -11494,7 +11487,7 @@ mod tests {
                 ended,
                 "{case}"
             );
-            assert_eq!(counts(&state), (!busy).then_some((1, 1)), "{case}");
+            assert_eq!(counts(&state), (!busy).then_some((0, 1)), "{case}");
             assert_eq!(told_limits(&state), [(!busy).then_some(limit)], "{case}");
             let failed = &state.model_failures.expect("no summary").models[0];
             assert_eq!(failed.cause, ModelFailureCause::Unavailable, "{case}");
@@ -11513,7 +11506,7 @@ mod tests {
         assert_eq!((stored, elapsed), (false, Duration::from_millis(1_000)));
         assert_eq!((provider.own_waits, provider.second_looks), (1, 1));
         assert_eq!(provider.cancels, ["run-1"]);
-        assert_eq!(counts(&state), Some((1, 1)));
+        assert_eq!(counts(&state), Some((0, 1)));
         assert_eq!(told_limits(&state), [Some(1_000)]);
     }
 
@@ -11558,7 +11551,7 @@ mod tests {
         }
     }
 
-    /// Behind a wait that a limit ended the next model of the chain is asked, by the limit of its own provider, where the cancel of the first run is confirmed. A summary that it gives is stored, and nothing stays counted against the chunk. Where it gives none, at its own limit or for a provider that is busy, the first model's end counts once. Where the cancel is not confirmed no further model is asked, the try has failed, and the next one is held off for the eleven minutes that the run can last.
+    /// Behind a wait that a limit ended the next model of the chain is asked, by the limit of its own provider, where the cancel of the first run is confirmed. A summary that it gives is stored, and nothing stays counted against the chunk. Where it gives none, at its own limit or for a provider that is busy, the first model's end counts once, as a run over its time. Where the cancel is not confirmed no further model is asked, the try has failed, and the next one is held off for the eleven minutes that the run can last.
     #[tokio::test(start_paused = true)]
     async fn the_next_model_is_asked_behind_a_limit_where_the_cancel_is_confirmed() {
         let ms = Duration::from_millis;
@@ -11573,7 +11566,7 @@ mod tests {
                 None,
                 1_100,
                 2,
-                Some((1, 1)),
+                Some((0, 1)),
                 vec![Some(1_000), Some(100)],
             ),
             (
@@ -11581,7 +11574,7 @@ mod tests {
                 Some("openai/b"),
                 1_200,
                 2,
-                Some((1, 1)),
+                Some((0, 1)),
                 vec![Some(1_000), None],
             ),
         ] {
@@ -11619,7 +11612,7 @@ mod tests {
             (&["anthropic/a".to_owned()][..], &["run-1".to_owned()][..]),
             "a run that can be alive has no second beside it"
         );
-        assert_eq!(counts(&state), Some((1, 1)));
+        assert_eq!(counts(&state), Some((0, 1)));
         assert_eq!(state.failure_backoff_at_ms, Some(123 + 660_000));
     }
 }

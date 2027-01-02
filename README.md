@@ -293,9 +293,9 @@ sessions, and a long session keeps working inside its context window where the h
   another reason than its length. Three count for more than one: a try that the provider's content filter ended,
   one that ended on a provider's error that can be about the content of the request, and a part over the 512 KiB that
   Eidnara sends at once, which goes to no model. Each is taken for the fourth try at least,
-  so the next one has half the room at once, and the note can come behind five. A try that your own limit in OpenCode
-  ended counts once, and the next one has half the room at once as well, until the fifth: the fifth to the eighth
-  have the same. A part that is shorter than that goes out whole again.
+  so the next one has half the room at once, and the note can come behind five. A part that is shorter than that goes
+  out whole again. A try that your own limit in OpenCode ended is not counted either: the next one has half the room,
+  down to a sixteenth, and no note comes of such tries.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
@@ -2519,16 +2519,16 @@ Eidnara makes to the provider itself: a summary, and a sorting of your statement
 minutes, and a sorting 90 seconds; where your limit is shorter, the daemon stops waiting at it and asks for the call to
 be cancelled. The provider can bill a call that ends so, and its answer is lost. Behind a summary that ended so, Eidnara
 asks the next model that you named, if there is one and the cancel is confirmed, so that part of your conversation goes
-to that model's provider too, as it does where the first model fails. Where no model gives a summary, the try counts as
-a failed one, the next try takes half as much until the fifth, and what [What it does](#what-it-does) says of eight
-such tries holds; `/eidnara-status` names the limit then. Where your first message that is not summarized yet is longer
-than that half and others stand behind it, the model is shown that message with its end cut off and a mark, and the
-summary stands for the whole of it. Give the provider more time if summaries fail for it, and start OpenCode again: the
-next request begins the count anew. A sorting that ended so asks no other model, and the daemon's log alone tells of
-it. While it runs, the daemon asks no second time about statements that such a sorting had sent; behind
-`eidnara daemon restart` a later sorting can take them up. A session's sorting begins behind its first request to a
-model, when the daemon knows your limits. `false` or no value sets no limit, and a limit of ten minutes or more changes
-nothing for a summary. In Pi there is no such limit.
+to that model's provider too, as it does where the first model fails. Where no model gives a summary, the try is not
+counted as a failed one: the next try takes half as much, down to a sixteenth, no note takes the place of your
+messages for such tries, and `/eidnara-status` names the limit. A provider that is down and sends no error ends each
+try at your limit in the same way: Eidnara goes on trying, and your request stays whole. Where your first message that
+is not summarized yet is longer than that half and others stand behind it, the model is shown that message with its
+end cut off and a mark, and the summary stands for the whole of it. Give the provider more time if summaries fail for
+it, and start OpenCode again: the next try takes a whole part again. A sorting that ended so asks no other model, and
+the daemon's log alone tells of it. While it runs, the daemon asks no second time about statements that such a sorting
+had sent; behind `eidnara daemon restart` a later sorting can take them up. `false` or no value sets no limit, and a
+limit of ten minutes or more changes nothing for a summary. In Pi there is no such limit.
 
 A transient tool is one whose results Eidnara does not keep. List it in `retention.transient_tools` in your own file,
 by the name that its result has in your harness, as a rule the one under which the model calls it, or by a prefix that

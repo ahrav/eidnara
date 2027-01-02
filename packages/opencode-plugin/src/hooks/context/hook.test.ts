@@ -8692,6 +8692,52 @@ describe("eidnara hook", () => {
         expect(told).toEqual([{ anthropic: 1500 }, undefined]);
     });
 
+    // Rejects a hook whose drains tell the daemon no limit, or the limits that stood when the hook was made: a sorting
+    // that such a call starts would wait by the daemon's own 90 seconds, whatever the person set.
+    it("tells the daemon OpenCode's limits with each call for capture work, at an opening and at a turn's end", async () => {
+        useTempDataHome("capture-provider-timeouts-");
+        const client = createClientMock();
+        client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
+            data: hostSession(path.id),
+        })) as never;
+        const fake = createFakeModuleClient(({ method }) => ({
+            state: method === "memory.capture.next" ? "ready" : "accepted",
+        }));
+        const liveSessionState = createLiveSessionState();
+        const deps = createDeps({ client, rustModeModuleClient: fake.client, liveSessionState });
+        const hook = requireHook(createEidnaraHook(deps));
+        const told = () =>
+            fake.calls
+                .filter(({ method }) => method === "memory.capture.next")
+                .map(({ body }) => JSON.stringify(body));
+        const next = (sessionId: string, limits?: object) =>
+            JSON.stringify({
+                method: "memory.capture.next",
+                session_id: sessionId,
+                project_root: "/project",
+                provider_timeouts_ms: limits,
+            });
+        const opened = async (sessionID: string) => {
+            const properties = { sessionID, info: hostSession(sessionID) };
+            await hook.event({ event: { type: "session.created", properties } });
+            await Bun.sleep(0);
+            await hook.memoryCaptureDrain.settle();
+        };
+        // OpenCode's list of providers has not come: the call has the bytes that it had without the member.
+        await opened("capture-limits");
+        expect(told()).toEqual([next("capture-limits")]);
+        liveSessionState.modelLimits.requestTimeouts = () => ({ anthropic: 1500 });
+        await opened("capture-limits-later");
+        const properties = { sessionID: "capture-limits" };
+        await hook.event({ event: { type: "session.idle", properties } });
+        await hook.memoryCaptureDrain.settle();
+        expect(told().slice(1)).toEqual([
+            next("capture-limits-later", { anthropic: 1500 }),
+            next("capture-limits", { anthropic: 1500 }),
+        ]);
+        await hook.closeMemoryCapture();
+    });
+
     it("logs a byte-budget decline at warn before the transform dispatch", async () => {
         useTempDataHome("hook-source-limit-");
         const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));

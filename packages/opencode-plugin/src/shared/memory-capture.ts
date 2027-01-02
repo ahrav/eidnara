@@ -1804,7 +1804,10 @@ export async function flushMemoryCapture(
         ).catch(() => undefined);
     for (let batch = 0; batch < FLUSH_MAX_WORK_ITEMS; batch++) {
         if (signal?.aborted) return "pending";
-        const answered = await call("memory.capture.next", { model: input.model });
+        const answered = await call("memory.capture.next", {
+            model: input.model,
+            provider_timeouts_ms: input.requestTimeouts?.(),
+        });
         const response = answered.answer;
         tellUnread(answered);
         const state = stateOf(response);
@@ -1897,6 +1900,9 @@ export interface MemoryCaptureScope {
     isOpening?: boolean;
     /** Whether the drain has lost its ground while it waited behind another, as where the session was deleted. */
     isOver?: () => boolean;
+    /** What the harness gives a whole request to each provider, asked at each call for work: a sorting of memories that
+     * such a call starts goes by it. */
+    requestTimeouts?: () => Record<string, number> | undefined;
 }
 
 /** The daemon's answer to one call of a drain. */

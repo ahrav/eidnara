@@ -3312,8 +3312,8 @@ struct CaptureWork {
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,
-    /// The limits that the work's route kept when the work was made, which a judging of the block order goes by whatever becomes of the route. `None` where no pass has told them yet.
-    provider_timeouts: Option<crate::transform::ProviderTimeouts>,
+    /// `provider_timeouts_ms` of the `memory.capture.next` that the work is for, which a judging of the block order that it starts goes by.
+    provider_timeouts: crate::transform::ProviderTimeouts,
     /// [`SessionBinding::reader`]: what the work reads, writes and has judged.
     reader: ProjectBinding,
     /// The summarizer chain of the bound configuration. It is empty for an observational route, whose work names no model
@@ -3542,10 +3542,6 @@ impl CaptureWork {
         if !valid_capture_model(model) || !self.capture_consent.enabled() {
             return;
         }
-        // Under limits that are not known no call is made. A later drain of the route starts the judging.
-        let Some(limits) = self.provider_timeouts else {
-            return;
-        };
         self.judging.start(crate::block_order::Run {
             kernel: Arc::clone(&self.kernel),
             commit_wait: self.commit_wait,
@@ -3558,7 +3554,7 @@ impl CaptureWork {
             model: model.to_owned(),
             rooms: vec![crate::block_order::room(&self.binding)],
             consent: self.capture_consent.clone(),
-            limit: limits.of(model),
+            limit: self.provider_timeouts.of(model),
         });
     }
 }
