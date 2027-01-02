@@ -887,7 +887,8 @@ impl Admitted {
 struct KeptList {
     path: PathBuf,
     tools: TransientTools,
-    /// The end of the last lookup that found the file.
+    /// When the last lookup that found the file began, and its end.
+    began: Instant,
     seen: Instant,
     /// When the lookup that first missed the file behind that began and ended.
     missed: Option<(Instant, Instant)>,
@@ -1318,13 +1319,13 @@ impl ConfigCache {
         config
     }
 
-    /// The list that stands for the user's file, where `read`, whose lookup began and ended at `looked`, misses the file it is of. Any other read leaves its own list for the loads to come, unless a later lookup has seen the file or missed it by then.
+    /// The list that stands for the user's file, where `read`, whose lookup began and ended at `looked`, misses the file it is of. Any other read leaves its own list for the loads to come, unless its lookup ended ahead of the last one that saw the file. Where the two overlap, nothing tells which file is the older one, so both lists are left, whichever ended or comes here first.
     fn list_of_a_missing_file(
         &mut self,
         read: &TierConfig,
         looked: (Instant, Instant),
     ) -> Option<TransientTools> {
-        let (began, ended) = looked;
+        let (began, mut ended) = looked;
         if let Some(kept) = &mut self.kept_list {
             if read.misses(&kept.path) {
                 let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
@@ -1339,18 +1340,26 @@ impl ConfigCache {
                     }
                     return Some(kept.tools.clone());
                 }
-            } else if ended < kept.missed.map_or(kept.seen, |(first, _)| first) {
+            } else if ended <= kept.began {
                 return None;
             }
         }
-        let tools = read
+        let mut tools = read
             .transient_tools()
             .unwrap_or_else(|_| TransientTools::every());
+        if let Some(kept) = self.kept_list.as_ref().filter(|kept| began < kept.seen) {
+            tools.add(&kept.tools);
+            ended = ended.max(kept.seen);
+        }
+        // A miss that began behind this lookup still counts.
+        let missed = self.kept_list.as_ref().and_then(|kept| kept.missed);
+        let missed = missed.filter(|(first, _)| ended < *first);
         self.kept_list = (tools != TransientTools::default()).then(|| KeptList {
             path: read.path.clone(),
             tools,
+            began,
             seen: ended,
-            missed: None,
+            missed,
         });
         None
     }
@@ -13750,6 +13759,72 @@ mod interleaved_loads {
         let mut cache = fixture.cache.lock().unwrap();
         assert_eq!(cache.list_of_a_missing_file(&stale, (early, early)), None);
         assert!(cache.kept_list.as_ref().unwrap().tools.matches("vault"));
+    }
+
+    /// A load reads a file that lists nothing. Ahead of its end the file gets a list, and a load beside it reads that. The list holds all the same while the file is gone for a save. A load that begins behind both lets it go. So it does where the load that read the older list ends last and is remembered first. Rejects a cache that keeps the list of the lookup that ended last, or of the one that came first.
+    #[test]
+    fn a_list_outlasts_a_look_that_began_ahead_of_it() {
+        for text in [
+            r#"{ "retention": { "transient_tools": ["vault"] } }"#,
+            r#"{ "retention": { "transient_tools": ["vault"] }, "retention": {} }"#,
+        ] {
+            let fixture = Fixture::new();
+            std::fs::write(&fixture.user, "{}").unwrap();
+            let nested = fixture.clone();
+            let is_first = std::sync::atomic::AtomicBool::new(true);
+            let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                let read = nested.read(project_root, held);
+                if project_root.is_none()
+                    && is_first.swap(false, std::sync::atomic::Ordering::SeqCst)
+                {
+                    std::fs::write(&nested.user, text).unwrap();
+                    assert!(nested.load_discovered().transient_tools.matches("vault"));
+                }
+                read
+            };
+            ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+            std::fs::remove_file(&fixture.user).unwrap();
+            let aside = fixture.load_discovered();
+            assert!(aside.transient_tools.matches("vault"), "{text}");
+            assert!(aside.opt_out_missing, "{text}");
+            std::fs::write(&fixture.user, "{}").unwrap();
+            fixture.load_discovered();
+            std::fs::remove_file(&fixture.user).unwrap();
+            let emptied = fixture.load_discovered();
+            assert_eq!(emptied.transient_tools, TransientTools::default(), "{text}");
+
+            let read = |text: &str| {
+                std::fs::write(&fixture.user, text).unwrap();
+                fixture.read(None, &Arc::default()).unwrap().1
+            };
+            let lists = |tool| format!(r#"{{ "retention": {{ "transient_tools": ["{tool}"] }} }}"#);
+            let [past, older, newer, late] =
+                [&lists("quill"), &lists("ledger"), text, text].map(read);
+            std::fs::remove_file(&fixture.user).unwrap();
+            let (_, absent) = fixture.read(None, &Arc::default()).unwrap();
+            let start = Instant::now();
+            let at = |ms| start + Duration::from_millis(ms);
+            let mut cache = ConfigCache::default();
+            for (read, looked) in [
+                (older, (at(2), at(5))),
+                (newer, (at(3), at(4))),
+                (past, (at(0), at(1))),
+            ] {
+                assert_eq!(cache.list_of_a_missing_file(&read, looked), None);
+            }
+            let kept = cache
+                .list_of_a_missing_file(&absent, (at(6), at(7)))
+                .unwrap();
+            assert!(kept.matches("ledger") && kept.matches("vault"), "{text}");
+            // The list of a lookup that ended ahead of both is left out. The block twice lists every tool.
+            assert_eq!(kept.matches("quill"), kept.matches("zeta"), "{text}");
+            // A read that comes here behind the miss, and saw the file ahead of it, does not put off the removal.
+            let look = cache.list_of_a_missing_file(&late, (at(4), at(5)));
+            assert_eq!(look, None);
+            let behind = at(7) + REMOVAL_WAIT;
+            let removed = cache.list_of_a_missing_file(&absent, (behind, behind));
+            assert_eq!(removed, None, "{text}");
+        }
     }
 
     /// A load has given up an opt-out whose file is gone. Another load of the root begins its lookup inside the wait, and a load of another root begins and ends behind the wait ahead of the first one's merge. The first still has memory off. A cache that drops the mark at the first lookup behind the wait answers it with memory on. The mark is set by hand, so that the wait ends between the two lookups.
