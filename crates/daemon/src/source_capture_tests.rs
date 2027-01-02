@@ -4695,6 +4695,46 @@ async fn a_refused_list_ends_no_document() {
     assert_eq!(evidence_is_live(&store, &guide), [false]);
 }
 
+/// A user's file that names no list and holds a key twice, or one that the schema does not hold, can have its list under that key: a composition ends no copy off the default list that stands in. One that names a list ends the copies that it leaves out, whatever else it holds, and so does one that names none and holds no such key. It rejects a composition that goes by the default list for a misspelled one, and one that lets such a key hold back a list that stands.
+#[tokio::test]
+async fn a_list_under_a_misspelled_key_ends_no_document() {
+    let (handler, dir, project) = capture_handler(docs_config(&["GUIDE.md"]), true).await;
+    std::fs::write(project.join("GUIDE.md"), "# guide\n").unwrap();
+    let store = kernel_store(&handler);
+    let file = dir.path().join("eidnara.jsonc");
+    let on = r#""source_capture": { "enabled": true }"#;
+    for (round, (rest, stays)) in [
+        (r#""project_doc": { "files": ["GUIDE.md"] }"#, true),
+        (r#""project_docs": { "file": ["GUIDE.md"] }"#, true),
+        (
+            r#""project_docs": { "files": ["GUIDE.md"] }, "project_docs": {}"#,
+            true,
+        ),
+        (r#""project_docs": {}"#, false),
+        (
+            r#""project_docs": { "files": [] }, "no_such_key": 1"#,
+            false,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        rebind(&handler, &project, docs_config(&["GUIDE.md"]));
+        document_pass(&handler, &format!("listed-{round}")).await;
+        assert_eq!(captured_paths(&store), ["GUIDE.md"]);
+        std::fs::write(&file, format!("{{ {on}, {rest} }}")).unwrap();
+        let read = ConfigCache::default().effective_for_paths(&file, &project);
+        let config = DaemonConfig {
+            project_doc_files: read.project_doc_files,
+            project_doc_files_refused: read.project_doc_files_refused,
+            ..capture_config(true)
+        };
+        rebind(&handler, &project, config);
+        document_pass(&handler, &format!("read-{round}")).await;
+        assert_eq!(captured_paths(&store) == ["GUIDE.md"], stays, "{rest}");
+    }
+}
+
 /// What the maintenance pass asks for its list: the user's file under the configuration home `home`, by a clock that stands still, so that a slow look is no answer of its own.
 fn listed_under(home: &Path) -> UserConsent<Option<Vec<DocumentPath>>> {
     let _clock = crate::memory_capture::stepped_clock::SteppedClock::new().lent_here();
