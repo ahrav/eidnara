@@ -200,7 +200,9 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
             [`Eidnara config warning: ${line}`, "warning"],
         ]);
         // What the person is told there the transport holds to, also where that checkout's own file is refused.
-        const given = () => held.mock.calls.splice(0).map(([told]) => told);
+        const given = () => [
+            ...new Set(held.mock.calls.splice(0).flatMap(([told]) => (told ? [told] : []))),
+        ];
         expect(given()).toEqual([line]);
         const refused = newCheckout();
         mkdirSync(join(refused, ".eidnara"));

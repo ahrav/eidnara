@@ -313,9 +313,9 @@ export function createStartRefusalAnnouncer(
         foreignDaemon: () => once("foreign daemon", NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE, true),
         /** `line` is the loader's on the user's list of transient tools, and `theirs` the daemon's file, where its status names one. */
         otherUserFile: (line: string, theirs: string | undefined) => {
-            const notice = `Eidnara is off in this process: your list of transient tools cannot be read, and the daemon goes by another file, so nothing of this session is handed to it. Repair your file, then restart ${harness === "pi" ? "Pi" : "OpenCode"}.`;
+            const notice = `Eidnara is off in this process: your list of transient tools cannot be read, and ${theirs === undefined ? "the daemon does not say which file it goes by" : "the daemon goes by another file"}, so nothing of this session is handed to it. Repair your file, then restart ${harness === "pi" ? "Pi" : "OpenCode"}.`;
             const fault = line.slice(0, line.lastIndexOf(", so retention.transient_tools"));
-            const files = `Your file: ${fault}. The daemon's: ${theirs === undefined ? "its status does not name it" : shownFilePath(theirs)}.`;
+            const files = `Your file: ${fault}.${theirs === undefined ? "" : ` The daemon's: ${shownFilePath(theirs)}.`}`;
             once("other user file", `${notice} ${files}`, true, notice);
         },
         connectionFileAbsent: (file: string) =>

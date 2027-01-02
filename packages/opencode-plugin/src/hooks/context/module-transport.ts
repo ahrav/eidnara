@@ -212,7 +212,8 @@ export interface LazyManagedDemandStartOptions {
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
 let configuredPerson: NamedPerson | undefined;
 type OtherFile = (summary: unknown) => { path: string | undefined } | undefined;
-let unreadList: { line: string; otherFile: OtherFile } | undefined;
+/** By the loader's line, which names the file. Two that were read stand side by side. */
+const unread = new Map<string, OtherFile>();
 
 /** The providers that a route claims as called elsewhere: those in `addresses`, and each one while these are not known. */
 const movedProviders = (addresses: MovedAddresses | undefined): readonly string[] =>
@@ -240,7 +241,7 @@ function claimVersion(
 ): string {
     const version = managedCredentialSourceVersion(env, movedProviders(addresses));
     // A route that stands from before the list could not be read is opened anew.
-    const shown = [version, ...Object.entries(stated).flat(), names, unreadList?.line].join(" ");
+    const shown = [version, ...Object.entries(stated).flat(), names, ...unread.keys()].join(" ");
     if (addresses === undefined) return `unknown ${shown}`;
     return Object.values(addresses).includes(NOT_TOLD) ? `not told ${shown}` : shown;
 }
@@ -536,11 +537,11 @@ export function configurePrincipal(person: NamedPerson | undefined): void {
 
 /** Says by the loader's `line` that the user's list of transient tools cannot be read, for each request from now on. That holds until the process ends, as the person is told, also where a later load reads the file repaired. `otherFile` is what a daemon's status says of another user's file. */
 export function configureUnreadList(line: string | undefined, otherFile: OtherFile): void {
-    if (line !== undefined) unreadList = { line, otherFile };
+    if (line !== undefined && !unread.has(line)) unread.set(line, otherFile);
 }
 
 export function _resetUnreadListForTesting(): void {
-    unreadList = undefined;
+    unread.clear();
 }
 
 function errorChainSome(
@@ -1670,24 +1671,26 @@ export class HostModuleTransport {
             let bindVersion: string;
             let shown: ShownAddresses;
             for (;;) {
-                await this.assertOneUserFile(client, target, identity, {
-                    ...checked,
-                    sendBy: budget,
-                });
                 // One snapshot of the credentials and the addresses, so `bindVersion` identifies what `routeOpen` claims.
                 const credentialSource = snapshotCredentialSource(process.env);
                 shown = addressesNow();
                 bindVersion = claimVersion(credentialSource, shown);
                 routeOpening.credentialSourceVersion = bindVersion;
-                // The facade gives the connection up behind a try that it wrote and that is never answered.
-                const trying = client.routeOpen(target, identity, {
-                    ...checked,
-                    sendBy: budget,
+                const sending = { ...checked, sendBy: budget };
+                const claims = {
+                    ...sending,
                     credentialSource,
                     awsSource: managedAwsSource(process.env),
                     moved: movedProviders(shown.addresses),
                     addresses: shown.stated,
-                });
+                };
+                // The facade gives the connection up behind a try that it wrote and that is never answered.
+                const trying = this.assertOneUserFile(client, target, identity, sending).then(
+                    () => {
+                        assertWanted();
+                        return client.routeOpen(target, identity, claims);
+                    },
+                );
                 const last = refused;
                 try {
                     // Behind a refusal nobody waits for the next answer past the budget.
@@ -2343,9 +2346,10 @@ export class HostModuleTransport {
     /**
      * Where the list of transient tools cannot be read in this process's user file, refuses a route to a daemon that goes by
      * another one. By its own file that daemon would keep the results that the loader's line says nobody keeps. The daemon
-     * is asked ahead of the session's route, on a route and a session of its own, so it hears nothing of the session by
-     * then. It would refuse the status of a conversation that it knows by another root, whose requests it serves all the
-     * same. A daemon that gives no status yet says nothing of its file, so the call fails and the next one asks again.
+     * is asked ahead of the session's route, on a route and a session of its own that claims no credential, so it hears of
+     * the folder and the harness alone. It would refuse the status of a conversation that it knows by another root, whose
+     * requests it serves all the same. A daemon that gives no status yet says nothing of its file, so the call fails where
+     * the route's tries do, and the next one asks again.
      */
     private async assertOneUserFile(
         client: HostClient,
@@ -2353,18 +2357,21 @@ export class HostModuleTransport {
         { project_root, harness }: BindIdentity,
         sending: { expectedDaemonId?: Uint8Array; sendBy: Deadline },
     ): Promise<void> {
-        const list = unreadList;
-        if (!list) return;
+        if (unread.size === 0) return;
         const session = `eidnara-user-file:${crypto.randomUUID()}`;
-        const route = await client.routeOpen(target, { project_root, harness, session }, sending);
+        const asks = { project_root, harness, session };
+        const route = await client.routeOpen(target, asks, { ...sending, credentialSource: {} });
         const body = { method: "session.status", session_id: session };
         const asked = client.request(route, body, sending);
         const status = await asked.finally(() => closedSoon(client.closeRoute(route)));
-        const other = list.otherFile(isRecord(status) ? status.summary : undefined);
-        if (!other) return;
-        this.demandStart?.reportOtherUserFile?.(list.line, other.path);
-        const error = new Error("no route is asked for: the daemon goes by another user's file");
-        throw Object.assign(error, { code: OTHER_USER_FILE_CODE });
+        // Another instance can have read a list meanwhile, so each that stands by now is asked.
+        for (const [line, otherFile] of unread) {
+            const other = otherFile(isRecord(status) ? status.summary : undefined);
+            if (!other) continue;
+            this.demandStart?.reportOtherUserFile?.(line, other.path);
+            const error = new Error("no route is asked for: the daemon goes by another file");
+            throw Object.assign(error, { code: OTHER_USER_FILE_CODE });
+        }
     }
 
     /** The connection that this transport holds now, whose client is `client`. */

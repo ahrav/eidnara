@@ -630,7 +630,7 @@ describe("the connection of one process", () => {
         const line = `${home}/eidnara/eidnara.jsonc: /retention is not an object, so `;
         const by = (path: string) => ({
             // As the daemon writes it, whose path can hold a blank.
-            summary: `fold authority native; user config encoded:${path.replaceAll(" ", "%20")}; session s (last active never): 0`,
+            summary: `fold authority native; user config encoded:${encodeURI(path)}; session s (last active never): 0`,
         });
         const starting = new HostCallError("terminal", "the store opens", "store_unavailable");
         const unresolved = new HostCallError("terminal", "another root", "session_unresolved");
@@ -746,6 +746,85 @@ describe("the connection of one process", () => {
             if (origXdg === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = origXdg;
             rmSync(link);
+            rmSync(home, { recursive: true });
+        }
+    });
+
+    // Rejects a question outside the tries of the route, one that shows a credential, a route for a session that was closed while
+    // the daemon was asked, an answer that is held against the lists of the time of the question alone, a second list that
+    // takes the place of the first, and a file that is looked for anew where its link leads by the time of the answer.
+    test("the question on the user's file is tried as the route is, and its answer holds for each list and each session of then", async () => {
+        const first = (summary: unknown) => (summary === "first" ? undefined : { path: "other" });
+        const second = (summary: unknown) => (summary === "second" ? undefined : { path: "other" });
+        const other = { code: "transient_tools_unread" };
+        for (const [name, answer, meanwhile, rejection] of [
+            ["tried again", "first", undefined, undefined],
+            ["another list", "first", () => configureUnreadList("second", second), other],
+            ["the first list", "second", () => configureUnreadList("second", second), other],
+            ["closed", "first", "close", { message: expect.stringContaining("closed while") }],
+        ] as const) {
+            _resetUnreadListForTesting();
+            configureUnreadList("first", first);
+            await overOneFile(async ({ transport, bring }) => {
+                const sessions: string[] = [];
+                const { client } = servingClient({
+                    routeOpen: async (
+                        _target: unknown,
+                        { session }: { session: string },
+                        { credentialSource }: { credentialSource: object },
+                    ) => {
+                        sessions.push(session.replace(/:.*/, ""));
+                        if (session !== "s") expect(credentialSource).toEqual({});
+                        if (name === "tried again" && sessions.length === 1)
+                            throw new HostCallError("terminal", "reloading", "module_reloading");
+                        return new RouteHandle(6 + sessions.length, 1);
+                    },
+                    request: async (_route: unknown, { method }: { method: string }) => {
+                        if (method !== "session.status") return { ok: true };
+                        if (meanwhile === "close") void opened.closeSession("s", tmpdir());
+                        else meanwhile?.();
+                        return { summary: answer };
+                    },
+                });
+                bring(asClient(client), asClient(client));
+                const opened = transport(startCheck().demandStart);
+                const method = "transform";
+                const call = opened.call({
+                    sessionId: "s",
+                    projectRoot: tmpdir(),
+                    method,
+                    body: { method },
+                });
+                const asks = "eidnara-user-file";
+                if (rejection === undefined) {
+                    await call;
+                    expect(sessions, name).toEqual([asks, asks, "s"]);
+                } else {
+                    await expect(call, name).rejects.toMatchObject(rejection);
+                    expect(sessions, name).toEqual([asks]);
+                }
+            });
+        }
+        _resetUnreadListForTesting();
+
+        const home = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-turned-")));
+        const origXdg = process.env.XDG_CONFIG_HOME;
+        try {
+            for (const name of ["a", "b"]) mkdirSync(join(home, name));
+            symlinkSync("a", join(home, "eidnara"));
+            process.env.XDG_CONFIG_HOME = home;
+            const isOther = otherFile();
+            rmSync(join(home, "eidnara"));
+            symlinkSync("b", join(home, "eidnara"));
+            const by = (name: string) =>
+                isOther(
+                    `fold authority native; user config encoded:${encodeURI(join(home, name, "eidnara.jsonc"))}; session s (last active never): 0`,
+                );
+            expect(by("a")).toBeUndefined();
+            expect(by("b")).toEqual({ path: join(home, "b", "eidnara.jsonc") });
+        } finally {
+            if (origXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = origXdg;
             rmSync(home, { recursive: true });
         }
     });

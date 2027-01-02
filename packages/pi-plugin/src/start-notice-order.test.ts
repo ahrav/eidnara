@@ -498,13 +498,14 @@ describe("Pi start notice delivery order", () => {
             const line = expect.stringContaining(
                 `${file}: /retention/transient_tools is not an array`,
             );
-            expect(unreadListSpy.mock.calls.map(([given]) => given)).toEqual([
-                undefined,
-                undefined,
-                undefined,
-                line,
-                line,
-            ]);
+            const given = () =>
+                unreadListSpy.mock.calls.splice(0).flatMap(([told]) => (told ? [told] : []));
+            expect(given()).toEqual([line, line]);
+            // So does a start whose configuration is refused, behind which the person can repair the file and `/reload`.
+            writeFileSync(file, '{ "no_such_key": 1, "retention": { "transient_tools": "bash" } }');
+            activeTest.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            expect(given()).toEqual([line]);
         } finally {
             principalSpy.mockRestore();
             unreadListSpy.mockRestore();

@@ -69,6 +69,7 @@ it("a child whose start could not read the user's file has memory off at each ro
         },
     );
     const names = spyOn(moduleTransport, "configurePrincipal");
+    const held = spyOn(moduleTransport, "configureUnreadList");
     // The process keeps one transport for the memory tools, which an earlier test can have made without a start.
     resetKernelClientsForTest();
     const read = regularFile.readRegularFileBytesSync;
@@ -114,11 +115,18 @@ it("a child whose start could not read the user's file has memory off at each ro
             const atStart = await search(process.cwd());
             expect(atStart.text.includes(cause)).toBe(isUnreadAtStart);
             expect(atStart.asks.length > 0).toBe(!isUnreadAtStart);
+            // Each call reads the file anew, and the child holds to a list that cannot be read by then.
+            writeFileSync(file, '{ "retention": { "transient_tools": "bash" } }');
+            held.mockClear();
+            await search(later);
+            const line = expect.stringContaining(`${file}: /retention/transient_tools is not`);
+            expect(held.mock.calls.map(([told]) => told)).toContainEqual(line);
             writeFileSync(file, named);
         }
     } finally {
         reads.mockRestore();
         names.mockRestore();
+        held.mockRestore();
         call.mockRestore();
         moduleTransport.configurePrincipal(undefined);
         for (const [key, value] of Object.entries(previousEnv)) {

@@ -52,7 +52,6 @@ import {
     CONNECTION_BACKOFF_CODE,
     configureManagedDemandStart,
     configurePrincipal,
-    configureUnreadList,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
@@ -85,7 +84,7 @@ import {
     unservedByAnswer,
 } from "@eidnara/opencode/shared/credential-notice";
 import { FLUSH_STATUS_TIMEOUT_MS } from "@eidnara/opencode/shared/flush-answer";
-import { otherFile, pluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-status";
+import { pluginFoldAuthority } from "@eidnara/opencode/shared/fold-authority-status";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -171,7 +170,8 @@ import { registerCtxRecompCommand } from "./commands/eidnara-recomp";
 import { registerCtxStatusCommand } from "./commands/eidnara-status";
 import { registerCtxWrapupCommand } from "./commands/eidnara-wrapup";
 import { registerCtxStatusEntryRenderer } from "./commands/pi-command-utils";
-import { type LoadPiConfigResult, loadPiConfig, unreadProjectFileNotice } from "./config";
+import { type LoadPiConfigResult, unreadProjectFileNotice } from "./config";
+import { loadHeldPiConfig } from "./config/held";
 import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./kernel-client-pi";
 import { isVirtualModel, listedModels, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
@@ -760,7 +760,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const userFile = userFileMark();
     let loaded: LoadPiConfigResult;
     try {
-        loaded = loadPiConfig({ cwd: projectDir });
+        loaded = loadHeldPiConfig({ cwd: projectDir });
     } catch (error) {
         if (!(error instanceof RefusedConfigError)) throw error;
         announceConfigRefusal(pi, error, firstFactoryRun);
@@ -768,7 +768,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     const { config, warnings, loadedFromPaths, registrationPromptSurface } = loaded;
     configurePrincipal(loaded.person);
-    configureUnreadList(loaded.unreadTransientTools?.shown, otherFile());
     const promptSurfaceRuntime = createPromptSurfaceRuntime({
         warn: (message) => warn(`config: ${message}`),
     });
@@ -890,8 +889,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const dir = resolveProjectRootDirectory(rawDir);
         const cached = projectDepsByDir.get(dir);
         if (cached) return cached;
-        const switchedLoad = loadPiConfig({ cwd: dir, unreadAtStart: loaded.unreadUserFile });
-        configureUnreadList(switchedLoad.unreadTransientTools?.shown, otherFile());
+        const switchedLoad = loadHeldPiConfig({ cwd: dir, unreadAtStart: loaded.unreadUserFile });
         // The routes keep the name of the start, so a load that reads another one says nothing of the name in force.
         // Those lines stand behind the one on the user's list of transient tools.
         const at = switchedLoad.unreadTransientTools ? 1 : 0;
@@ -920,9 +918,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             return resolveCurrentProjectDeps(ctx).unreadTransientTools?.shown;
         } catch (error) {
-            if (!(error instanceof RefusedConfigError)) throw error;
-            configureUnreadList(error.unreadTransientTools, otherFile());
-            return error.unreadTransientTools;
+            if (error instanceof RefusedConfigError) return error.unreadTransientTools;
+            throw error;
         }
     }
 

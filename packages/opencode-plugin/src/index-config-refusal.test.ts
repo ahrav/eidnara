@@ -153,8 +153,10 @@ describe("plugin factory with a config file that holds an unknown key", () => {
             const repaired = await server({ directory, client: fakeClient().client });
             await disposeInstance(repaired, directory);
             const line = expect.stringContaining(`${userFile}: `);
-            const given = () => unreadListSpy.mock.calls.splice(0).map(([told]) => told);
-            expect(given()).toEqual([undefined, undefined, line, line, undefined]);
+            const given = () =>
+                unreadListSpy.mock.calls.splice(0).flatMap(([told]) => (told ? [told] : []));
+            expect(given()).toEqual([line, line]);
+            expect(refusalLogLines()).toEqual([]);
             // An instance whose configuration is refused holds the process to the line as well.
             writeFileSync(userFile, '{ "no_such_key": 1, "retention": [] }');
             expect(await server({ directory, client: fakeClient().client })).toEqual({});

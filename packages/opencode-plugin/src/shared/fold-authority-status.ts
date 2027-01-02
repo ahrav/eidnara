@@ -200,10 +200,12 @@ function configRoot(path: string): string {
 export function otherFile(): (summary: unknown) => { path: string | undefined } | undefined {
     const own = homeFault() ? undefined : resolveEidnaraUserConfigPath();
     const file = (of: string) => join(configRoot(of), basename(of));
-    const places = [configRoot, (of: string) => physicalIdentityPath(file(of)) ?? file(of)];
+    const places = (of: string) => [configRoot(of), physicalIdentityPath(file(of)) ?? file(of)];
+    // Where its links lead by now. One that is turned later leads to a file that this process has not read.
+    const read = own && places(own);
     return (summary) => {
         const { userConfigPath: path } = parseDaemonFoldAuthority(summary);
-        return path && own && places.some((at) => at(path) === at(own)) ? undefined : { path };
+        return path && read && places(path).some((at, i) => at === read[i]) ? undefined : { path };
     };
 }
 

@@ -664,9 +664,10 @@ describe("managed start notice", () => {
         expect(fault).toEndWith("/retention is not an object");
         expect(told).toEqual([
             expect.stringContaining(
-                `Your file: ${fault}. The daemon's: its status does not name it.`,
+                "cannot be read, and the daemon does not say which file it goes by, so nothing",
             ),
         ]);
+        expect(told[0]).toEndWith(`Your file: ${fault}.`);
     });
 
     it("tells a damaged package behind the daemon of another install, though both have one reason", () => {

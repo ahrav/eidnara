@@ -31,15 +31,13 @@ import {
 import {
     configureManagedDemandStart,
     configurePrincipal,
-    configureUnreadList,
     createLazyManagedDemandStart,
 } from "@eidnara/opencode/hooks/context/module-transport";
-import { otherFile } from "@eidnara/opencode/shared/fold-authority-status";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { log } from "@eidnara/opencode/shared/logger";
 import { piAddresses, watchAddresses } from "@eidnara/opencode/shared/provider-address";
 import { calledModels, listedForSession } from "./called-models";
-import { loadPiConfig } from "./config";
+import { loadHeldPiConfig } from "./config/held";
 import { createPiKernelClientResolver } from "./kernel-client-pi";
 import { subagentNetworkEnvironment } from "./network-environment";
 import { registerEidnaraTools } from "./tools";
@@ -72,10 +70,8 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
                 unreadUserFile: unreadAtStart,
                 registrationPromptSurface,
                 withholdsResults,
-                unreadTransientTools,
-            } = loadPiConfig({ cwd: startRoot });
+            } = loadHeldPiConfig({ cwd: startRoot });
             configurePrincipal(person);
-            configureUnreadList(unreadTransientTools?.shown, otherFile());
 
             registerEidnaraTools(pi, {
                 kernelClient: createPiKernelClientResolver(
@@ -83,7 +79,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
                     (projectRoot) =>
                         unreadAtStart !== undefined && projectRoot === startRoot
                             ? cfg
-                            : loadPiConfig({ cwd: projectRoot, unreadAtStart }).config,
+                            : loadHeldPiConfig({ cwd: projectRoot, unreadAtStart }).config,
                 ),
                 rustToolBackends: {},
                 resolveProjectIdentity: (ctx) =>
