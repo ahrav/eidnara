@@ -579,7 +579,7 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
              up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a \
              provider that is down or no longer serves the binding's project, or the bound on corrections under keys \
              and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the \
-             provider."
+             provider. For a Read: the key is not known to be gone; keep it and ask again."
         }
     }
 }
