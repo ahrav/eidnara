@@ -845,6 +845,23 @@ describe("the notice of a daemon that has no runner for the harness", () => {
             expect(of(anthropic, absent, withheld)).toContain(step);
     });
 
+    // The reason is the one that `runnerOffer` gives a Pi of a release outside the lock, as Pi 1.8.0, 1.9.0 and 1.9.1 are,
+    // which the README's table names as supported. With it the whole notice is one word over `MAX_NOTICE_WORDS`, and
+    // what is shown leaves out the one way that needs no fetch.
+    test("a Pi of a release outside the lock is shown how to let Pi compact by itself", () => {
+        setHarness("pi");
+        const notices = routeNotices({
+            reason: `the installed release is not ${anyRelease(PI_RELEASES)}`,
+        });
+        expect(notices.answered(anthropic, absent, DAEMON)).toBeDefined();
+        const shown: string[] = [];
+        notices.deliver((said) => shown.push(said) > 0);
+        expect(shown).toHaveLength(1);
+        expect(shown[0]).toContain(
+            "Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again.",
+        );
+    });
+
     test("names what kept the start from bringing the runner, and no install", () => {
         const reasons = {
             harness_copy_unwritable: [
