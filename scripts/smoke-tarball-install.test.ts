@@ -23,13 +23,19 @@ function sha256(text: string): string {
 describe("README's install", () => {
     const readme = readFileSync(join(import.meta.dir, "..", "README.md"), "utf8");
 
-    test("names the four packages and each platform's own by the directory that takes the place of T, and keeps npm from its registry for them", () => {
-        const { dependencies, optionalDependencies, overrides } = JSON.parse(readmeInstall(readme, "/packs").manifest);
-        const payloads = PLATFORMS.map((row) => row.package);
-        expect(Object.keys(optionalDependencies)).toEqual(payloads);
-        expect(Object.keys(overrides)).toEqual(["@eidnara/shm-native", ...payloads]);
-        for (const [name, path] of Object.entries({ ...dependencies, ...optionalDependencies, ...overrides }))
-            expect(path).toBe(`file:/packs/${name.slice(1).replace("/", "-")}-0.1.0.tgz`);
+    test.each(PLATFORMS.map((row) => [row.target, row] as const))("gives each package that %s installs a tarball of its five, and so npm no name of ours to ask for", (_target, row) => {
+        const { dependencies, overrides, ...more } = JSON.parse(readmeInstall(readme, "/packs", row.package).manifest);
+        expect(more).toEqual({ name: "eidnara-install", private: true });
+        const five = ["@eidnara/cli", "@eidnara/pi", "@eidnara/opencode", "@eidnara/shm-native", row.package];
+        const tarballOf = (name: string) => `file:/packs/${name.slice(1).replace("/", "-")}-0.1.0.tgz`;
+        const given = { ...dependencies, ...overrides };
+        for (const name of five) expect(given[name], name).toBe(tarballOf(name));
+        // What the packages name beside them: without an entry npm asks its registry.
+        const others = PLATFORMS.filter((other) => other.named_by_packages && other !== row).map((other) => other.package);
+        expect(Object.keys(given).sort()).toEqual([...five, ...others].sort());
+        for (const name of others) expect(overrides[name], name).toBe(tarballOf("@eidnara/shm-native"));
+        // An entry of a package that a dependency names counts under `overrides` alone.
+        expect(row.package in (row.named_by_packages ? overrides : dependencies)).toBeTrue();
     });
 
     test("takes one package.json and one command, from its own section alone", () => {

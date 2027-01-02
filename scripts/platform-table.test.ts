@@ -22,7 +22,6 @@ const NAMED: Record<string, string> = {
     "crates/shm-transport/src/lease.rs": "instructions of a processor and not a support of it",
     "crates/eval-core/src/qualification.rs": "the one runner that the evaluator's figures are measured on",
     "packages/cli/src/lib/public-report.ts": "the processors that Node.js documents",
-    "packages/opencode-plugin/src/testing/updated-package.ts": "a fixture's machine",
 };
 /** A package's own files, and those of the Pi that setup fetches, which npm reads. The tests below hold the packages' to the table. */
 const isNpms = (path: string): boolean => /^(?:packages\/[^/]+|release\/pi-runner)\/package(?:-lock)?\.json$/.test(path);

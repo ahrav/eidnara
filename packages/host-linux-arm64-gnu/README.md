@@ -1,9 +1,9 @@
 # @eidnara/host-linux-arm64-gnu
 
-Native `eidnara-host` payload package for Linux ARM64 glibc. It is an
-exact-version optional dependency of the Eidnara parent packages
-(`@eidnara/cli`, `@eidnara/opencode`, `@eidnara/pi`), which run it. An
-operator runs its launcher directly to erase one memory.
+Native `eidnara-host` payload package for Linux ARM64 glibc. The Eidnara
+parent packages (`@eidnara/cli`, `@eidnara/opencode`, `@eidnara/pi`) run it
+and do not name it: the `package.json` of the README's Install does, by its
+tarball. An operator runs its launcher directly to erase one memory.
 
 ## Platform floor
 
