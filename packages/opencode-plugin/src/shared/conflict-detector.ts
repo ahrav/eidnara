@@ -461,13 +461,13 @@ export function projectPluginEntries(directory: string): unknown[] {
 /**
  * Raw `plugin` entries from every layer the host loads: the files of
  * `openCodeConfigLayerPaths` and inline `OPENCODE_CONFIG_CONTENT`. A writer passes the
- * file it is about to write as `excludePath` to see what is already registered elsewhere.
+ * file it is about to write in `excludePaths` to see what is already registered elsewhere.
  */
-export function pluginEntriesOutside(directory: string, excludePath?: string): unknown[] {
-    const excluded = excludePath === undefined ? null : resolve(excludePath);
+export function pluginEntriesOutside(directory: string, ...excludePaths: string[]): unknown[] {
+    const excluded = excludePaths.map((path) => resolve(path));
     const entries: unknown[] = [];
     for (const configPath of openCodeConfigLayerPaths(directory)) {
-        if (excluded !== null && resolve(configPath) === excluded) continue;
+        if (excluded.includes(resolve(configPath))) continue;
         const config = readJsoncFile<unknown>(configPath);
         if (isRecord(config) && Array.isArray(config.plugin)) entries.push(...config.plugin);
     }

@@ -1748,6 +1748,7 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         };
         const held = (...plugin: unknown[]) => ({ plugin, auto: undefined });
         const folds = { plugin: undefined, auto: true };
+        const added = { plugin: [own], auto: true };
 
         const theirs = [["theirs", { on: true }], "./beside.js"];
         expect(await run({ "opencode.json": list(...theirs), "opencode.jsonc": {} })).toEqual([
@@ -1777,18 +1778,32 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
             folds,
         ]);
 
+        // An entry of ours in a list that is out of force stands for none.
+        for (const shadowed of [{ "config.json": list(own) }, { "opencode.json": list(own) }])
+            expect((await run({ ...shadowed, "opencode.jsonc": list("mine") }))[2]).toEqual({
+                plugin: ["mine", own],
+                auto: true,
+            });
+        const emptied = { "config.json": list("a"), "opencode.json": list("b") };
+        expect((await run({ ...emptied, "opencode.jsonc": list() }))[2]).toEqual(added);
+
         const both = { "opencode.json": list("b"), "opencode.jsonc": {} };
-        const added = { plugin: [own], auto: true };
         expect(await run(both, directory)).toEqual(["no file", held("b"), added]);
         expect(await run({ "config.json": list("a"), ...both }, directory)).toEqual([
             held("a"),
             held("b"),
             added,
         ]);
+        const united = { "opencode.json": list(own), "opencode.jsonc": list("b") };
+        expect((await run(united, directory))[2]).toEqual({ plugin: ["b"], auto: true });
         const older = { "config.json": list("a"), "opencode.jsonc": {} };
         for (const variable of [directory, `${directory}/`, relative(process.cwd(), directory)])
-            expect((await run(older, variable))[0]).toEqual(held("a", own));
-        expect((await run(both, join(root, "named")))[1]).toEqual(held("b"));
+            expect(await run(older, variable)).toEqual([held("a", own), "no file", folds]);
+        expect(await run(both, join(root, "named"))).toEqual([
+            "no file",
+            held("b"),
+            { plugin: undefined, auto: undefined },
+        ]);
         const another = join(root, "another");
         mkdirSync(another);
         writeFileSync(join(another, "opencode.json"), JSON.stringify(list("b")));
@@ -1806,18 +1821,29 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         }
         expect(readFileSync(opencodeConfig, "utf-8")).toBe("{}");
 
+        put({ "config.json": { plugin: "a" } });
+        for (const dryRun of [true, false])
+            expect(await runSetup(dryRun, { io: new EnterPrompts() })).toBe(1);
+        expect(readFileSync(opencodeConfig, "utf-8")).toBe("{}");
+
         put(older);
         const texts = () =>
-            names.slice(0, 1).map((it) => readFileSync(join(directory, it), "utf-8"));
+            ["config.json", "opencode.jsonc"].map((it) =>
+                readFileSync(join(directory, it), "utf-8"),
+            );
         const before = texts();
         const dry = new EnterPrompts();
         expect(await runSetup(true, { io: dry })).toBe(0);
         expect(dry.transcript()).toContain(
             `would add the plugin to ${join(directory, "config.json")}`,
         );
+        let written: string[] = [];
         const write = spyOn(atomicWrite, "replaceFileAtomic");
         write.mockImplementation((path, text) => {
-            if (path.endsWith("tui.jsonc")) throw new Error("no room");
+            if (path.endsWith("tui.jsonc")) {
+                written = texts();
+                throw new Error("no room");
+            }
             writeFileSync(path, text);
         });
         try {
@@ -1826,6 +1852,7 @@ await runSetup(false, { io, betweenWrites: () => process.kill(process.pid, "SIGK
         } finally {
             write.mockRestore();
         }
+        expect(written.map((text, at) => text === before[at])).toEqual([false, false]);
         expect(texts()).toEqual(before);
     });
 
