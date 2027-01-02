@@ -57,14 +57,11 @@ import {
 } from "@eidnara/opencode/shared/memory-capture";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
 import {
-    forgetRequestShown,
+    answersOf,
+    forgetRequest,
     noteRequestBegun,
-    noteRequestBehind,
-    noteRequestShown,
-    RowsSoFar,
-    requestShownOf,
-    rowsShown,
-} from "@eidnara/opencode/shared/request-shown";
+    noteRequestRead,
+} from "@eidnara/opencode/shared/request-answers";
 import { CAPTURE_OFF_FILES, saidWhileOff } from "@eidnara/opencode/testing/capture-off-files";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
@@ -209,7 +206,7 @@ describe("Pi fork token caches across session lifecycle events", () => {
 });
 
 // Pi evaluates the extension anew at a reload, so what it kept is lost to the next runtime in any case.
-describe("what a session's writes name, across its lifecycle events", () => {
+describe("what a session's writes say, across its lifecycle events", () => {
     it.each([
         "reload",
         "quit",
@@ -219,16 +216,16 @@ describe("what a session's writes name, across its lifecycle events", () => {
     ])("is released at a shutdown for %s", async (reason) => {
         const { shutdown } = await registeredHandlers();
         noteRequestBegun("ses-names", true);
-        expect(requestShownOf("ses-names")).toBeDefined();
+        noteRequestRead("ses-names", [], () => undefined);
+        expect(answersOf("ses-names")).toBeDefined();
         await shutdown({ reason }, contextFor("ses-names"));
-        expect(requestShownOf("ses-names")).toBeUndefined();
+        expect(answersOf("ses-names")).toBeUndefined();
     });
 
     it("are unknown behind a request ahead of which the project's configuration cannot be resolved", async () => {
         const { registrations } = await registeredHandlers();
         noteRequestBegun("ses-names", true);
-        noteRequestShown("ses-names", rowsShown([{ id: "e1" }], new RowsSoFar()));
-        noteRequestBehind("ses-names", [], []);
+        noteRequestRead("ses-names", [], () => undefined);
         try {
             const send = registrations.handlers.get("context") as (
                 event: object,
@@ -236,9 +233,9 @@ describe("what a session's writes name, across its lifecycle events", () => {
             ) => Promise<unknown>;
             // Without a directory there is no project.
             await send({ messages: [] }, contextFor("ses-names"));
-            expect(requestShownOf("ses-names")).toEqual({ end: "e1#0", results_behind: [""] });
+            expect(answersOf("ses-names")).toBeUndefined();
         } finally {
-            forgetRequestShown("ses-names");
+            forgetRequest("ses-names");
         }
     });
 });

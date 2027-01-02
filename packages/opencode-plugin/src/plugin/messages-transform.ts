@@ -4,7 +4,7 @@ import {
     rootArrayRejection,
 } from "../hooks/context/transform-capture";
 import { log } from "../shared/logger";
-import { noteRequestUnread } from "../shared/request-shown";
+import { noteRequestUnread } from "../shared/request-answers";
 
 type MessageWithParts = {
     info: import("@opencode-ai/sdk").Message;

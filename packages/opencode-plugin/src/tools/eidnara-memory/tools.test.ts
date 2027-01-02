@@ -15,14 +15,11 @@ import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-test
 import { renderMemoryList } from "../../shared/memory-list";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
 import {
-    forgetRequestShown,
+    answersOf,
+    forgetRequest,
     noteRequestBegun,
-    noteRequestBehind,
-    noteRequestShown,
-    RowsSoFar,
-    requestShownOf,
-    rowsShown,
-} from "../../shared/request-shown";
+    noteRequestRead,
+} from "../../shared/request-answers";
 import { EidnaraRpcServer } from "../../shared/rpc-server";
 import { ASKED_AGAIN } from "../../testing/asked-again-table";
 import { freshPluginServer, HOST_CONFIG_ENV, isolateEnv } from "../../testing/plugin-server";
@@ -3192,11 +3189,12 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
     // Rejects a tool that reads it behind the look for the session's directory or behind the question.
     test("names what stood as its call began, whatever request begins while the question stands open", async () => {
         noteRequestBegun(SESSION, true);
-        const before = { end: null, results_behind: [""] };
-        expect(requestShownOf(SESSION)).toEqual(before);
+        noteRequestRead(SESSION, [{ role: "toolResult", toolName: "vault" }], () => undefined);
+        const before = { results: [], tools: ["vault"], sessions: [] };
+        expect(answersOf(SESSION)).toEqual(before);
         const goesOn = () => {
-            noteRequestShown(SESSION, rowsShown([{ id: "e1" }], new RowsSoFar()));
-            noteRequestBehind(SESSION, [], []);
+            noteRequestBegun(SESSION, true);
+            noteRequestRead(SESSION, [], () => undefined);
         };
         try {
             const { execute, transport } = asking(goesOn, async () => {
@@ -3205,13 +3203,11 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
             });
             expect(await execute(createArgs("Keep it lit."), "call-names")).toContain("applied");
             const commits = transport.calls.filter(({ method }) => method === "kernel.commit");
-            const named = commits.map(
-                ({ body }) => (body as Record<string, unknown>).request_shown,
-            );
+            const named = commits.map(({ body }) => (body as Record<string, unknown>).answers);
             expect(named).toEqual([before]);
-            expect(requestShownOf(SESSION)).toEqual({ end: "e1#0", results_behind: [] });
+            expect(answersOf(SESSION)).toEqual({ results: [], tools: [], sessions: [] });
         } finally {
-            forgetRequestShown(SESSION);
+            forgetRequest(SESSION);
         }
     });
 

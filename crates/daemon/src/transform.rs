@@ -7748,7 +7748,6 @@ fn apply_ingress_scalars(
 ) {
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
-    meta.shown_end = crate::transient::shown_end(req);
     meta.has_withheld |=
         !req.transient_answers.is_empty() || projection.blocks.iter().any(|block| block.transient);
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.

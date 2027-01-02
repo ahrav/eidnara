@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { ConnectionFileError } from "../host-client/connection-file";
 import { HostCallError } from "../host-client/errors";
 import * as logger from "../logger";
-import { forgetRequestShown, noteRequestBegun } from "../request-shown";
+import { forgetRequest, noteRequestBegun, noteRequestRead } from "../request-answers";
 import {
     ConnectionIdentityChangedError,
     type DecisionSpecInput,
@@ -453,13 +453,14 @@ describe("KernelClient transport mapping", () => {
         expect(JSON.stringify(bodies[0])).toBe(JSON.stringify(bodies[1]));
     });
 
-    test("each send of a write and of a preview names what the daemon was shown as the client was made, or what its tool set", async () => {
+    test("each send of a write and of a preview says what its step answers as the client was made, or what its tool set", async () => {
         noteRequestBegun(SESSION, true);
-        const request_shown = { end: null, results_behind: [""] };
-        const set = { end: "e1#0", results_behind: ["vault"] };
+        noteRequestRead(SESSION, [{ role: "toolResult", toolName: "vault" }], () => "m1");
+        const answers = { results: ["m1"], tools: ["vault"], sessions: [] };
+        const set = { results: [], tools: [], sessions: ["child"] };
         // The user has stopped the turn, and the next request is under way as the answer is lost.
         const lost = () => {
-            forgetRequestShown(SESSION);
+            forgetRequest(SESSION);
             throw new HostCallError("outcome_unknown", "deadline", "request_deadline");
         };
         try {
@@ -471,21 +472,21 @@ describe("KernelClient transport mapping", () => {
             });
             const mark = { op: "disposition", object_id: "mem_a", event: "mark_stale" } as const;
             const previewing = client(previewed);
-            previewing.requestShown = set;
+            previewing.answers = set;
             await previewing.previewDispositions({ ...intent, operations: [mark] });
             for (const [transport, named] of [
-                [written, request_shown],
+                [written, answers],
                 [previewed, set],
             ] as const) {
                 const bodies = transport.bodies("kernel.commit");
-                expect(bodies.map((body) => body.request_shown)).toEqual([named, named]);
+                expect(bodies.map((body) => body.answers)).toEqual([named, named]);
             }
         } finally {
-            forgetRequestShown(SESSION);
+            forgetRequest(SESSION);
         }
         const bare = new FakeTransport().queue(commitReply(6, false, "mem_b"));
         await client(bare).create(spec, intent);
-        expect(JSON.stringify(bare.bodies("kernel.commit"))).not.toContain("request_shown");
+        expect(JSON.stringify(bare.bodies("kernel.commit"))).not.toContain("answers");
     });
 
     test("a refusal ahead of the receipt or a used key settles a first send and leaves a reissued write outcome_unknown", async () => {

@@ -763,13 +763,13 @@ describe("Pi context handler under createAgentSession", () => {
         }
     });
 
-    // Rejects a handler that begins no request or loses the list on the way, a door that names nothing, and a plugin whose
+    // Rejects a handler that reads no request or loses the list on the way, a door that says nothing, and a plugin whose
     // own check of the note's body refuses the member.
     it.each([
         ["a tool is listed", ["vault"], true],
         ["the list cannot be read", "vault", true],
         ["none is listed", [], false],
-    ])("a memory and a note of Pi's model name what the daemon was shown of the request while %s", async (_when, transient_tools, names) => {
+    ])("a memory and a note of Pi's model say which results their step answers while %s", async (_when, transient_tools, names) => {
         const settings = {
             history_summarizer: { model: "fixture/deterministic" },
             retention: { transient_tools },
@@ -793,7 +793,7 @@ describe("Pi context handler under createAgentSession", () => {
                     expect(isModuleCallBodyValid(input.method, body)).toBe(true);
                     // As the wire has it, where a member without a value is none and `null` is one.
                     const wire = JSON.parse(JSON.stringify(body));
-                    written.push("request_shown" in wire ? wire.request_shown : "nothing");
+                    written.push("answers" in wire ? wire.answers : "nothing");
                 }
                 if (input.method === "eidnara_note")
                     return { content: [{ type: "text", text: "Noted." }] };
@@ -831,8 +831,10 @@ describe("Pi context handler under createAgentSession", () => {
                 fauxAssistantMessage("done"),
             ]);
             await harness.session.prompt("look");
-            const unshown = { end: `${sent[0]?.at(-1)}#0`, results_behind: ["vault"] };
-            const whole = { end: `${sent[2]?.at(-1)}#0`, results_behind: [] };
+            // No pass has shown the first of these, and the daemon was back for the second.
+            const unshown = { results: sent[1]?.slice(-1), tools: ["vault"], sessions: [] };
+            const own = ["eidnara_memory", "eidnara_note"];
+            const whole = { results: sent[2]?.slice(-2), tools: own, sessions: [] };
             const named = [unshown, unshown, whole, whole];
             expect(written).toEqual(names ? named : named.map(() => "nothing"));
         } finally {

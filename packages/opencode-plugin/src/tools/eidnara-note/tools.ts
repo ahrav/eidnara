@@ -8,7 +8,7 @@ import {
     type RustToolSessionDeletedError,
     toolCallIdFromContext,
 } from "../../plugin/rust-tool-backends";
-import { requestShownOf } from "../../shared/request-shown";
+import { answersOf } from "../../shared/request-answers";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
 import { EIDNARA_NOTE_DESCRIPTION } from "./constants";
 import type { EidnaraNoteArgs } from "./types";
@@ -165,7 +165,7 @@ function createEidnaraNoteTool(deps: EidnaraNoteToolDeps): ToolDefinition {
             }
             // A string-only check would classify empty content as write and reject it.
             const action = args.action ?? (args.content?.trim() ? "write" : "read");
-            const requestShown = action === "read" ? undefined : requestShownOf(sessionId);
+            const answers = action === "read" ? undefined : answersOf(sessionId);
             // The command id is the daemon ledger's replay key for a redelivered mutation, so
             // mutations require a host tool-call identity. `read` has no ledger entry.
             const callId = toolCallIdFromContext(toolContext);
@@ -199,7 +199,7 @@ function createEidnaraNoteTool(deps: EidnaraNoteToolDeps): ToolDefinition {
                 limit: pageNumber(args.limit, 1),
                 offset: pageNumber(args.offset, 0),
                 noteId: args.note_id,
-                requestShown,
+                answers,
             };
             try {
                 const text = moduleNoteText(await rustNote(request), args, action);

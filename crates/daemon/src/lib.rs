@@ -8696,42 +8696,26 @@ impl HandlerCore {
         matches!(waits, Some(Ok(true)))
     }
 
-    /// Whether a memory or note write in the session of `channel` is refused since its step can answer a transient result,
-    /// by the newest committed window and by what the write names that its host has `shown` ([`transient::may_answer`]),
-    /// also where the user's list names no tool any more. A state that cannot be read counts as such a step on a route that
-    /// lists one. On a route that lists none what the write names says nothing, a wait that cannot be read tells of no step,
-    /// and neither does a session of another root; a told wait counts where the rest of the state cannot be read.
-    pub(crate) async fn refuses_a_write(
-        &self,
-        channel: RouteHandle,
-        shown: Option<&transient::RequestShown>,
-    ) -> bool {
+    /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window
+    /// ([`memory_store::ModuleMeta::transient_behind`]), also where the user's list names no tool any more. A state that
+    /// cannot be read counts as such a step on a route that lists one. On a route that lists none a wait that cannot be read tells
+    /// of no step, and neither does a session of another root; a told wait counts where the rest of the state cannot be read.
+    pub(crate) async fn transient_result_waits(&self, channel: RouteHandle) -> bool {
         let Ok(binding) = self.facade_binding(channel) else {
             return false;
         };
         let (session, store) = (binding.session.clone(), self.store());
-        let tools = &binding.config.transient_tools;
-        let shown = shown.filter(|_| !tools.is_empty());
-        if tools.is_empty() && !self.wait_is_told(&session) {
-            return false;
-        }
-        // Asked ahead of the look at the state, which holds nothing behind a delete.
-        let lineage = match tools.is_empty() || shown.is_some() {
-            true => self.ask_lineage(&session, &binding).await.err(),
-            false => None,
-        };
-        let is_foreign = matches!(&lineage, Some(PreparedOutcome::Error { code, .. }) if code == "session_unresolved");
-        // Without a list a session of another root tells of no step. With one a question that failed refuses.
-        if lineage.is_some() && is_foreign == tools.is_empty() {
-            return !is_foreign;
+        if binding.config.transient_tools.is_empty() {
+            let is_told = self.wait_is_told(&session);
+            if !is_told
+                || matches!(self.ask_lineage(&session, &binding).await, Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved")
+            {
+                return false;
+            }
         }
         let read = move || store.map(|store| store.load_meta(&session));
         match kernel_routes::blocking(read).await {
-            Ok(Some(Ok(mut meta))) => {
-                // The route's root or person does not hold the session, so its end says nothing here.
-                meta.shown_end.take_if(|_| is_foreign);
-                transient::may_answer(&meta, tools, shown)
-            }
+            Ok(Some(Ok(meta))) => transient::step_answers(&meta),
             unread => {
                 if let Ok(Some(Err(error))) = unread {
                     reportln!(
@@ -8741,6 +8725,28 @@ impl HandlerCore {
                 true
             }
         }
+    }
+
+    /// Whether a memory or note write in the session of `channel` is refused: where `transient_result_waits`, and on a
+    /// route that lists a tool where the write says that it `answers` a result that is kept out.
+    pub(crate) async fn refuses_a_write(
+        &self,
+        channel: RouteHandle,
+        answers: Option<transient::Answers>,
+    ) -> bool {
+        if self.transient_result_waits(channel).await {
+            return true;
+        }
+        let (Some(answers), Ok(binding)) = (answers, self.facade_binding(channel)) else {
+            return false;
+        };
+        let (store, tools) = (self.store(), binding.config.transient_tools.clone());
+        if tools.is_empty() {
+            return false;
+        }
+        let names_one =
+            move || store.is_none_or(|store| answers.name_one(&tools, &store, &binding.session));
+        kernel_routes::blocking(names_one).await.unwrap_or(true)
     }
 
     async fn handle_todo_state_set_value(
@@ -15964,9 +15970,9 @@ impl HandlerCore {
             .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
             .unwrap_or("read");
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
-        let named = request.get("request_shown");
-        let Ok(shown) = named.map_or(Ok(None), transient::read_shown) else {
-            return invalid_params_error("eidnara_note carries a malformed request_shown");
+        let said = request.get("answers");
+        let Ok(answers) = said.map_or(Ok(None), transient::read_answers) else {
+            return invalid_params_error("eidnara_note carries malformed answers");
         };
         // Ahead of the look for a waiting step: a first pass behind that can leave one.
         let looked = Some(self.first_marks());
@@ -15975,7 +15981,7 @@ impl HandlerCore {
             && let Ok(binding) = self.facade_binding(channel)
             && (!binding.config.transient_tools.is_empty() || self.wait_is_told(&binding.session))
             && let lineage = self.ask_lineage(&binding.session, &binding).await
-            && self.refuses_a_write(channel, shown.as_ref()).await
+            && self.refuses_a_write(channel, answers).await
         {
             #[cfg(test)]
             self.at_step(&format!("transient_looked:{}", binding.session));

@@ -10,14 +10,11 @@ import {
     RustToolSessionDeletedError,
 } from "../../plugin/rust-tool-backends";
 import {
-    forgetRequestShown,
+    answersOf,
+    forgetRequest,
     noteRequestBegun,
-    noteRequestBehind,
-    noteRequestShown,
-    RowsSoFar,
-    requestShownOf,
-    rowsShown,
-} from "../../shared/request-shown";
+    noteRequestRead,
+} from "../../shared/request-answers";
 import { createEidnaraNoteTools } from "./tools";
 
 const toolContext = (callID: string | undefined = "call-ses-note") =>
@@ -111,11 +108,12 @@ describe("createEidnaraNoteTools", () => {
 
     it("names what stood as its call began, whatever request begins while it waits", async () => {
         noteRequestBegun("ses-note", true);
-        const before = { end: null, results_behind: [""] };
-        expect(requestShownOf("ses-note")).toEqual(before);
+        noteRequestRead("ses-note", [{ role: "toolResult", toolName: "vault" }], () => undefined);
+        const before = { results: [], tools: ["vault"], sessions: [] };
+        expect(answersOf("ses-note")).toEqual(before);
         __wakePlaneTest.setCatalogProbe(async () => {
-            noteRequestShown("ses-note", rowsShown([{ id: "e1" }], new RowsSoFar()));
-            noteRequestBehind("ses-note", [], []);
+            noteRequestBegun("ses-note", true);
+            noteRequestRead("ses-note", [], () => undefined);
             return [];
         });
         try {
@@ -123,10 +121,10 @@ describe("createEidnaraNoteTools", () => {
             const tool = createEidnaraNoteTools({ rustToolBackends: { note } }).eidnara_note;
             const write = { action: "write", content: "body", surface_condition: "later" } as const;
             await tool.execute(write, toolContext());
-            expect(requests.map(({ requestShown }) => requestShown)).toEqual([before]);
-            expect(requestShownOf("ses-note")).toEqual({ end: "e1#0", results_behind: [] });
+            expect(requests.map(({ answers }) => answers)).toEqual([before]);
+            expect(answersOf("ses-note")).toEqual({ results: [], tools: [], sessions: [] });
         } finally {
-            forgetRequestShown("ses-note");
+            forgetRequest("ses-note");
         }
     });
 

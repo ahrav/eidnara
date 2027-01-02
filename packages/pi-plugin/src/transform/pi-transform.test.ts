@@ -17,11 +17,6 @@ import {
     TYPED_RECORD,
 } from "@eidnara/opencode/shared/memory-capture";
 
-import {
-    forgetRequestShown,
-    noteRequestBegun,
-    requestShownOf,
-} from "@eidnara/opencode/shared/request-shown";
 import memoryGolden from "../../../../crates/daemon/testdata/delivered-memory-golden.json";
 import { PiBranchIndex, type PiBranchReader } from "./pi-branch";
 import {
@@ -356,35 +351,6 @@ function transformOver(client: RustModeModuleClient, branch: PiBranchIndex) {
         captureAdmission: new TransformCaptureAdmission(),
     });
 }
-
-// Rejects an adapter that takes the array for the one that was sent, however long it is by now.
-describe("an array that has gained a listed tool's result during the call", () => {
-    it.each(["an answer", "a failure"])("leaves one unknown result behind %s", async (reply) => {
-        const manager = SessionManager.inMemory("/project");
-        manager.appendMessage(user("look"));
-        const messages = agentMessages(manager);
-        const late = { role: "toolResult", toolCallId: "c1", toolName: "vault", content: [] };
-        const answer: Reply = (body) => {
-            messages.push({ ...late, isError: false, timestamp: clock++ });
-            if (reply === "a failure") throw new Error("the answer was lost");
-            return foldReply(null)(body);
-        };
-        const { client } = fakeTransport({
-            "transform.boundary": [() => ({ anchors: [] })],
-            transform: [answer],
-        });
-        const branch = new PiBranchIndex();
-        noteRequestBegun("ses", true);
-        try {
-            const pass = transformOver(client, branch);
-            const { replacement } = await pass.run(passOver(manager, messages, branch));
-            expect(replacement).toBeUndefined();
-            expect(requestShownOf("ses")?.results_behind).toEqual([""]);
-        } finally {
-            forgetRequestShown("ses");
-        }
-    });
-});
 
 describe("turns that a summary of another branch hides", () => {
     /** Two turns, then two branches of two turns each; the session stands on the first of them. */

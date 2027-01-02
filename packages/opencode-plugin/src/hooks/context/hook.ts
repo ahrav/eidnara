@@ -79,10 +79,11 @@ import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
 import {
-    forgetRequestShown,
+    forgetRequest,
     noteRequestBegun,
+    noteRequestRead,
     noteRequestUnread,
-} from "../../shared/request-shown";
+} from "../../shared/request-answers";
 import {
     ANSWER_WAIT_MS,
     answerSession,
@@ -141,6 +142,7 @@ import {
     createRustModeTransform,
     NO_HISTORY_ELSEWHERE_NOTICE,
     noHistoryNotice,
+    openCodeHostView,
 } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { createRefusals } from "./refusals";
@@ -1580,7 +1582,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             limit,
             offset,
             noteId,
-            requestShown,
+            answers,
         }) => {
             const projectRoot = await projectRootForLiveSession(sessionId);
             const memoryProject = resolveProjectIdentityForSession(
@@ -1607,7 +1609,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         offset,
                         note_id: noteId,
                     },
-                    request_shown: requestShown,
+                    answers: answers,
                 },
             });
         },
@@ -2038,6 +2040,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         void meetSession(sessionId);
         // A held session's request goes out as well, and its writes wait for the answer on its deletion.
         noteRequestBegun(sessionId, deps.withholdsResults);
+        noteRequestRead(sessionId, messages, openCodeHostView(messages).idAt);
         if (deletedSessions.has(sessionId)) return;
         const outcome = await rustTransform.run(sessionId, output);
         void noticeFolder(sessionId);
@@ -2142,7 +2145,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             markCheckpointsDeleted(sessionId);
             if (directory) namedDirectoryBySession.set(sessionId, directory);
             rustTransform.clearSession(sessionId);
-            forgetRequestShown(sessionId);
+            forgetRequest(sessionId);
             foreignWarned.delete(sessionId);
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);

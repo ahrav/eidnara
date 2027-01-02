@@ -3,7 +3,7 @@
 
 use super::transient_tests::{
     AT_MS, SESSION, VAULT, copy_each_retained_publication, counts_in_host_status, digest_of,
-    found_below, hex, keeping, listed, opencode_row, owned_turn, pi_row, settled, store_file,
+    found_below, hex, keeping, listed, opencode_row, pi_row, settled, store_file,
 };
 use super::*;
 use crate::injection::id_digest;
@@ -1594,14 +1594,12 @@ async fn the_answer_to_a_listed_tools_result_is_stored_in_no_row() {
             let (handler, store, dir, project) = bound(Arc::default(), harness, tools).await;
             let calls = if harness == "pi" { 3 } else { 2 };
             pass(&handler, request(harness, &rows[..calls], 0, 1_000)).await;
-            let holds = |member: &str| {
+            let waits = || {
                 let meta = store.load(SESSION).unwrap().meta;
                 let meta = serde_json::to_string(&meta).unwrap();
-                meta.contains(member)
+                meta.contains("transient_behind")
             };
-            let waits = || holds("transient_behind");
             assert_eq!(waits(), is_listed, "{case}");
-            assert_eq!(holds("shown_end"), is_listed, "{case}");
 
             handler.unbind_route(test_route(7));
             bind(&handler, 7, &project, harness, tools);
@@ -3836,6 +3834,8 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
             "tokens": [], "operations": operations, "source_kind": kind, "preview": is_preview });
         tool_body(Box::pin(handler.dispatch_value(route, request)).await)
     };
+    let refused = refused_note();
+    let said = refused["content"][0]["text"].as_str().unwrap();
     let read = note(json!({ "action": "read" })).await;
     for shown in [&shown[..3], &shown[..4], &shown[..5]] {
         pass(&handler, window(shown)).await;
@@ -3876,7 +3876,9 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         ] {
             for _ in 0..2 {
                 let answer = note(arguments.clone()).await;
-                assert_eq!(answer, refused_note());
+                let whole =
+                    json!({ "content": [{ "type": "text", "text": said }], "isError": true });
+                assert_eq!(answer, whole);
             }
         }
         // A preview is refused as its commit is, but for the user's own mark. A commit of nothing is no mark, and one
@@ -3916,7 +3918,7 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     let write = json!({ "name": "eidnara_note", "arguments": { "content": VALUE } });
     let refused = handler.dispatch_value(test_route(11), write).await;
     assert_eq!(error_code(refused), "session_unresolved");
-    assert!(!handler.refuses_a_write(test_route(11), None).await);
+    assert!(!handler.transient_result_waits(test_route(11)).await);
     // A wait that is told counts where nobody can say whose session it is.
     let named = async |from: &str, to: &str| {
         let rename = format!("ALTER TABLE {from} RENAME TO {to}");
@@ -3925,7 +3927,7 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         store.execute(&rename, []).unwrap();
     };
     named("transform_session_roots", "aside").await;
-    let waits = handler.refuses_a_write(test_route(11), None).await;
+    let waits = handler.transient_result_waits(test_route(11)).await;
     named("aside", "transform_session_roots").await;
     assert!(waits);
     handler.unbind_route(test_route(11));
@@ -3999,8 +4001,7 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     ] {
         told.push(note(arguments).await["content"][0]["text"].clone());
     }
-    let said = &refused_note()["content"][0]["text"];
-    assert!(told.iter().all(|one| one == said), "{told:?}");
+    assert_eq!(told, [said; 3]);
     pass(&handler, window(&shown)).await;
     assert_eq!(later("eleven").await["state"]["kind"], "available");
     assert_eq!(write().await["isError"], false);
@@ -4172,7 +4173,7 @@ async fn a_handoff_is_charged_nothing_of_an_answer() {
 }
 
 /// A pass of a conversation that goes on under a new key, over a stored fold. One that hands its window through shows
-/// nothing, also where it commits, and keeps the end of the window before it. One that asks nothing of the folds still stores the word of an answer whose number a
+/// nothing, also where it commits. One that asks nothing of the folds still stores the word of an answer whose number a
 /// fold has, or a later pass does not know it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_hands_through() {
@@ -4203,9 +4204,6 @@ async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_
         let served = pass(&handler, switched).await;
         assert_eq!(served["action"], action);
         assert_eq!(served["committed"], true, "{action}");
-        let end = if hands_through { "m2#1" } else { "m10#1" };
-        let meta = store.load(SESSION).unwrap().meta;
-        assert_eq!(meta.shown_end, Some(place_of(end)), "{action}");
         let queued = queued(&dir);
         assert_eq!(queued.is_empty(), hands_through, "{queued:?}");
         let stored = store.all_block_identities_for_test(SESSION);

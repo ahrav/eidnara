@@ -116,8 +116,8 @@ pub enum InvalidReason {
     /// An artifact is referenced but not live, or the payload holds a secret
     /// the redactor cannot rewrite.
     ArtifactUnusable,
-    /// The write stands, or can stand, in the model's answer to a result that the user lists as transient, and it would
-    /// keep what the user keeps out (`crate::transient`).
+    /// The write stands in the model's answer to a result that the user lists as transient, and it would keep what the
+    /// user keeps out (`crate::transient`).
     UnsupportedRetention,
     /// A kernel outcome no `kernel.*` route can produce reached the mapping.
     Internal,

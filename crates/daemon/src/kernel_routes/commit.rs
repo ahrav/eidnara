@@ -58,8 +58,8 @@
 //! that names no approval, answers `admission_policy`; an identity reused with different bytes answers
 //! `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a decision whose text was
 //! erased since, because a replay would confirm a guess of that text; and any commit but the user's own mark and an
-//! erase, while the newest committed window of the session holds a transient result that no message answers, or where its
-//! `request_shown` leaves room for one (`transient::may_answer`), `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same name its
+//! erase, while the newest committed window of the session holds a transient result that no message answers, or where
+//! its `answers` name one (`transient::Answers`), `unsupported_retention`, whatever it holds. Each refusal writes nothing, and a preview answers the same name its
 //! commit would. That last refusal and the one of a route whose memory is off come ahead of the receipt lookup.
 //! On a route of an archived project every harness, `cli` too, is refused with `admission_policy`, but for the
 //! operator's orders from `cli`: an erase of a record or of the project, and an `archive_project`.
@@ -150,8 +150,8 @@ struct CommitRequest {
     /// recorded. Refused for every other operation kind.
     #[serde(default)]
     preview: bool,
-    #[serde(default, deserialize_with = "crate::transient::read_shown")]
-    request_shown: Option<crate::transient::RequestShown>,
+    #[serde(default, deserialize_with = "crate::transient::read_answers")]
+    answers: Option<crate::transient::Answers>,
 }
 
 impl CommitRequest {
@@ -1666,8 +1666,8 @@ impl HandlerCore {
             Err(outcome) => return outcome,
         };
         // Ahead of each check of what the commit holds, and of the receipt, so the answer tells nothing of either.
-        let shown = parsed.request_shown.as_ref();
-        if parsed.is_the_models_own() && self.refuses_a_write(channel, shown).await {
+        let answers = parsed.answers.take();
+        if parsed.is_the_models_own() && self.refuses_a_write(channel, answers).await {
             return state_only(KernelOutcome::invalid(InvalidReason::UnsupportedRetention));
         }
         if parsed.operations.len() > MAX_OPERATIONS {

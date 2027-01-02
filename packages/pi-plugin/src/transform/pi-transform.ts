@@ -22,6 +22,7 @@ import {
     type TransformPassOutcome,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { type PiTyped, piMessageText, piUserOffer } from "@eidnara/opencode/shared/memory-capture";
+import { noteRequestRead } from "@eidnara/opencode/shared/request-answers";
 
 import type { PiBranchIndex, PiBranchReader } from "./pi-branch";
 import {
@@ -536,16 +537,12 @@ export function createPiTransform(options: PiTransformOptions) {
             // A message that is no JSON is none of the changes that are taken.
             change = null;
         }
-        // Pi sends its own array behind a failed pass, whatever the pass has looked at in its place.
-        const count = inputs.messages.length;
-        const isAsLong = () => inputs.messages.length === count;
-        return pass(change ? { ...inputs, messages: change.messages } : inputs, change, isAsLong);
+        return pass(change ? { ...inputs, messages: change.messages } : inputs, change);
     }
 
     async function pass(
         inputs: PiPassInputs,
         change: ChangedContext | null | undefined,
-        isAsLong: () => boolean,
     ): Promise<PiPassResult> {
         const branch = options.branchOf(inputs.sessionId);
         const branchEntriesVisited = branch.sync(inputs.reader);
@@ -554,6 +551,7 @@ export function createPiTransform(options: PiTransformOptions) {
         const typed = options.typedFor?.(inputs.sessionId);
         const admitted = admission.admit(inputs.sessionId);
         const alignment = new PiAlignment(change?.own ?? inputs.messages, branch, inputs.reader);
+        noteRequestRead(inputs.sessionId, inputs.messages, (index) => alignment.idAt(index));
         if ("declined" in admitted) {
             // Pi sends its own array, and the next pass has to know of it. A turn that is over sends none.
             if (!inputs.routed && !inputs.turn?.aborted)
@@ -652,7 +650,7 @@ export function createPiTransform(options: PiTransformOptions) {
                 (value as PiRow).id.startsWith(`${PI_RESERVED_ID_PREFIX}synthetic:`)
                     ? textOf((value as PiRow).message)
                     : undefined,
-            liveWindow: (start, end) => (isAsLong() ? rows(start, end, false) : undefined),
+            liveWindow: (start, end) => rows(start, end, false),
             contextLimit: () => inputs.contextLimit,
             ...(inputs.routed
                 ? {}

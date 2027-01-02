@@ -2528,8 +2528,8 @@ OpenCode's prompt or in the text of one of its slash commands or give with `open
 a URI alone in brackets. Where the list names `read`, Eidnara keeps its name, the size of what was read of it and all that you typed beside it. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
-memory or a note that the model writes inside that answer is refused, also where Eidnara was not shown that request whole;
-it can then refuse one that has nothing to do with such a result, until a later request has reached it whole. In Pi a script can
+memory or a note that the model writes inside that answer is refused, also where Eidnara was not shown that request.
+In Pi a script can
 call neither `eidnara_memory` nor `eidnara_note`. The model's answer to a
 message with such a file is such an answer too. If you want the model to remember something that you said there, ask for it in your next message, and leave out what the file says. Eidnara keeps
 the call with its arguments as it keeps any call, unless the call is part of such an answer, whether the call failed, and

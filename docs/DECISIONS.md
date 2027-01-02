@@ -3202,55 +3202,38 @@ serve versions 1 and 2 already.
   `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts`, and
   `packages/e2e-tests/tests/permission-rule-opencode.test.ts`.
 
-### D139. A memory or note write whose request the daemon was not shown whole is refused where that can hide a listed result
+### D139. A memory or note write says which results its step answers, and is refused for a listed one that the daemon was not shown
 
 - State: in force with the pull request that adds this entry. The member is described in Section 7.21 of
   `docs/host-wire-protocol.md`.
-- Choice: on a route whose user lists a transient tool, both plugins name with each memory and note write what they have
-  shown the daemon of the request that the writing step answers. The daemon refuses the write unless it holds that very
-  end and nothing listed waits there or stands behind it. What it was not shown counts against the write.
+- Choice: on a route whose user lists a transient tool, both plugins say with each memory and note write which results the
+  writing step answers: those in their own array behind the last step that ended. The daemon refuses the write where one of
+  them is a listed tool's, was withheld by a pass, or is the report of a subagent that answers such a result, whether or not
+  a pass has shown it the request. It takes every other write that it took before.
 - Reason: the daemon knew the step by the newest window that a pass had shown it. In every history of three requests with
   a pass that commits, fails or is cut, 96 beginnings end in a transient answer, and 60 of those writes were taken. Now
-  none is. Of four requests it was 744 of 1,230, and now none.
-- Cost: of the 218 other writes at three requests 18 are refused, where 4 were, and of the 2,540 at four 342, where 84
-  were. The counts are of a model of the plugins in the daemon's test, in which each failed pass had captured the whole
-  array. In these histories each stands in a request with a listed result that waited at the shown end or came behind it.
-  The next request that a pass shows whole, and whose answer reaches the plugin, ends the refusal where nothing listed
-  waits at its end.
-- What the plugin reads behind a failed pass: the window that it had captured for that pass, and no message anew. To leave
-  one unknown result there refused 61 more writes of the 218. A pass that failed ahead of its capture leaves just that,
-  so each write of its step is refused, also with no listed result anywhere. None of these is among the counts above.
-- What a write can name of a row is read once, as the pass captures the row, and kept as plain text: behind a wait the
-  host can have changed its own objects. Behind a failed call the array is compared with what was captured, and a
-  difference is one unknown result; no name is read from it. A tool takes what its write names as its call begins, ahead of each wait of its own.
-- The end of a session that the route's root or person does not hold says nothing of a write under the same id.
-- A window that the daemon has answered for is the shown end, also where the plugin then declines the answer, as over the
-  invocation budget. The daemon holds that end by then, and a session that stays over the budget would otherwise lose every write.
+  none is.
+- Cost: none of the 218 other writes of these histories is refused for a request that the daemon was not shown. The 4 that
+  are refused were refused before, each for a result that waits in the newest window that a pass has shown. What a write says
+  lets none in, so they stay.
+- Rejected: a member that says what the daemon was shown, the end of its newest window and the tools behind that. It
+  refused 18 of the 218, since an unseen request counted against the write, and it hung on what became of each pass.
+- The plugin reads its array as the request goes out, ahead of the pass, so a pass that fails, is cut or loses its answer
+  changes nothing. It reads backward to the last step that ended; the first request of a process reads the whole array once,
+  for the files to which the harness has saved results.
+- A tool takes what its write says as its call begins, ahead of each wait of its own: the user can stop the turn and send
+  the next request meanwhile.
+- A read of a saved result brings the tools of that result. The plugin keeps 256 such files for a session, since a tool can
+  print any count of Pi's notices, and past them each later call counts as one of a listed tool.
 - The refusal's sentence stays as it is, also where the daemon was not shown the result that the sentence speaks of. A
   sentence of its own would tell one refusal from the other, and the advice, to write in a later turn, holds for both.
-- Rejected: to refuse a write without the member. A client that does not know it would lose writes that it has.
-- A script's result is named with each tool that the script called. A subagent's report is one unknown result, since the
-  plugin cannot tell whether that session waits for a listed one. So is a result whose call names the file to which the
-  harness saved an earlier one: whether that one was a listed tool's, the daemon's walk tells. The plugin keeps 256 such
-  files for a pass, since a tool can print any count of Pi's notices, and past them each later call counts as one that names
-  one. So where a report or such a
-  read stands behind the shown end, each write beside it is refused, and can be sent again behind the next pass. A
-  user's message that tells of a file given with it is named as `read`, also where the daemon, which looks closer, finds none.
-- Known limits: a result that the provider brought inside the step, a session that never reaches the daemon, and two
-  processes on one session file. What stands ahead of the window of a failed pass, which can begin behind a summary, is
-  named by nothing: neither a result there nor the file to which one was saved. Where the daemon committed a pass that
-  moved the end and its answer was lost, the two hold different ends, so each write of that step is refused, also with no
-  listed result anywhere. A reload of Pi loses what the plugin kept, so behind one a write is refused until a pass is
-  answered. A session whose first request of all leaves unread names nothing, and its write is judged by the older rule.
-  Where OpenCode hands over a request whose session cannot be told, each session that the plugin keeps can be it, so the
-  writes of all of them are refused until a later request of each is read. What changes in the host's array behind the last
-  look at it is not seen, and neither is a result that took the place of another one of the same tool. Another holder who
-  makes a session under the same id between the question on its lineage and the look at its state can cost one refusal.
-- Evidence: `no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown` and the five tests behind
-  it in `crates/daemon/src/transient_write_tests.rs`, `packages/opencode-plugin/src/shared/request-shown.test.ts`, which reads the
-  same rows as the fourth of them, and
-  `transient-write-pi.test.ts` and `transient-write-opencode.test.ts` in `packages/e2e-tests/tests`. The counts of four
-  requests and the 61 are of runs outside the repository.
+- Not kept: a write of a request that the plugin cannot read, or whose session it cannot tell, says nothing and is judged as
+  before. Nor is a result seen that came into the array behind the plugin's look at it, that the provider brought inside the
+  step, or whose saved file was named only in a part of the array that no request of this process held.
+- Evidence: `no_short_history_lets_a_transient_answer_write_where_the_write_says_what_it_answers` and the four tests behind
+  it in `crates/daemon/src/transient_write_tests.rs`, of which the last reads the same rows as
+  `packages/opencode-plugin/src/shared/request-answers.test.ts`, and `transient-write-pi.test.ts` and
+  `transient-write-opencode.test.ts` in `packages/e2e-tests/tests`.
 
 ### D140. What the portable memory interface campaign decided since the close of its cycle 93
 

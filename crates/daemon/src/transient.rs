@@ -24,11 +24,6 @@
 //! What a pass has withheld stays so whatever the list names later, by the fixed word in its stored identity, once the
 //! session's state says that a pass has withheld something ([`ModuleMeta::has_withheld`]). A word that stands for want of a
 //! readable list alone has a mark ([`BlockIdentity::unread_list`]), by which it is let go of behind the repair.
-//!
-//! On a route that lists a tool, a memory or note write can be refused ([`may_answer`]): one that carries a
-//! [`RequestShown`] by the end that the newest committed window left ([`shown_end`]), by a result that waits and by the
-//! results that it names behind that end, and one that carries none by that window alone. Section 7.21 of
-//! `docs/host-wire-protocol.md` has the whole rule and the writes that it spares.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -62,7 +57,7 @@ const SHELL_TOOL: &str = "bash";
 /// The tool whose result what was read of a file is that the user gave.
 pub(crate) const FILE_TOOL: &str = "read";
 
-/// The two paths that refuse a write that can hold the answer to a transient result ([`may_answer`]): the memory tool's, a `kernel.commit`, and the note tool's.
+/// The two paths that refuse a write made while a transient result waits for its answer, or that says that it answers one ([`Answers`]): the memory tool's, a `kernel.commit`, and the note tool's.
 pub(crate) const MEMORY_WRITE: &str = "memory_write";
 pub(crate) const NOTE_WRITE: &str = "note_write";
 /// What the note tool answers there. The plugins print the same sentence for the memory tool's refusal (`MEMORY_STATE_GUIDANCE` in `kernel-client/state.ts`).
@@ -72,8 +67,8 @@ const MAX_ENTRIES: usize = 64;
 /// The entry of a list that could not be read. A file cannot hold it.
 const EVERY: &str = "*";
 const MAX_ENTRY_BYTES: usize = 256;
-/// The most names in `results_behind` of a write's `request_shown`.
-const MAX_RESULTS_BEHIND: usize = 1024;
+/// The most ids or names in one list of a write's `answers`.
+const MAX_ANSWERED: usize = 1024;
 const NO_NAME: &str = "is not a tool name of 1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or {env:} or {file:} references";
 
 /// The transient tools of a route, and which paths have told the log that they left a result of one out.
@@ -883,61 +878,48 @@ pub(crate) fn step_answers(meta: &ModuleMeta) -> bool {
     behind.is_some_and(|behind| !behind.ends_with(SUFFIX_FOLLOWS))
 }
 
-/// What a memory or note write names of the request that its step answers (Section 7.21 of `docs/host-wire-protocol.md`).
+/// What a memory or note write says of the step that makes it: the results that the step answers, each by the id of its
+/// message, its own tool and each tool that this called or whose saved output it read, and the sessions whose reports it
+/// answers (Section 7.21 of `docs/host-wire-protocol.md`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RequestShown {
-    #[serde(deserialize_with = "Option::deserialize")]
-    end: Option<String>,
-    results_behind: Vec<String>,
+pub(crate) struct Answers {
+    results: Vec<String>,
+    tools: Vec<String>,
+    sessions: Vec<String>,
 }
 
-/// Reads the member `request_shown` and holds it to its bounds.
-pub(crate) fn read_shown<'de, D: Deserializer<'de>>(
+/// Reads the member `answers` and holds it to its bounds.
+pub(crate) fn read_answers<'de, D: Deserializer<'de>>(
     member: D,
-) -> Result<Option<RequestShown>, D::Error> {
+) -> Result<Option<Answers>, D::Error> {
     // By itself a struct is read from an array too.
     let member = Value::Object(Deserialize::deserialize(member)?);
-    let shown: RequestShown = serde_json::from_value(member).map_err(D::Error::custom)?;
-    let mut strings = shown.end.iter().chain(&shown.results_behind);
-    let is_bounded = shown.results_behind.len() <= MAX_RESULTS_BEHIND
-        && strings.all(|string| string.len() <= MAX_ENTRY_BYTES);
-    let refused = || D::Error::custom("request_shown is beyond its bounds");
-    is_bounded.then_some(Some(shown)).ok_or_else(refused)
+    let answers: Answers = serde_json::from_value(member).map_err(D::Error::custom)?;
+    let is_bounded = [&answers.results, &answers.tools, &answers.sessions]
+        .iter()
+        .all(|list| {
+            list.len() <= MAX_ANSWERED && list.iter().all(|text| text.len() <= MAX_ENTRY_BYTES)
+        });
+    let refused = || D::Error::custom("answers is beyond its bounds");
+    is_bounded.then_some(Some(answers)).ok_or_else(refused)
 }
 
-/// Whether the step that writes can answer a result of one of `tools`, those that its route lists. A write that names nothing is judged by the newest committed window, whichever request that was of. One that names what its host has `shown` of its own request answers none only where the daemon holds that very end, no result waited there and none of a listed tool stands behind it.
-pub(crate) fn may_answer(
-    meta: &ModuleMeta,
-    tools: &TransientTools,
-    shown: Option<&RequestShown>,
-) -> bool {
-    let Some(shown) = shown else {
-        return step_answers(meta);
-    };
-    meta.shown_end != shown.end.as_deref().map(place_of)
-        || meta.transient_behind.is_some()
-        || shown.results_behind.iter().any(|tool| tools.matches(tool))
-}
-
-/// What the session's state keeps of the end of the window of `request` on a route that lists a tool ([`ModuleMeta::shown_end`]).
-pub(crate) fn shown_end(request: &TransformRequest) -> Option<String> {
-    let tools = &request.transient_tools;
-    if tools.is_empty() {
-        return None;
+impl Answers {
+    /// Whether one of these results is kept out: a listed tool's, one that a pass has withheld, or the report of a subagent whose session waits for the answer to one. What cannot be read counts as one.
+    pub(crate) fn name_one(
+        &self,
+        tools: &TransientTools,
+        store: &MemoryStore,
+        session: &str,
+    ) -> bool {
+        let mids: Vec<_> = self.results.iter().map(String::as_str).collect();
+        let is_one = |at: &BlockIdentity| at.kind_tag == "tool_result" && is_held(at);
+        let known = || store.load_block_identities(session, &mids);
+        self.tools.iter().any(|tool| tools.matches(tool))
+            || (self.sessions.iter()).any(|one| store.load_transient_wait(one).unwrap_or(true))
+            || known().map_or(true, |known| known.values().flatten().any(is_one))
     }
-    let native = request.native_messages.as_deref().unwrap_or_default();
-    let (id, parts) = match native.last() {
-        Some(row) => {
-            let parts = row.get("parts").and_then(Value::as_array);
-            (row_id(row, tools)?, parts.map_or(0, Vec::len))
-        }
-        None => {
-            let last = request.messages.last()?;
-            (Cow::Borrowed(&*last.mid), last.ck.content().len())
-        }
-    };
-    Some(place_of(&format!("{id}#{parts}")))
 }
 
 /// Whether the model made `message`: the daemon's own to-do pair and a harness's own summary are no answers.

@@ -65,7 +65,7 @@ import {
     inTurn,
     type Turn,
 } from "../../shared/notice-turn";
-import { noteRequestShown, RowsSoFar, requestShownOf, rowsShown } from "../../shared/request-shown";
+import { answersOf, noteRequestRead } from "../../shared/request-answers";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -15447,7 +15447,7 @@ describe("rust-mode guidance fetch", () => {
                     if (method === "session.status")
                         return Promise.resolve().then(() => client.status?.(call));
                     if (method === "eidnara_note") {
-                        named.push((call.body as { request_shown?: unknown }).request_shown);
+                        named.push((call.body as { answers?: unknown }).answers);
                         return { result: "Noted." };
                     }
                     if (method !== "memory.capture.next") return { state: "accepted" };
@@ -15692,9 +15692,9 @@ describe("rust-mode guidance fetch", () => {
                 expect([noted(), told().includes(HELD)]).toEqual([1, false]);
             });
 
-            // Rejects a hook that begins the names of a request only for a session that is not held: the note waits for the
-            // answer on the deletion, and the daemon was shown nothing of its request.
-            it("names one unknown result in a note whose request went out while its session was held", async () => {
+            // Rejects a hook that reads a request only for a session that is not held: the note waits for the answer on the
+            // deletion, and the daemon was shown nothing of its request.
+            it("says in a note whose request went out while its session was held what that request held", async () => {
                 const { hook, daemon, note, requests, writes, named } = laterProcess({
                     withholdsResults: true,
                 });
@@ -15704,13 +15704,13 @@ describe("rust-mode guidance fetch", () => {
                 await requests(BACK);
                 const written = writes(BACK);
                 // A newer request that begins while the note waits says nothing of the note's own.
-                noteRequestShown(BACK, rowsShown([{ id: "newer" }], new RowsSoFar()));
+                noteRequestRead(BACK, [{ role: "toolResult", toolName: "vault" }], () => "newer");
                 answer.resolve();
                 expect(await written).toBe("Noted.");
-                expect(named).toEqual([{ end: null, results_behind: [""] }]);
+                expect(named).toEqual([{ results: [], tools: [], sessions: [] }]);
                 const properties = { info: { id: BACK } };
                 await hook.event({ event: { type: "session.deleted", properties } });
-                expect(requestShownOf(BACK)).toBeUndefined();
+                expect(answersOf(BACK)).toBeUndefined();
             });
 
             // Rejects a prompt that is lost to a deletion under way, and a second one beside that.

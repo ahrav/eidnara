@@ -289,13 +289,13 @@ function keptWindow(body: Record<string, unknown>) {
     };
 }
 
-// Rejects an entry that loses the list on the way to the hook, a hook that begins no request, a request that leaves ahead
-// of the hook and keeps what the one before it named, a door that names nothing, and a plugin whose own check of the note's body refuses the member.
+// Rejects an entry that loses the list on the way to the hook, a hook that reads no request, a request that leaves ahead
+// of the hook and keeps what the one before it said, a door that says nothing, and a plugin whose own check of the note's body refuses the member.
 test.each([
     ["a tool is listed", ["vault"], true],
     ["the list cannot be read", "vault", true],
     ["none is listed", [], false],
-])("a memory and a note of OpenCode's model name what the daemon was shown of the request while %s", async (_when, transient_tools, names) => {
+])("a memory and a note of OpenCode's model say which results their step answers while %s", async (_when, transient_tools, names) => {
     const directory = join(root, "project");
     const settings = {
         history_summarizer: { model: "fixture/made" },
@@ -317,7 +317,7 @@ test.each([
                 expect(isModuleCallBodyValid(call.method, body)).toBe(true);
                 // As the wire has it, where a member without a value is none and `null` is one.
                 const sent = JSON.parse(JSON.stringify(body));
-                written.push("request_shown" in sent ? sent.request_shown : "nothing");
+                written.push("answers" in sent ? sent.answers : "nothing");
             }
             if (call.method === "eidnara_note")
                 return { content: [{ type: "text", text: "Noted." }] };
@@ -373,22 +373,20 @@ test.each([
             return written.splice(0);
         };
         await send({}, { messages: [asked] });
-        const whole = names ? { end: "msg_1#1", results_behind: [] } : "nothing";
+        const whole = names ? { results: [], tools: [], sessions: [] } : "nothing";
         expect(await write()).toEqual([whole, whole]);
         isAway = true;
         await send({}, { messages: [asked, answered] });
-        const unshown = names ? { end: "msg_1#1", results_behind: ["vault"] } : "nothing";
+        const unshown = names ? { results: ["msg_2"], tools: ["vault"], sessions: [] } : "nothing";
         expect(await write()).toEqual([unshown, unshown]);
         isAway = false;
         // A request whose session cannot be told, and one whose array is none that the plugin reads.
-        const unread = names ? { end: "msg_2#2", results_behind: [""] } : "nothing";
         const { sessionID: _, ...info } = asked.info;
         for (const messages of [[{ ...asked, info }], new Proxy([asked], {})]) {
             await send({}, { messages: [asked, answered] });
-            const shown = names ? { end: "msg_2#2", results_behind: [] } : "nothing";
-            expect(await write()).toEqual([shown, shown]);
+            expect(await write()).toEqual([unshown, unshown]);
             await send({}, { messages });
-            expect(await write()).toEqual([unread, unread]);
+            expect(await write()).toEqual(["nothing", "nothing"]);
         }
     } finally {
         await (hooks.dispose as () => Promise<void>)();

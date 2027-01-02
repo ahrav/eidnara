@@ -7,7 +7,7 @@ import {
 } from "../../plugin/rust-tool-backends";
 import { MemoryInputError } from "../../shared/kernel-client/anti-memory";
 import { CANDIDATES_PAGE_MAX } from "../../shared/kernel-client/wire";
-import { requestShownOf } from "../../shared/request-shown";
+import { answersOf } from "../../shared/request-answers";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
 import {
     actionList,
@@ -150,7 +150,7 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
         },
         async execute(rawArgs: EidnaraMemoryArgs, toolContext) {
             // Ahead of each wait, in which the user can stop the turn and send the next request.
-            const requestShown = requestShownOf(toolContext.sessionID);
+            const answers = answersOf(toolContext.sessionID);
             try {
                 const parsed = eidnaraMemoryArgsSchema.safeParse(rawArgs);
                 let args = (parsed.success ? parsed.data : rawArgs) as EidnaraMemoryArgs;
@@ -217,7 +217,7 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                     sessionId: toolContext.sessionID,
                     projectRoot,
                 });
-                client.requestShown = requestShown;
+                client.answers = answers;
                 return await executeEidnaraMemory({
                     client,
                     args,

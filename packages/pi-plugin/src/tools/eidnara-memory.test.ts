@@ -17,14 +17,11 @@ import {
 } from "@eidnara/opencode/shared/kernel-client-testing/state-table";
 import { renderMemoryList } from "@eidnara/opencode/shared/memory-list";
 import {
-    forgetRequestShown,
+    answersOf,
+    forgetRequest,
     noteRequestBegun,
-    noteRequestBehind,
-    noteRequestShown,
-    RowsSoFar,
-    requestShownOf,
-    rowsShown,
-} from "@eidnara/opencode/shared/request-shown";
+    noteRequestRead,
+} from "@eidnara/opencode/shared/request-answers";
 import { ASKED_AGAIN } from "@eidnara/opencode/testing/asked-again-table";
 import { WRITABLE_MEMORY_CATEGORIES } from "@eidnara/opencode/tools/eidnara-memory/constants";
 import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
@@ -168,20 +165,19 @@ describe("Pi eidnara_memory create", () => {
     it("names what stood as its call began, whatever request begins behind that", async () => {
         const { execute, transport } = harness();
         noteRequestBegun(SESSION, true);
+        noteRequestRead(SESSION, [{ role: "toolResult", toolName: "vault" }], () => undefined);
         try {
             const written = execute(createArgs("Keep it lit."), "call-names");
             // The user stops the turn, and the next request is read whole.
-            noteRequestShown(SESSION, rowsShown([{ id: "e1" }], new RowsSoFar()));
-            noteRequestBehind(SESSION, [], []);
+            noteRequestBegun(SESSION, true);
+            noteRequestRead(SESSION, [], () => undefined);
             parseResult(await written);
             const commits = transport.calls.filter(({ method }) => method === "kernel.commit");
-            const named = commits.map(
-                ({ body }) => (body as Record<string, unknown>).request_shown,
-            );
-            expect(named).toEqual([{ end: null, results_behind: [""] }]);
-            expect(requestShownOf(SESSION)).toEqual({ end: "e1#0", results_behind: [] });
+            const named = commits.map(({ body }) => (body as Record<string, unknown>).answers);
+            expect(named).toEqual([{ results: [], tools: ["vault"], sessions: [] }]);
+            expect(answersOf(SESSION)).toEqual({ results: [], tools: [], sessions: [] });
         } finally {
-            forgetRequestShown(SESSION);
+            forgetRequest(SESSION);
         }
     });
 

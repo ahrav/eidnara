@@ -16,14 +16,6 @@ import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notic
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
 import { logFact, sessionLog } from "../../shared/logger";
 import type { NamedPerson } from "../../shared/named-person";
-import {
-    noteRequestBehind,
-    noteRequestShown,
-    RowsSoFar,
-    requestShownOf,
-    rowsShown,
-    UNREAD,
-} from "../../shared/request-shown";
 import type { RefusedModels } from "../../shared/summarizer-failure";
 import {
     applyRecipe,
@@ -1014,8 +1006,8 @@ export interface TransformPassPreparation {
  * Each attempt calls, in order: `preflight`, `sessionFlags`, `measure` and `restStart` for the window's end,
  * `readWindow` on the newest slots behind the window and on the window, `idOf` on the window,
  * `contextLimit`, `readWindow` on the slots behind the window, `prepare`, `liveWindow` for every recheck, `validateOutput`, `readWindow` on the
- * slots before the window and `userBytesAt` for the invocation gate, `publicationRejection`, `liveWindow` on the
- * slots behind the window where a tool is listed, and `publish`. A `boundary_unknown` answer starts one more attempt from `preflight`. A failed pass,
+ * slots before the window and `userBytesAt` for the invocation gate, `publicationRejection`, and
+ * `publish`. A `boundary_unknown` answer starts one more attempt from `preflight`. A failed pass,
  * and one whose answer lacks the history, may call `textAhead`, `withTextAhead`, `liveWindow`, `userBytesAt`, `publicationRejection`,
  * and `publish` after `contextLimit` to fail open.
  */
@@ -1052,7 +1044,7 @@ export interface TransformPassSource {
      */
     isRefused?(): boolean;
     /**
-     * Copies the same window from the live host for a recheck, or the slots behind it; `undefined` when the host's
+     * Copies the same window from the live host for a recheck; `undefined` when the host's
      * container, its length from `hostLength`, or its readability changed.
      */
     liveWindow(start: number, end: number, hostLength: number): unknown[] | undefined;
@@ -1856,8 +1848,8 @@ export function createTransformSessionClient(
             }
             return bytes;
         };
-        /** What `count` says. No pass ends for a count, or for a write's names: where the pool has no room, it is `undefined`. */
-        const unlessShort = <T>(count: () => T | undefined): T | undefined => {
+        /** What `count` says. No pass ends for a count: where the pool has no room for one, it is `undefined`. */
+        const unlessShort = (count: () => number | undefined): number | undefined => {
             try {
                 return count();
             } catch (error) {
@@ -2156,12 +2148,6 @@ export function createTransformSessionClient(
             }
         };
         let sentMembers: readonly unknown[] = [];
-        /** What a write can name of `sentMembers`, as they were captured. */
-        let sentRows: ReturnType<typeof rowsShown> = [];
-        const soFar = new RowsSoFar();
-        /** Whether the request can hold more than `sentMembers`. */
-        let goesOn = true;
-        let isAsCaptured = (): boolean => false;
         /** What the last output stood for where it went out again, as the record of a request has it. */
         let servedAs: SentRequest["window"];
         let failOpenSource:
@@ -2727,12 +2713,6 @@ export function createTransformSessionClient(
             // Later reads use the captured window; the live array is only rechecked against it.
             const messages = captured.members;
             sentMembers = messages;
-            if (requestShownOf(sessionId)) sentRows = rowsShown(messages, soFar);
-            goesOn = end < hostLength;
-            isAsCaptured = () => {
-                const live = source.liveWindow(boundaryIndex, end, hostLength);
-                return live !== undefined && capturedMessagesUnchanged(live, captured);
-            };
             const ids = new Set<unknown>();
             for (const message of messages) {
                 const id = source.idOf(message);
@@ -2750,10 +2730,9 @@ export function createTransformSessionClient(
             const recheckCapture = (phase: string): void => {
                 assertCurrentPass();
                 const startedAt = performance.now();
-                const unchanged = isAsCaptured();
+                const live = source.liveWindow(boundaryIndex, end, hostLength);
+                const unchanged = live !== undefined && capturedMessagesUnchanged(live, captured);
                 logStage(sessionId, "prefixGuard", startedAt, timings, `phase=${phase}`);
-                // What the host has put there since goes out unread.
-                goesOn ||= !unchanged;
                 if (!unchanged) throw new PassDeclined(sessionId, "source_changed", phase);
             };
             // The trusted limit is resolved before the first decline a failed pass can fail open from.
@@ -2986,10 +2965,6 @@ export function createTransformSessionClient(
                     toEnd: true,
                 });
             }
-            // The daemon holds this end by now, whether or not the answer goes out. Of a window that it hands through it keeps
-            // nothing.
-            if (isLatest && response.status === "ok" && response.action !== "PASSTHROUGH")
-                noteRequestShown(sessionId, sentRows);
             // A missing or malformed boundary says as little as no answer.
             const nextBoundary = parseBoundary(response.boundary);
             if (nextBoundary === undefined && response.boundary !== undefined)
@@ -3240,20 +3215,11 @@ export function createTransformSessionClient(
                           model: source.askedModel?.(),
                       })
                     : undefined;
-                // Read ahead of the publication, which can write into the host's own array.
-                const isNamed = goesOn && requestShownOf(sessionId) !== undefined;
-                const readRest = () => {
-                    const rest = source.liveWindow(end, hostLength, hostLength);
-                    const { ok } = inspectReferenceableMessages(rest, lease.aloneBytes, 0, false);
-                    return rest && ok ? rowsShown(rest, soFar) : undefined;
-                };
-                const behind = isNamed ? (unlessShort(readRest) ?? UNREAD) : [];
                 // Publication and state promotion are synchronous from here to the lease release.
                 const failure = source.publish(candidate, messages, boundaryIndex, end);
                 if (failure)
                     throw new PassDeclined(sessionId, "publication_failed", failure.detail, "warn");
                 noteServed(invocation, nextBoundary);
-                noteRequestBehind(sessionId, sentRows, behind);
                 const endId = source.idOf(messages.at(-1));
                 // A turn that was stopped while the daemon answered sends nothing.
                 let sentAs: SentRequest["window"];
@@ -3357,9 +3323,6 @@ export function createTransformSessionClient(
             }
             servedFrom = "raw";
             materializeReason = "none";
-            // A tool can have finished during the call, or a message have come in. The last output can have gone into the
-            // array already.
-            if (!hasServedLast && requestShownOf(sessionId)) goesOn ||= !isAsCaptured();
             // Read ahead of the try below with the last output, whose publication can write into the host's own array.
             const lastId =
                 source.requestTokensAt && !source.summarizes
@@ -3411,8 +3374,6 @@ export function createTransformSessionClient(
                 if (!rerun?.absent)
                     markFailure(sessionId, state, error, servedLastApplied, isWithoutMemory);
             }
-            // Behind the last look at the host's array. The request of a pass that a newer one took the place of is over.
-            if (!lease.signal.aborted) noteRequestBehind(sessionId, sentRows, goesOn ? UNREAD : []);
             // The harness sends its own array all the same, of which no more than the first id behind a compaction is told
             // here, or the last output, with what that put in the window's place. Only a turn that is over sends none. Of a
             // call that took the place of this pass `sentUnchanged` tells.

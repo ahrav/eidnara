@@ -4,14 +4,11 @@ import {
     WAKE_PLANE_CAPABILITY,
 } from "@eidnara/opencode/features/context/conditional-notes/wake-plane";
 import {
-    forgetRequestShown,
+    answersOf,
+    forgetRequest,
     noteRequestBegun,
-    noteRequestBehind,
-    noteRequestShown,
-    RowsSoFar,
-    requestShownOf,
-    rowsShown,
-} from "@eidnara/opencode/shared/request-shown";
+    noteRequestRead,
+} from "@eidnara/opencode/shared/request-answers";
 
 import { fakeContext } from "../__tests__/test-utils";
 import type { PiRustNoteToolRequest, PiRustToolBackends } from "../rust-tool-backends";
@@ -77,28 +74,29 @@ describe("Pi eidnara_note", () => {
             limit: undefined,
             offset: undefined,
             noteId: undefined,
-            requestShown: undefined,
+            answers: undefined,
             signal,
         });
     });
 
     it("names what stood as its call began, whatever request begins while it waits", async () => {
         noteRequestBegun(SESSION, true);
-        const before = { end: null, results_behind: [""] };
-        expect(requestShownOf(SESSION)).toEqual(before);
+        noteRequestRead(SESSION, [{ role: "toolResult", toolName: "vault" }], () => undefined);
+        const before = { results: [], tools: ["vault"], sessions: [] };
+        expect(answersOf(SESSION)).toEqual(before);
         __wakePlaneTest.setCatalogProbe(async () => {
-            noteRequestShown(SESSION, rowsShown([{ id: "e1" }], new RowsSoFar()));
-            noteRequestBehind(SESSION, [], []);
+            noteRequestBegun(SESSION, true);
+            noteRequestRead(SESSION, [], () => undefined);
             return [];
         });
         try {
             const { requests, note } = recordingNote("Saved session note #1.");
             const params = { action: "write", content: "body", surface_condition: "later" };
             await callNote({ rustToolBackends: { note }, params });
-            expect(requests.map(({ requestShown }) => requestShown)).toEqual([before]);
-            expect(requestShownOf(SESSION)).toEqual({ end: "e1#0", results_behind: [] });
+            expect(requests.map(({ answers }) => answers)).toEqual([before]);
+            expect(answersOf(SESSION)).toEqual({ results: [], tools: [], sessions: [] });
         } finally {
-            forgetRequestShown(SESSION);
+            forgetRequest(SESSION);
         }
     });
 

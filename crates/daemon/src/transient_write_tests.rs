@@ -1,5 +1,5 @@
 //! A memory or note write of each step in every short history of a session, held against a reference that reads the
-//! documents alone, and the member `request_shown` by which a write names what its host has shown of its request.
+//! documents alone, and the member `answers` by which a write says which results its step answers.
 //!
 //! The reference (README, Configuration; `docs/host-wire-protocol.md`, Sections 7.9 and 7.21): the first step of the
 //! model that ends behind a listed tool's result is the transient answer, a step that broke off is none, and what the
@@ -129,11 +129,18 @@ impl Conversation {
         }
     }
 
-    /// Whether the request may hide a result that waits from a daemon that was `served` so much of it: one waits at the
-    /// end of what it was served, or a listed tool's result stands behind that. Every transient answer is among these.
-    fn may_hide_a_wait(&self, served: Served) -> bool {
-        let (shown, behind) = self.said.split_at(served.map_or(0, |(rows, _)| rows));
-        is_an_answer(shown) || behind.contains(&Said::Resulted { listed: true })
+    /// What a write of the step that answers the request says, as Section 7.21 asks: each result behind the last step that
+    /// ended.
+    fn answers(&self) -> Value {
+        let ended = |said: &Said| *said == Said::Stepped { ended: true };
+        let from = self.said.iter().rposition(ended).map_or(0, |at| at + 1);
+        let results = self.rows[from..]
+            .iter()
+            .filter(|row| row["message"]["toolName"].is_string());
+        let (ids, tools): (Vec<_>, Vec<_>) = results
+            .map(|row| (&row["id"], &row["message"]["toolName"]))
+            .unzip();
+        json!({ "results": ids, "tools": tools, "sessions": [] })
     }
 
     /// Whether Section 7.21 refuses a write that names nothing: the newest window that the daemon committed went to the
@@ -143,62 +150,16 @@ impl Conversation {
     }
 }
 
-/// What a host names with a write of the request that its step answers.
+/// What a host says with a write of the step that makes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Host {
-    /// Nothing, as a host that does not know `request_shown`.
-    NamesNothing,
-    /// The end that it was served last, and each result behind it in the array of the request.
-    NamesEachResult,
-    /// What the plugins' session client keeps from pass to pass ([`Kept`]), where each failed pass had captured the whole
-    /// array. In these histories, where no message changes either, that is the same as what the host above names. A pass
-    /// that fails ahead of its capture leaves one unknown result, so each write of its step is refused: none is here.
-    ReadsAsAPlugin,
+    /// Nothing, as a host that does not know `answers`.
+    SaysNothing,
+    /// Which results the step answers, by its own array.
+    SaysWhatItAnswers,
 }
 
-const HOSTS: [Host; 3] = [
-    Host::NamesNothing,
-    Host::NamesEachResult,
-    Host::ReadsAsAPlugin,
-];
-
-fn end_of(row: &Value) -> String {
-    format!("{}#0", row["id"].as_str().unwrap())
-}
-
-fn tools_of(rows: &[Value]) -> Vec<Value> {
-    let tools = rows.iter().map(|row| &row["message"]["toolName"]);
-    tools.filter(|tool| tool.is_string()).cloned().collect()
-}
-
-/// A model of the two members as a plugin's session client keeps them
-/// (`packages/opencode-plugin/src/shared/request-shown.ts`, which its own tests run): a served window sets the end and
-/// names each result behind it, and one that failed behind its capture leaves the end and is searched for it.
-#[derive(Default)]
-struct Kept {
-    end: Option<String>,
-    behind: Vec<Value>,
-}
-
-impl Kept {
-    fn follow(&mut self, rows: &[Value], window: Served) {
-        self.behind = match window {
-            Some((count, _)) => {
-                self.end = Some(end_of(&rows[count - 1]));
-                tools_of(&rows[count..])
-            }
-            None => {
-                let is_end = |row: &Value| Some(end_of(row)) == self.end;
-                let from = rows.iter().rposition(is_end).map_or(0, |at| at + 1);
-                tools_of(&rows[from..])
-            }
-        };
-    }
-
-    fn member(&self) -> Value {
-        json!({ "end": self.end, "results_behind": self.behind })
-    }
-}
+const HOSTS: [Host; 2] = [Host::SaysNothing, Host::SaysWhatItAnswers];
 
 /// Every history of a session up to its request number `requests`: how each earlier request was shown to the daemon and
 /// the step that answered it, and how the last one is. The array of the first request holds one message, so no window
@@ -260,7 +221,7 @@ fn commit_of(
         "intent": { "producer": "plugin", "operation_key": key, "request_digest": digest, "actor": "assistant", "cause": "made" },
         "tokens": [], "operations": [operation], "source_kind": "assistant", "preview": is_preview });
     if let Some(member) = member {
-        commit["request_shown"] = member.clone();
+        commit["answers"] = member.clone();
     }
     commit
 }
@@ -295,8 +256,8 @@ async fn is_write_refused(
 
 /// The counts of the gate's verdicts over every history of `requests` requests, by the host and by whether the step that
 /// writes is a transient answer. Each beginning of a history is asked once for each host, and each verdict is held
-/// against the reference: for a write that names nothing, Section 7.21's first paragraphs; for one that names what its
-/// host has shown, a refusal exactly where the request may hide a result that waits.
+/// against the reference: for a write that says nothing, Section 7.21's first paragraphs; for one that says what it
+/// answers, a refusal exactly where it is a transient answer or the first paragraphs refuse it.
 async fn verdicts(requests: usize) -> BTreeMap<(Host, bool), Verdicts> {
     let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
     let mut table: BTreeMap<(Host, bool), Verdicts> = BTreeMap::new();
@@ -308,7 +269,7 @@ async fn verdicts(requests: usize) -> BTreeMap<(Host, bool), Verdicts> {
         bound.config = keeping(listed(&[VAULT]));
         handler.bind_route(route, bound);
         let mut conversation = Conversation::begun();
-        let (mut served, mut kept): (Served, Kept) = Default::default();
+        let mut served: Served = None;
         let passes = answered.iter().map(|(pass, step)| (*pass, Some(*step)));
         for (at, (pass, step)) in passes.chain([(last, None)]).enumerate() {
             let rows = &conversation.rows;
@@ -317,26 +278,23 @@ async fn verdicts(requests: usize) -> BTreeMap<(Host, bool), Verdicts> {
                 show(&handler, route, &session, &rows[..count], is_cut).await;
                 served = window;
             }
-            kept.follow(rows, window);
             let begun = (answered[..at].to_vec(), pass);
             if asked.insert(begun.clone()) {
-                let from = served.map_or(0, |(count, _)| count);
-                let end = from.checked_sub(1).map(|last| end_of(&rows[last]));
-                let each = json!({ "end": end, "results_behind": tools_of(&rows[from..]) });
-                let may_hide = conversation.may_hide_a_wait(served);
+                let is_answer = is_an_answer(&conversation.said);
                 let is_refused_unnamed = conversation.waits_in_the_newest_window(served);
                 let mut refused_by = Vec::new();
                 for host in HOSTS {
                     let (member, is_due) = match host {
-                        Host::NamesNothing => (None, is_refused_unnamed),
-                        Host::NamesEachResult => (Some(each.clone()), may_hide),
-                        Host::ReadsAsAPlugin => (Some(kept.member()), may_hide),
+                        Host::SaysNothing => (None, is_refused_unnamed),
+                        Host::SaysWhatItAnswers => (
+                            Some(conversation.answers()),
+                            is_answer || is_refused_unnamed,
+                        ),
                     };
                     let member = member.as_ref();
                     let is_refused =
                         is_write_refused(&handler, route, &session, &project, member).await;
                     assert_eq!(is_refused, is_due, "{host:?} at {begun:?}");
-                    let is_answer = is_an_answer(&conversation.said);
                     let verdicts = table.entry((host, is_answer)).or_default();
                     verdicts.asked += 1;
                     verdicts.refused += usize::from(is_refused);
@@ -354,18 +312,17 @@ async fn verdicts(requests: usize) -> BTreeMap<(Host, bool), Verdicts> {
     table
 }
 
-/// In every history of three requests no transient answer writes where the write names what its host has shown of the
-/// request, whatever the daemon was shown, and at most 18 of the 218 other writes are refused. A write that names nothing
-/// is judged by the newest committed window alone, which takes 60 of the 96. Rejects a daemon that judges a write which
-/// names what was shown by that window, which is of an older request where no pass reached it and ends ahead of the array's
-/// end where it was cut; one that refuses a host which names nothing; and one that takes any write for its member.
+/// In every history of three requests no transient answer writes where the write says what it answers, whatever the daemon
+/// was shown of the request, and a write of another step is refused for no result that the daemon was not shown: 4 of the
+/// 218 are refused, as with a host that says nothing, each for a result that waits in the newest committed window. That
+/// window alone takes 60 of the 96. Rejects a daemon that judges a write by what it was shown where the write says what it
+/// answers, one that refuses for an unseen request alone, and one that takes any write for its member.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown() {
+async fn no_short_history_lets_a_transient_answer_write_where_the_write_says_what_it_answers() {
     let table = verdicts(3).await;
     for (host, answers_refused, others_refused) in [
-        (Host::NamesNothing, 96 - 60, 4),
-        (Host::NamesEachResult, 96, 18),
-        (Host::ReadsAsAPlugin, 96, 18),
+        (Host::SaysNothing, 96 - 60, 4),
+        (Host::SaysWhatItAnswers, 96, 4),
     ] {
         let verdicts = |asked, refused| Verdicts { asked, refused };
         assert_eq!(table[&(host, true)], verdicts(96, answers_refused));
@@ -374,7 +331,7 @@ async fn no_short_history_lets_a_transient_answer_write_where_the_write_names_wh
 }
 
 fn note_of(content: &str, member: &Value) -> Value {
-    json!({ "name": "eidnara_note", "arguments": { "action": "write", "content": content }, "request_shown": member })
+    json!({ "name": "eidnara_note", "arguments": { "action": "write", "content": content }, "answers": member })
 }
 
 /// [`note_of`] as a plugin sends it, under the id of its call.
@@ -409,16 +366,13 @@ async fn the_words_of_a_transient_answers_write_stand_nowhere() {
         };
         let mut conversation = Conversation::begun();
         show(&handler, route, SESSION, &conversation.rows, false).await;
-        let mut kept = Kept::default();
-        kept.follow(&conversation.rows, conversation.window(Pass::Whole));
         conversation.step(Step::CallsListed);
         let window = conversation.window(pass);
         if let Some((count, is_cut)) = window {
             let rows = &conversation.rows[..count];
             show(&handler, route, SESSION, rows, is_cut).await;
         }
-        kept.follow(&conversation.rows, window);
-        let member = kept.member();
+        let member = conversation.answers();
         let nothing_stored = json!({ "op": "retire_decision", "object_id": "no-such" });
         for operation in [create("one", WORDS), create("one", "other"), nothing_stored] {
             assert_eq!(send(commit(operation, &member)).await, refusal());
@@ -430,17 +384,17 @@ async fn the_words_of_a_transient_answers_write_stand_nowhere() {
 
         conversation.step(Step::Says);
         show(&handler, route, SESSION, &conversation.rows, false).await;
-        kept.follow(&conversation.rows, conversation.window(Pass::Whole));
+        let member = conversation.answers();
         for is_replayed in [false, true] {
-            let taken = send(commit(create("one", WORDS), &kept.member())).await;
+            let taken = send(commit(create("one", WORDS), &member)).await;
             assert_eq!(taken["state"]["kind"], "available", "{taken}");
             assert_eq!(taken["receipt"]["replayed"], is_replayed, "{taken}");
         }
         // So is the note, under the id of the call that was refused.
-        let taken = send(keyed_note(WORDS, &kept.member())).await;
+        let taken = send(keyed_note(WORDS, &member)).await;
         let said = taken["content"][0]["text"].as_str().unwrap();
         assert!(said.starts_with("Saved session note"), "{taken}");
-        let replayed = send(keyed_note(WORDS, &kept.member())).await;
+        let replayed = send(keyed_note(WORDS, &member)).await;
         assert_eq!(replayed["content"], taken["content"]);
         assert_eq!(replayed["replayed"], true, "{replayed}");
         let found = found_below(dir.path(), &words);
@@ -466,176 +420,139 @@ async fn both_refuse(handler: &Handler, project: &Path, member: &Value) -> bool 
     is_refused
 }
 
-/// The member holds an end of at most 256 bytes or `null`, and at most 1,024 names of at most 256 bytes each, and
-/// nothing else, on both doors. One that is read is judged: here the daemon holds no end, so it takes a write that names
-/// none and refuses one that names any, and an empty name counts as a listed tool's. Rejects a daemon without one of the
-/// bounds, one that is a byte or a name off, and one that reads another shape as no member and takes the write.
+/// The member holds three lists of at most 1,024 texts of at most 256 bytes each, and nothing else, on both doors. One that
+/// is read is judged: a write is refused for a listed tool's name, and for the name of a result without one. Rejects a
+/// daemon without one of the bounds, one that is a byte or a text off, and one that reads another shape as no member and
+/// takes the write.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_member_beyond_its_bounds_or_of_another_shape_is_invalid() {
-    let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &["vau*"]).await;
     let route = test_route(7);
-    let shown = |end: Value, behind: Value| json!({ "end": end, "results_behind": behind });
+    let says = |results: Value, tools: Value, sessions: Value| json!({ "results": results, "tools": tools, "sessions": sessions });
+    let none = || json!([]);
     // The bound is on bytes, and each of these letters has two.
     let (longest, longer) = ("é".repeat(128), "é".repeat(128) + "x");
-    let error = |answered: PreparedOutcome| match answered {
-        PreparedOutcome::Error { code, .. } => Some(code),
-        _ => None,
-    };
     let judged = [
-        (shown(json!(null), json!([])), false),
-        (shown(json!(null), json!([longest])), false),
-        (shown(json!(null), json!(vec![OTHER; 1_024])), false),
-        (shown(json!(longest), json!([])), true),
-        (shown(json!(null), json!([OTHER, VAULT])), true),
-        (shown(json!(null), json!([""])), true),
+        (says(none(), none(), none()), false),
+        (
+            says(json!([longest]), json!([longest]), json!([longest])),
+            false,
+        ),
+        (
+            says(json!(vec!["m0"; 1_024]), json!(vec![OTHER; 1_024]), none()),
+            false,
+        ),
+        (says(none(), json!([OTHER, VAULT]), none()), true),
+        (says(none(), json!(["tool"]), none()), true),
     ];
     for (member, is_due) in judged {
         let is_refused = both_refuse(&handler, &project, &member).await;
         assert_eq!(is_refused, is_due, "{member}");
     }
-    for member in [
-        shown(json!(longer), json!([])),
-        shown(json!(null), json!([longer])),
-        shown(json!(null), json!(vec![OTHER; 1_025])),
-        shown(json!(7), json!([])),
-        shown(json!(null), json!(OTHER)),
-        shown(json!(null), json!([null])),
-        json!({ "end": null, "results_behind": [], "more": true }),
-        json!({ "end": null }),
-        json!({ "results_behind": [] }),
+    let mut malformed = vec![
+        json!({ "results": [], "tools": [], "sessions": [], "more": true }),
+        json!({ "results": [], "tools": [] }),
+        says(json!(OTHER), none(), none()),
+        says(none(), json!([null]), none()),
         json!({}),
         json!(null),
-        json!("m0#0"),
-        json!([null, []]),
-    ] {
+        json!("m0"),
+        json!([[], [], []]),
+    ];
+    for list in [json!([longer]), json!(vec![OTHER; 1_025])] {
+        malformed.push(says(list.clone(), none(), none()));
+        malformed.push(says(none(), list.clone(), none()));
+        malformed.push(says(none(), none(), list));
+    }
+    for member in malformed {
         let words = create("one", "plain words");
         let commit = commit_of(SESSION, &project, "one", words, false, Some(&member));
         for write in [commit, note_of("plain words", &member)] {
             let answered = Box::pin(handler.dispatch_value(route, write)).await;
-            let code = error(answered);
-            assert_eq!(code.as_deref(), Some("invalid_params"), "{member}");
+            let PreparedOutcome::Error { code, .. } = answered else {
+                panic!("{member} is read");
+            };
+            assert_eq!(code, "invalid_params", "{member}");
         }
     }
 }
 
-/// A write is taken only at the very end that the daemon holds, also where nothing listed stands anywhere, and behind a
-/// reset of the folds the daemon holds none until the next pass. Rejects a daemon that asks only whether both sides have
-/// an end, one that counts the blocks of a native row or nothing without one, one that looks a name up byte for byte, a
-/// reset that keeps the end, and one that judges the user's own mark, an erase or a route without a list by the member.
+/// A write is refused for a result that a pass has withheld under an earlier list, by the id of its message, and not for
+/// another message's. What the write says lets none in beside a result that waits, and says nothing of the user's own mark,
+/// of an erase or on a route without a list. Rejects a daemon that goes by the present list alone, one that takes a write's
+/// word over its own state, and one that judges these three by the member.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_write_is_taken_only_at_the_very_end_that_the_daemon_holds() {
-    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &["vau*"]).await;
-    let shown = |end: Value, behind: Value| json!({ "end": end, "results_behind": behind });
-    let asked = async |cases: &[(Value, Value, bool)]| {
-        for (end, behind, is_due) in cases {
-            let member = shown(end.clone(), behind.clone());
-            let is_refused = both_refuse(&handler, &project, &member).await;
-            assert_eq!(is_refused, *is_due, "{member}");
-        }
-    };
-    let (none, no_end) = (json!([]), json!(null));
-    let rows = [("m0", "ask"), ("m1", "step, call ledger, end")];
-    let window = |count: usize| shown_as("opencode", &rows[..count]);
-    pass(&handler, window(1)).await;
-    asked(&[
-        (json!("m0#1"), none.clone(), false),
-        (json!("m9#1"), none.clone(), true),
-        (json!("m0#0"), none.clone(), true),
-        (no_end.clone(), none.clone(), true),
-    ])
-    .await;
-    pass(&handler, window(2)).await;
-    let held = json!("m1#3");
-    asked(&[
-        (json!("m0#1"), none.clone(), true),
-        (json!("m1#4"), none.clone(), true),
-        (held.clone(), none.clone(), false),
-        (held.clone(), json!([OTHER]), false),
-        (held.clone(), json!([VAULT]), true),
-        (held.clone(), json!(["tool"]), true),
-    ])
-    .await;
+async fn a_write_is_refused_for_what_was_withheld_before_and_lets_itself_in_nowhere() {
+    let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    let route = test_route(7);
+    let says = |id: &str, tool: &str| json!({ "results": [id], "tools": [tool], "sessions": [] });
+    let nothing = json!({ "results": [], "tools": [], "sessions": [] });
+    let mut conversation = Conversation::begun();
+    conversation.step(Step::CallsListed);
+    show(&handler, route, SESSION, &conversation.rows, false).await;
+    assert!(both_refuse(&handler, &project, &nothing).await);
+    conversation.step(Step::Says);
+    show(&handler, route, SESSION, &conversation.rows, false).await;
+    assert!(!both_refuse(&handler, &project, &nothing).await);
+    handler.unbind_route(route);
+    bind(&handler, 7, &project, "pi", &["another"]);
+    for (id, is_due) in [("m2", true), ("m1", false), ("m9", false)] {
+        assert_eq!(
+            both_refuse(&handler, &project, &says(id, VAULT)).await,
+            is_due,
+            "{id}"
+        );
+    }
 
-    let listed_behind = shown(held.clone(), json!([VAULT]));
+    let listed = says("m9", "another");
     let mark = json!({ "op": "disposition", "object_id": "mem-one", "event": "mark_stale" });
     let erase = json!({ "op": "erase_decision", "object_id": "mem-one", "operator_id": "made" });
-    bind(&handler, 8, &project, "opencode", &[]);
+    bind(&handler, 8, &project, "pi", &[]);
     for (at, kind, key, operation) in [
         (8, "assistant", "one", create("one", "plain words")),
         (7, "user", "mark", mark),
         (7, "user", "erase", erase),
     ] {
-        let mut commit = commit_of(
-            SESSION,
-            &project,
-            key,
-            operation,
-            false,
-            Some(&listed_behind),
-        );
+        let mut commit = commit_of(SESSION, &project, key, operation, false, Some(&listed));
         commit["source_kind"] = json!(kind);
         let answer = tool_body(Box::pin(handler.dispatch_value(test_route(at), commit)).await);
         assert_eq!(answer["state"]["kind"], "available", "{key}: {answer}");
     }
-    let version = store.load(SESSION).unwrap().row_version;
-    store.reset_session_for_recomp(SESSION, version).unwrap();
-    asked(&[
-        (held.clone(), none.clone(), true),
-        (no_end, none.clone(), false),
-    ])
-    .await;
-    pass(&handler, window(2)).await;
-    asked(&[(held, none.clone(), false)]).await;
-
-    let text = json!({ "kind": { "type": "text", "text": "ask" } });
-    let said = json!({ "role": "user", "content": [text, text], "meta": { "harness_id": "m0" } });
-    let mut request = owned_turn().request(0, 1_000);
-    request["messages"] = json!([{ "mid": "m0", "ck": said }]);
-    let (handler, _store, _dir, project) = bound(Arc::default(), "daemon-test", &[VAULT]).await;
-    pass(&handler, request).await;
-    // The note tool knows the sessions of the two plugins alone.
-    for (end, is_due) in [("m0#2", false), ("m0#0", true)] {
-        let named = Some(&shown(json!(end), none.clone()));
-        let is_refused = is_write_refused(&handler, test_route(7), SESSION, &project, named).await;
-        assert_eq!(is_refused, is_due, "{end}");
-    }
 }
 
-/// The rows of two hosts beside what the plugins name of them (`request-shown.test.ts` holds the plugins to the same file).
+/// The rows of two hosts beside what the plugins say of the step that answers them (`request-answers.test.ts` holds the
+/// plugins to the same file).
 const PARITY: &str = include_str!(
-    "../../../packages/opencode-plugin/src/shared/__fixtures__/request-shown-parity.json"
+    "../../../packages/opencode-plugin/src/shared/__fixtures__/request-answers-parity.json"
 );
 
-/// A write that names as the plugins do is refused for each result by which the daemon's own walk finds that one waits: a
-/// listed tool's, a script's that called one, a subagent's report, and a read of the file to which one was saved. So it is
-/// where no pass has shown the daemon that result and where a cut one has not. Behind a pass that has, the wait alone
-/// refuses it. The plugins name more than the walk finds, as a report of a subagent that has gone on, and a write beside
-/// that is taken once a pass has shown it. Rejects a plugin that names such a result by its own tool, and a walk that finds
-/// one which they do not name.
+/// A write that says what the plugins say of its step is refused exactly where the daemon's own walk over the same rows finds
+/// that a result waits: a listed tool's, a script's that called one, a subagent's report, a read of the file to which one was
+/// saved, and a file that came with a message. So it is where no pass has shown the daemon the rows, and where one has.
+/// Rejects a plugin that leaves such a result out or names one that is answered.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn what_the_plugins_name_refuses_the_write_of_each_answer_that_the_walk_finds() {
+async fn what_the_plugins_say_refuses_the_write_of_each_answer_that_the_walk_finds_and_no_other() {
     let cases: Vec<Value> = serde_json::from_str(PARITY).unwrap();
-    for kind in ["pi", "opencode"].map(|harness| [true, false].map(|waits| (harness, waits))) {
-        for (harness, waits) in kind {
-            let is_one = |case: &Value| case["harness"] == harness && case["waits"] == waits;
-            assert!(cases.iter().any(is_one), "{harness}, {waits}");
-        }
+    for (harness, waits) in [
+        ("pi", true),
+        ("pi", false),
+        ("opencode", true),
+        ("opencode", false),
+    ] {
+        let is_one = |case: &Value| case["harness"] == harness && case["waits"] == waits;
+        assert!(cases.iter().any(is_one), "{harness}, {waits}");
     }
     for case in &cases {
         let (name, harness) = (&case["name"], case["harness"].as_str().unwrap());
         let waits = case["waits"].as_bool().unwrap();
-        let [shown, behind] = ["shown", "behind"].map(|rows| case[rows].as_array().unwrap());
-        let lists = case["lists"].as_str().unwrap_or(VAULT);
-        let names = case["results_behind"].as_array().unwrap();
-        let is_named = names.iter().any(|name| name == lists || name == "");
-        assert!(is_named || !waits, "{name}");
-        for pass in PASSES {
+        let rows = case["rows"].as_array().unwrap();
+        for is_shown in [false, true] {
             let (handler, store, _dir) = with_a_child(false).await;
             let route = test_route(7);
             let bound = handler.bindings.lock().unwrap().get(&route).cloned();
             let mut bound = bound.unwrap();
             bound.harness = harness.to_owned();
-            bound.config = keeping(listed(&[lists]));
+            bound.config = keeping(listed(&[case["lists"].as_str().unwrap_or(VAULT)]));
             let project = bound.project_root.clone();
             handler.bind_route(route, bound);
             let child = if case["child"] == "gone on" {
@@ -644,74 +561,16 @@ async fn what_the_plugins_name_refuses_the_write_of_each_answer_that_the_walk_fi
                 WAITING
             };
             child_pass(&handler, child).await;
-            let is_whole = pass == Pass::Whole;
-            let rows = if is_whole {
-                [&shown[..], behind].concat()
-            } else {
-                shown.clone()
-            };
-            let mut request = request(harness, &rows, 0, 1_000);
-            request["suffix_follows"] = json!(pass == Pass::Cut);
-            let served = source_capture_tests::pass_on(&handler, route, request).await;
-            settled(&handler).await;
-            assert_eq!(served["status"], "ok", "{name}: {served}");
-            let last = rows.last().unwrap();
-            let id = last.pointer("/info/id").or_else(|| last.get("id")).unwrap();
-            let parts = last["parts"].as_array().map_or(0, Vec::len);
-            let end = format!("{}#{parts}", id.as_str().unwrap());
-            if !is_whole {
-                assert_eq!(case["end"], end, "{name}");
+            if is_shown {
+                let request = request(harness, rows, 0, 1_000);
+                let served = source_capture_tests::pass_on(&handler, route, request).await;
+                settled(&handler).await;
+                assert_eq!(served["status"], "ok", "{name}: {served}");
+                let has_wait = store.load_transient_wait(SESSION).unwrap();
+                assert_eq!(has_wait, waits, "{name}");
             }
-            let meta = store.load(SESSION).unwrap().meta;
-            let held = crate::transient::place_of(&end);
-            assert_eq!(meta.shown_end, Some(held), "{name}, {pass:?}");
-            let has_wait = meta.transient_behind.is_some();
-            assert_eq!(has_wait, is_whole && waits, "{name}, {pass:?}");
-            let named = if is_whole { json!([]) } else { json!(names) };
-            let member = json!({ "end": end, "results_behind": named });
-            let is_refused = both_refuse(&handler, &project, &member).await;
-            let is_due = if is_whole { waits } else { is_named };
-            assert_eq!(is_refused, is_due, "{name}, {pass:?}: {member}");
-        }
-    }
-}
-
-/// The end of a session that another root or another person holds says nothing of a write under the same id: it is judged
-/// as in a session of which the daemon holds none, and that of the root and the person who hold it by the end. Rejects a
-/// daemon that loads the end by the session's id alone.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_end_of_another_roots_or_persons_session_says_nothing_of_a_write() {
-    let (handler, _store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
-    let elsewhere = dir.path().join("elsewhere");
-    std::fs::create_dir(&elsewhere).unwrap();
-    for (route, root, person, session) in [
-        (7, &project, Some("alice"), SESSION),
-        (8, &elsewhere, Some("alice"), SESSION),
-        (9, &project, Some("bob"), SESSION),
-        (10, &elsewhere, Some("alice"), "ses-unused"),
-    ] {
-        let mut bound = binding_with_harness(root.to_str().unwrap(), "pi", session);
-        bound.config = keeping(listed(&[VAULT]));
-        bound.principal = person.map(str::to_owned);
-        handler.bind_route(test_route(route), bound);
-    }
-    let rows = [row("pi", "m0", "ask")];
-    show(&handler, test_route(7), SESSION, &rows, false).await;
-    for (route, root, session, holds) in [
-        (7, &project, SESSION, true),
-        (8, &elsewhere, SESSION, false),
-        (9, &project, SESSION, false),
-        (10, &elsewhere, "ses-unused", false),
-    ] {
-        for (end, is_held) in [(json!("m0#0"), true), (json!(null), false)] {
-            let member = json!({ "end": end, "results_behind": [] });
-            let route = test_route(route);
-            let is_refused = is_write_refused(&handler, route, session, root, Some(&member)).await;
-            assert_eq!(
-                is_refused,
-                is_held != holds,
-                "{session} at {root:?}: {member}"
-            );
+            let is_refused = both_refuse(&handler, &project, &case["answers"]).await;
+            assert_eq!(is_refused, waits, "{harness}: {name}, shown: {is_shown}");
         }
     }
 }

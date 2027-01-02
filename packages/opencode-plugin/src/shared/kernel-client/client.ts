@@ -12,7 +12,7 @@ import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } fr
 import { startRefusalOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import type { NamedPerson } from "../named-person";
-import { type RequestShown, requestShownOf } from "../request-shown";
+import { type Answers, answersOf } from "../request-answers";
 import { stableStringify } from "../stable-json";
 import {
     cancelled,
@@ -432,11 +432,11 @@ function isSnapshotDiverged(state: MemoryState): boolean {
 export class KernelClient {
     private readonly options: KernelClientOptions;
     /**
-     * What each commit and preview names of the request that its step answers: what stood as the client was made, unless a
+     * What each commit and preview says of the results that its step answers: what stood as the client was made, unless a
      * tool that waited ahead of that sets what stood as its call began. A client is made for one call of a tool: two that
-     * shared it would each name what the later one has set.
+     * shared it would each say what the later one has set.
      */
-    requestShown: RequestShown | undefined;
+    answers: Answers | undefined;
     private readonly transport: KernelTransport;
     /** Whether memory is on for the session's project. */
     readonly enabled: boolean;
@@ -475,7 +475,7 @@ export class KernelClient {
         this.tokens = options.tokens ?? new TokenCache();
         this.defaultDeadlineMs = options.defaultDeadlineMs ?? DEFAULT_DEADLINE_MS;
         this.clock = options.clock;
-        this.requestShown = requestShownOf(options.sessionId);
+        this.answers = answersOf(options.sessionId);
         this.options = { ...options, tokens: this.tokens };
     }
 
@@ -861,7 +861,7 @@ export class KernelClient {
             operations: args.operations,
             source_kind: sourceKind,
             ...(preview ? { preview: true } : {}),
-            request_shown: this.requestShown,
+            answers: this.answers,
             ...(args.assertedSourceClass === undefined
                 ? {}
                 : { asserted_source_class: args.assertedSourceClass }),
