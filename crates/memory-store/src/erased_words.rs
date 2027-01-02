@@ -2,9 +2,12 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use context_core::redaction::{blanked_redaction_tokens, contains_redaction_token};
+use context_core::redaction::{
+    blanked_redaction_tokens, contains_redaction_token, redact_durable_text,
+};
 use serde_json::Value;
-use unicode_normalization::char::{decompose_canonical, is_combining_mark};
+use sha2::{Digest as _, Sha256};
+use unicode_normalization::{UnicodeNormalization as _, char::is_combining_mark};
 
 use crate::MAX_DURABLE_TEXT_BYTES;
 
@@ -32,11 +35,12 @@ fn is_unspaced(letter: char) -> bool {
 /// The words of `text`: what `number` says of each, and its place. Two words are one where they differ by case or by the
 /// Unicode form of an accent. A marker that the secret scanner wrote is no word. With `escapes`, the text is read as the
 /// inside of a JSON string.
-fn words(
-    text: &str,
-    escapes: bool,
-    mut number: impl FnMut(&str) -> usize,
-) -> (Vec<usize>, Vec<Place>) {
+fn words(text: &str, escapes: bool, mut of: impl FnMut(&str) -> usize) -> (Vec<usize>, Vec<Place>) {
+    // Two spellings of one letter can have its accents in another order.
+    let mut number = |word: &str| match word.is_ascii() {
+        true => of(word),
+        false => of(&word.nfd().collect::<String>()),
+    };
     let (mut numbers, mut places) = (Vec::new(), Vec::<Place>::new());
     let (mut word, mut goes_on, mut is_apart) = (String::new(), false, true);
     let unmarked = blanked_redaction_tokens(text);
@@ -46,7 +50,7 @@ fn words(
         if let Some(place) = places.last_mut().filter(|_| !is_apart)
             && is_combining_mark(character)
         {
-            decompose_canonical(character, |part| word.push(part));
+            word.push(character);
             rest = behind;
             place.until = text.len() - rest.len();
             continue;
@@ -82,7 +86,7 @@ fn words(
                 match lower {
                     'ς' => word.push('σ'),
                     'ß' => word.push_str("ss"),
-                    lower => decompose_canonical(lower, |part| word.push(part)),
+                    lower => word.push(lower),
                 }
             }
         }
@@ -107,10 +111,14 @@ fn read(text: &str, escapes: bool) -> Option<(char, &str)> {
         return Some(reference(named).unwrap_or(('&', named)));
     }
     if first == '\\' && escapes {
-        let code = behind.strip_prefix('u').and_then(|code| code.get(..4));
-        if let Some(code) = code.and_then(|code| u32::from_str_radix(code, 16).ok()) {
-            // Half of a pair stands for no letter that a word could hold alone.
-            return Some((char::from_u32(code).unwrap_or(' '), &behind[5..]));
+        // A character past the first 65,536 is written as a pair.
+        for length in [12, 6] {
+            let escape = text.get(..length).filter(|it| it.starts_with("\\u"));
+            let read = escape.and_then(|it| serde_json::from_str(&format!("\"{it}\"")).ok());
+            let read: String = read.unwrap_or_default();
+            if let (Some(one), 1) = (read.chars().next(), read.chars().count()) {
+                return Some((one, &text[length..]));
+            }
         }
         if let Some(rest) = behind.strip_prefix(['"', '\\', '/', 'b', 'f', 'n', 'r', 't']) {
             return Some(('\n', rest));
@@ -151,20 +159,46 @@ const ENOUGH_IN_A_ROW: usize = 8;
 const ENOUGH_LETTERS: usize = 24;
 
 /// Where a run of words counts as a place of the text that it is of.
-#[derive(Clone, Copy)]
 struct Counts {
     /// Only where it stands alone between line breaks or punctuation.
     alone: bool,
-    /// Only where what it stands in breaks off behind it. The run lacks the last words of a short text, and where others stand
-    /// in their place, as another number, it is another statement.
-    broken_off: bool,
+    /// Only where what it stands in breaks off behind it, at its end or within one of these words, which stand there in the
+    /// texts. The run lacks the last words of a short text, and where others stand in their place, as another number, it is
+    /// another statement. A run that is whole by itself has none.
+    broken_off: Option<Vec<usize>>,
+}
+
+/// What stands ahead of the digest of a word in a [`sealed`] text.
+const SEAL: &str = "sealedword";
+
+fn digest(word: &str) -> String {
+    format!("{:x}", Sha256::digest(word))
+}
+
+/// `text` with the digest of each word in the place of a secret that the scanner of today finds in it. So the words can be
+/// looked for, and the store keeps none of them.
+pub fn sealed(text: &str) -> String {
+    let (mut sealed, mut kept) = (String::new(), 0);
+    for secret in redact_durable_text(text).detections {
+        let until = secret.offset + secret.length;
+        sealed += &text[kept..secret.offset];
+        words(&text[secret.offset..until], false, |word| {
+            sealed.extend([" ", SEAL, &digest(word), " "]);
+            0
+        });
+        kept = until;
+    }
+    sealed + &text[kept..]
 }
 
 /// What is looked for of the texts of an erased memory, by its words alone: case, punctuation, line breaks and character
 /// references do not tell two places apart.
 pub struct ErasedWords {
-    /// A number for each word of the texts.
+    /// A number for each word of the texts, and for a [`sealed`] one by its digest.
     known: HashMap<String, usize>,
+    /// The words by their numbers.
+    spelled: Vec<String>,
+    is_sealed: bool,
     runs: HashMap<Box<[usize]>, Counts>,
     /// How many words the runs have.
     lengths: BTreeSet<usize>,
@@ -176,10 +210,17 @@ impl ErasedWords {
     pub fn new(texts: &str) -> serde_json::Result<Self> {
         let texts: Vec<String> = serde_json::from_str(texts)?;
         let (mut known, mut runs) = (HashMap::new(), HashMap::<Box<[usize]>, Counts>::new());
+        let (mut spelled, mut is_sealed) = (Vec::new(), false);
         for text in texts {
             let (numbers, places) = words(&text, false, |word| {
-                let next = known.len();
-                *known.entry(word.to_owned()).or_insert(next)
+                let sealed = word.strip_prefix(SEAL).filter(|digest| digest.len() == 64);
+                is_sealed |= sealed.is_some();
+                *known
+                    .entry(sealed.unwrap_or(word).to_owned())
+                    .or_insert_with(|| {
+                        spelled.push(word.to_owned());
+                        spelled.len() - 1
+                    })
             });
             // Where each word begins that the text itself sets apart, and the end of the last.
             let apart = (0..places.len()).filter(|at| places[*at].is_apart);
@@ -201,19 +242,25 @@ impl ErasedWords {
             let found = (least..=most).flat_map(|run| apart.windows(run + 1));
             for at in found {
                 let (from, until) = (at[0], at[at.len() - 1]);
-                let broken_off = run < ENOUGH_IN_A_ROW && until < numbers.len();
+                let behind = numbers.get(until).filter(|_| run < ENOUGH_IN_A_ROW);
                 for run in numbers[from..until].windows(ENOUGH_LETTERS.min(until - from)) {
-                    let counts = runs
-                        .entry(run.into())
-                        .or_insert(Counts { alone, broken_off });
+                    let counts = runs.entry(run.into()).or_insert(Counts {
+                        alone,
+                        broken_off: Some(Vec::new()),
+                    });
                     counts.alone &= alone;
-                    counts.broken_off &= broken_off;
+                    match behind {
+                        Some(next) => counts.broken_off.iter_mut().for_each(|it| it.push(*next)),
+                        None => counts.broken_off = None,
+                    }
                 }
             }
         }
         let lengths = runs.keys().map(|run| run.len()).collect();
         Ok(Self {
             known,
+            spelled,
+            is_sealed,
             runs,
             lengths,
         })
@@ -245,8 +292,9 @@ impl ErasedWords {
         Some(if fits { cut } else { cut_for("") })
     }
 
-    /// The JSON text `json` with each of its strings [`Self::cut`]. A string without a blank is a name, as an id, a key or a
-    /// state, and stays: what reads the row would not know another.
+    /// The JSON text `json` with each of its strings [`Self::cut`], and one that is a JSON text itself in the same way. A string
+    /// without a blank is a name, as an id, a key or a state, and stays: what reads the row would not know another. One in a
+    /// script without blanks is a text.
     pub fn cut_json(&self, json: &str) -> Option<String> {
         let Ok(mut value) = serde_json::from_str(json) else {
             return self.cut(json);
@@ -256,10 +304,10 @@ impl ErasedWords {
 
     /// [`Self::cut_json`] of a value. Answers whether anything was found.
     pub fn cut_value(&self, value: &mut Value) -> bool {
-        let is_part = |byte: u8| byte.is_ascii_alphanumeric() || b"_-.:/#@+=".contains(&byte);
+        let is_of_a_name = |letter: char| !letter.is_whitespace() && !is_unspaced(letter);
         match value {
-            Value::String(name) if name.bytes().all(is_part) => false,
-            Value::String(text) => self.cut(text).map(|cut| *text = cut).is_some(),
+            Value::String(name) if name.chars().all(is_of_a_name) => false,
+            Value::String(text) => self.cut_json(text).map(|cut| *text = cut).is_some(),
             Value::Array(items) => {
                 (items.iter_mut()).fold(false, |cut, item| self.cut_value(item) | cut)
             }
@@ -272,7 +320,12 @@ impl ErasedWords {
 
     /// Where the runs stand in `text`.
     fn places(&self, text: &str, escapes: bool) -> Vec<(usize, usize)> {
-        let number = |word: &str| self.known.get(word).copied().unwrap_or(usize::MAX);
+        let number = |word: &str| {
+            let known = self.known.get(word);
+            let sealed = || self.known.get(&digest(word));
+            let known = known.or_else(|| self.is_sealed.then(sealed).flatten());
+            known.copied().unwrap_or(usize::MAX)
+        };
         let (numbers, words) = words(text, escapes, number);
         let breaks_line = |one: char| {
             matches!(
@@ -280,9 +333,14 @@ impl ErasedWords {
                 '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
             )
         };
-        let ends = |gap: &str| {
-            gap.chars()
-                .any(|one| breaks_line(one) || !one.is_whitespace() && one != ',')
+        let ends = |mut gap: &str| {
+            while let Some((one, behind)) = read(gap, escapes) {
+                if breaks_line(one) || !one.is_whitespace() && one != ',' {
+                    return true;
+                }
+                gap = behind;
+            }
+            false
         };
         let is_alone = |from: usize, end: usize| {
             (from == 0 || ends(&text[words[from - 1].until..words[from].from]))
@@ -290,13 +348,19 @@ impl ErasedWords {
         };
         let is_cut_short =
             |at: usize| text[at..].starts_with(['…', '⋯']) || text[at..].starts_with("...");
-        // At its end, or in the word behind it.
-        let breaks_off = |end: usize| {
-            let behind = words[end - 1].until;
-            let blank = text[behind..].len() - text[behind..].trim_start().len();
-            end == words.len() && text[behind..].trim().is_empty()
-                || is_cut_short(behind + blank)
-                || words.get(end).is_some_and(|next| is_cut_short(next.until))
+        // At its end, or within a word that stands behind it in the texts.
+        let breaks_off = |end: usize, behind: &[usize]| {
+            let rest = &text[words[end - 1].until..];
+            let is_begun = |next: &Place| {
+                let begun = self::words(&text[next.from..next.until], escapes, |begun| {
+                    let goes_on = |next: &&usize| self.spelled[**next].starts_with(begun);
+                    behind.iter().filter(goes_on).count()
+                });
+                is_cut_short(next.until) && begun.0 != [0]
+            };
+            rest.trim().is_empty()
+                || is_cut_short(text.len() - rest.trim_start().len())
+                || words.get(end).is_some_and(is_begun)
         };
         let (mut places, mut until) = (Vec::new(), 0);
         for from in 0..words.len() {
@@ -316,7 +380,8 @@ impl ErasedWords {
                     let counts = self.runs.get(&numbers[from..*end]);
                     counts.is_some_and(|counts| {
                         (!counts.alone || is_alone(from, *end))
-                            && (!counts.broken_off || breaks_off(*end))
+                            && (counts.broken_off.as_ref())
+                                .is_none_or(|behind| breaks_off(*end, behind))
                     })
                 });
             places.extend(found.map(|end| (words[from].from, words[end - 1].until)));
@@ -344,6 +409,8 @@ mod tests {
             "暂存环境的部署端口是四三二一",
             "Ärger im Büro bei Öl",
             "große Straße ist zu",
+            "Kai la\u{327}\u{301}g ein Schiff",
+            "𠀋𠀌𠀍",
         ];
         for (text, expected) in [
             ("Use <port> 4321 daily.", Some("[redacted:operator].")),
@@ -394,6 +461,20 @@ mod tests {
                 Some("viel [redacted:operator]"),
             ),
             ("DIE GROSSE STRASSE IST ZU", Some("DIE [redacted:operator]")),
+            // Two accents on one letter, in either order.
+            (
+                "am Kai la\u{301}\u{327}g ein Schiff",
+                Some("am [redacted:operator]"),
+            ),
+            (
+                "am Kai la\u{327}\u{301}g ein Schiff",
+                Some("am [redacted:operator]"),
+            ),
+            // A letter past the first 65,536 is two escapes of JSON.
+            (
+                r#"{"said":"\ud840\udc0b\ud840\udc0c\ud840\udc0d"}"#,
+                Some(r#"{"said":"[redacted:operator]"}"#),
+            ),
         ] {
             assert_eq!(cut(&texts, text).as_deref(), expected, "{text}");
         }
@@ -422,6 +503,29 @@ mod tests {
         assert_eq!(found.as_deref(), Some("So: [redacted:operator], he said."));
     }
 
+    /// What an erase stores to look for holds none of a secret that the scanner finds, and the secret is found with the words
+    /// beside it all the same, also by itself. Rejects a stored text with the secret in it, a search that leaves the secret
+    /// behind the words of its sentence, and one that takes another secret for it.
+    #[test]
+    fn a_secret_is_looked_for_by_its_digest() {
+        let secret = ["AKIA", "Q7RSTUVW", "XYZ23456"].concat();
+        let said = format!("The staging key is {secret} for now.");
+        let sealed = sealed(&said);
+        assert!(!sealed.contains("Q7RSTUVW") && sealed.starts_with("The staging key is "));
+        let found = cut(
+            &[&sealed],
+            &format!("They say: the staging key is {secret}, for now!"),
+        );
+        assert_eq!(found.as_deref(), Some("They say: [redacted:operator]!"));
+        let other = ["AKIA", "Z7RSTUVW", "XYZ23456"].concat();
+        let another = format!("They say: the staging key is {other} for now.");
+        assert_eq!(cut(&[&sealed], &another), None);
+        let label = super::sealed(&format!("Key: {secret}"));
+        let found = cut(&[&label], &format!("I set key={secret} there"));
+        assert_eq!(found.as_deref(), Some("I set [redacted:operator] there"));
+        assert_eq!(super::sealed("No secret."), "No secret.");
+    }
+
     /// Of six words five in a row are enough, and of a long text eight, so a quotation without its first word and a prompt's
     /// line that ends early are found. Where other words stand in the place of a short text's last ones, it is another
     /// statement. What is found side by side leaves one marker. Rejects a search for the whole text, and one that takes the
@@ -435,7 +539,10 @@ mod tests {
             expected
         );
         assert_eq!(cut(&port, "They say deploy port is 4321 now."), None);
-        assert_eq!(cut(&port, "The staging deploy port is 9876."), None);
+        for another in ["9876.", "9876...", "9876…"] {
+            let another = format!("The staging deploy port is {another}");
+            assert_eq!(cut(&port, &another), None, "{another}");
+        }
         for (text, expected) in [
             ("The staging deploy port is", "[redacted:operator]"),
             (
@@ -495,6 +602,8 @@ mod tests {
             ("Use tabs to switch between panes.", None),
             ("They use tabs.", None),
             ("Use tabs, then save.", None),
+            ("Please&nbsp;use tabs.", None),
+            ("Done&#10;use tabs.", Some("Done&#10;[redacted:operator].")),
             (
                 "Rules:\rUse tabs\rNext",
                 Some("Rules:\r[redacted:operator]\rNext"),
@@ -518,6 +627,12 @@ mod tests {
         let named = ErasedWords::new(r#"["idle"]"#).unwrap();
         let state = r#"{"state":"idle","text":"Idle. Go."}"#;
         let cut = r#"{"state":"idle","text":"[redacted:operator]. Go."}"#;
+        assert_eq!(named.cut_json(state).as_deref(), Some(cut));
+        // A JSON text within one, whose names stay too, and a name with a letter of another script.
+        let named = ErasedWords::new(r#"["lines","café"]"#).unwrap();
+        let state =
+            r#"{"inventory":"{\"lines\":[1],\"text\":\"Two lines: lines.\"}","owner":"café"}"#;
+        let cut = r#"{"inventory":"{\"lines\":[1],\"text\":\"Two lines: [redacted:operator].\"}","owner":"café"}"#;
         assert_eq!(named.cut_json(state).as_deref(), Some(cut));
         assert_eq!(
             erased.cut("a new port 4321 now").as_deref(),

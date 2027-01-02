@@ -143,8 +143,8 @@ pub struct FlatBlock {
     /// The result of a transient tool of the route, one that brings what such a result held, or a block of a transient answer or of a harness's own summary ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
     #[serde(skip_serializing)]
     pub(crate) transient: bool,
-    /// An operator's erase took the text of the block's row, since it held words of an erased memory. What the summarizer, a
-    /// selection and a row are given of it is the mark of that alone. Set where a fold is made, by the store's rows.
+    /// An operator's erase took the text of the block's row, since it held words of an erased memory. What the summarizer is
+    /// given of it is the mark of that alone. Set where a fold is made, by the store's rows.
     #[serde(skip_serializing)]
     pub(crate) erased: bool,
     /// Whether the block is transient as one of a harness's own summary. Its role does not say so: Pi's stands under the user's.
@@ -194,7 +194,7 @@ impl FlatBlock {
 
     /// The digest that a row keeps of the block's content: its SHA-256 in hex, or the fixed word of a transient one.
     pub(crate) fn kept_digest(&self) -> String {
-        if self.transient || self.erased {
+        if self.transient {
             TRANSIENT_DIGEST.to_owned()
         } else {
             fingerprint_digest(&self.content_hash)

@@ -1183,12 +1183,7 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
             let kind = error.kind();
             format!("the erase was applied, and its line was not printed: {kind}")
         })?;
-        // Whatever the member says, it is there for an answer whose `done` is not the whole of it.
-        let unsearched = match answer.get("session_history") {
-            Some(_) => ERASED_EARLIER,
-            None => "",
-        };
-        Ok((step_behind(&answer), unsearched))
+        Ok((step_behind(&answer), of_sessions(&answer)))
     })();
     let (status, line) = match done {
         Ok((None, unsearched)) => (0, format!("{ERASE_DONE}{unsearched}")),
@@ -1204,6 +1199,18 @@ const ERASE_PENDING: &str = "the memory's text is replaced in the store, and wha
 
 /// What follows either where the answer says that no session was searched.
 const ERASED_EARLIER: &str = ". This memory was erased by an earlier release. The sessions of this project were not searched, and a copy of its text can remain there until you delete them.";
+
+/// What follows where the answer says something of the sessions that this command does not know.
+const UNKNOWN_HISTORY: &str = ". The line above says something of this project's sessions, as its session_history, that this command does not know.";
+
+/// What the command says behind the line of an erase, where the answer tells of the project's sessions.
+fn of_sessions(answer: &serde_json::Value) -> &'static str {
+    match answer.get("session_history") {
+        None => "",
+        Some(said) if said == "not_searched" => ERASED_EARLIER,
+        Some(_) => UNKNOWN_HISTORY,
+    }
+}
 
 /// The operator's next step by the `cause` of an answer that is not `done`; `None` where it is.
 fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
@@ -4188,6 +4195,16 @@ mod tests {
             assert_eq!(step_behind(&answer), Some(step), "{cause}");
         }
         let done = serde_json::json!({"state": "done", "joined": []});
+        assert_eq!(of_sessions(&done), "");
+        // A later build can say more of the sessions than this one knows, and no command says the contrary of it.
+        for (said, line) in [
+            ("not_searched", ERASED_EARLIER),
+            ("searched", UNKNOWN_HISTORY),
+        ] {
+            let answer =
+                serde_json::json!({"state": "done", "joined": [], "session_history": said});
+            assert_eq!(of_sessions(&answer), line, "{said}");
+        }
         assert_eq!(step_behind(&done), None);
     }
 
