@@ -48570,6 +48570,53 @@ mod tests {
         }
     }
 
+    /// A session in Japanese has summaries in Japanese, and a question about them is asked in Japanese. Such text puts
+    /// no space between two words, so a summary's clause is one word, and neither a question without spaces nor its
+    /// words with spaces between them are words of a summary: the first is no part of it, and each of the second is
+    /// a part of a longer word there. One word alone is found, as the whole query inside a longer word. The search of
+    /// the memories reads such a question by the pairs of its neighbouring letters, and this one does not yet.
+    #[tokio::test(flavor = "current_thread")]
+    #[ignore = "fails: the search of a session's summaries by words reads a run of Japanese letters as one word (outside seat h722); cargo test --locked -p daemon --lib -- --ignored facade_eidnara_search_finds_a_japanese_summary_by_the_words_of_a_question"]
+    async fn facade_eidnara_search_finds_a_japanese_summary_by_the_words_of_a_question() {
+        let producer = Arc::new(ProducerState::default());
+        let resolver =
+            FakeSessionResolver::with(&[("token", FakeResolve::Hit("session".to_string()))]);
+        let (handler, store, _dir, _project) =
+            handler_with_store_and_resolver(producer, default_test_config(), resolver);
+        handler.bind_route(test_route(7), binding("/repo", "token"));
+        store
+            .replace_history_segments(
+                "session",
+                &[StoredHistorySegment {
+                    sequence: 1,
+                    start_message: 1,
+                    end_message: 12,
+                    start_message_id: "m1#0".into(),
+                    end_message_id: "m12#0".into(),
+                    title: "エクスポート".into(),
+                    content: "ユーザーはレポートをParquetファイルで受け取りたい。".into(),
+                    ..Default::default()
+                }],
+            )
+            .unwrap();
+        let ask = |query: &'static str| {
+            let handler = &handler;
+            async move {
+                let arguments = json!({ "query": query, "match": "words" });
+                let text = tool_text(call_facade(handler, "eidnara_search", arguments).await);
+                serde_json::from_str::<Value>(&text).unwrap()
+            }
+        };
+        // The whole query stands inside the summary's one long word.
+        assert_eq!(ask("レポート").await[0]["id"], 1);
+        // Two words of the summary, and a question that holds both.
+        for question in ["レポート ファイル", "レポートはどのファイルになりましたか"]
+        {
+            let hits = ask(question).await;
+            assert_eq!(hits[0]["id"], 1, "{question}: {hits}");
+        }
+    }
+
     /// The host takes a session id with a blank at its end for another one than without it.
     #[tokio::test(flavor = "current_thread")]
     async fn facade_eidnara_search_reads_the_session_whose_id_the_route_was_bound_with() {
