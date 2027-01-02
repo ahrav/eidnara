@@ -28,7 +28,7 @@ No other request, and no `web-name` and no `helper-ended` request: no site outsi
 
 **The branch.** `eid-outside/eid-1/outside-h713-usability`, cut from `41390cbc65`, pushed; no pull request. It holds the script `packages/e2e-tests/scripts/reading-fails.ts`, the test `packages/e2e-tests/tests/misquoted-correction-pi.test.ts` with its line in the mode manifest, the two prototypes (65 and 181 lines, with their tests, the wire document and one README sentence), and the records under `outside/h713/`. The same records stand under `~/research/outside/h713/` of this host.
 
-**Checks run on the branch's head.** `cargo fmt --check`; `cargo clippy --locked -p memory-store -p daemon --all-targets -- -D warnings`; the three Rust tests that the prototypes extend and the store's 135 tests of the capture queue; typecheck, lint and tests of the OpenCode plugin (8,366 pass), the Pi plugin (1,923 pass) and the command line (1,113 pass); `bun test ./scripts` (308 pass); the manifest's validation; the e2e test of the seat (3 pass). Not run: the workspace's whole Rust tests, the e2e lanes, the release checks.
+**Checks run on the branch's head.** `cargo fmt --check`; `cargo clippy --locked -p memory-store -p daemon --all-targets -- -D warnings`; the three Rust tests that the prototypes extend and the store's 135 tests of the capture queue; typecheck, lint and tests of the OpenCode plugin (8,366 pass), the Pi plugin (1,923 pass) and the command line (1,113 pass); `bun test ./scripts` (308 pass); the manifest's validation; the e2e test of the seat (3 pass). The daemon's whole lib tests: 5,478 passed and 10 failed at the head, 5,477 and 11 in a second run, and 5,477 and 11 at the tip `41390cbc65` in a tree of its own, the same eleven watchdog tests of shutdown, cancellation and a chain walk, each of which passes by itself; the prototypes add none. The store's whole lib tests: 458 passed. The two `standing-rules` e2e tests of Pi and OpenCode: 7 and 7 pass. Not run: the other crates' tests, the other e2e lanes, the release checks.
 
 **Decisions of mine, each with its reason.**
 
@@ -50,5 +50,6 @@ No other request, and no `web-name` and no `helper-ended` request: no site outsi
 - `eidnara doctor` under `host.connection_file` reads no queue ("Daemon storage is not checked for an explicit connection").
 - The ranked search's own words in the waiting minutes on an installed build: the fixture daemon has no search files, so that cell is the store's row alone.
 - A real model's rate of misquotation and of refused answers on typed corrections: no run of mine can show it.
+- Outside this seat's lens: the daemon's lib tests in a whole run on this host fail eleven watchdog tests at the tip (`cargo test --locked -p daemon --lib`: 5,477 passed, 11 failed, one run), and each of the ten that I ran again passes by itself.
 
 **What a pass of these runs leaves unestablished.** One run a cell, a debug build, a scripted reader that answers in milliseconds; one project, no `principal`; a correction typed as a plain sentence of its own. The six hours' rest came in 11 of 11 cells that reached three refused answers.
