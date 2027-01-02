@@ -8042,8 +8042,7 @@ impl HandlerCore {
                 request.summarizer_run = Some(&summarizer_run);
                 request.usage_scope = usage_scope.as_ref();
                 request.provider_timeouts = provider_timeouts;
-                request.host_runs =
-                    Some(&*host_runs).filter(|_| firing.placeholder_output.is_none());
+                request.host_runs = firing.placeholder_output.is_none().then_some(&*host_runs);
                 run_history_summarizer_firing(&mut *producer, request).await
             }
             Err(err) => {
