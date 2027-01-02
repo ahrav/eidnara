@@ -12,8 +12,46 @@ pub(super) const VAULT: &str = "vault";
 /// Listed by its beginning.
 const LEDGER: &str = "mcp__made__ledger";
 
+/// Names the tool that each route of [`default_test_config`] lists in this process.
+const LISTED_RUN: &str = "EIDNARA_TEST_LISTED_TOOL";
+
+/// The list of [`default_test_config`]: empty, but where [`LISTED_RUN`] names a tool.
+pub(super) fn listed_in_this_run() -> TransientTools {
+    std::env::var(LISTED_RUN).map_or_else(|_| TransientTools::default(), |tool| listed(&[&tool]))
+}
+
 pub(super) fn listed(names: &[&str]) -> TransientTools {
     TransientTools::read(Some(&json!({ "retention": { "transient_tools": names } }))).unwrap()
+}
+
+/// What a session's state is answered with goes by no list: the suites of the refusal by name, of a contract host and of three
+/// methods of a session hold once more, in a process in which each of their routes lists a tool. It rejects a look for transient
+/// answers that answers ahead of the refusal. The one test that is left out offers an assistant's words, which wait for a pass
+/// where a tool is listed, and a contract host sends none.
+#[test]
+fn the_suites_of_a_sessions_state_hold_where_each_route_lists_a_tool() {
+    if std::env::var_os(LISTED_RUN).is_some() {
+        return;
+    }
+    let suites = [
+        "tests::unknown_shape_tests::",
+        "tests::contract_host_capture_tests::",
+        "tests::session_status_",
+        "tests::session_recomp_",
+        "tests::session_flush_",
+    ];
+    let left_out = "a_message_of_the_assistant_never_becomes_the_users_statement";
+    let ran = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(suites)
+        .args(["--test-threads=1", "--skip", left_out])
+        .env(LISTED_RUN, VAULT)
+        .output()
+        .unwrap();
+    let told = String::from_utf8_lossy(&ran.stdout);
+    assert!(ran.status.success(), "{told}");
+    for suite in suites {
+        assert!(told.contains(&format!("test {suite}")), "{suite}: {told}");
+    }
 }
 
 /// Every consent under which a result is kept is on.
@@ -2585,7 +2623,7 @@ fn logged_script_turn() -> Turn {
 async fn the_log_names_each_path_once_for_a_route() {
     use std::io::{BufRead, Write};
     if std::env::var_os(LOG_CHILD).is_some() {
-        let (mut handler, _store, dir, project) =
+        let (mut handler, store, dir, project) =
             handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
         let home = dir.path().join("home");
         std::fs::create_dir_all(home.join("eidnara")).unwrap();
@@ -2612,6 +2650,15 @@ async fn the_log_names_each_path_once_for_a_route() {
                 settled(&handler).await;
             }
         }
+        let a_text = "UPDATE cache_state SET meta=json_set(meta,'$.newest_live_ordinal',?1), row_version=row_version+1";
+        let changed = store.with_fenced_conn_for_test(|conn| conn.execute(a_text, [RETOLD[1]]));
+        assert_eq!(changed.unwrap(), 1);
+        call_facade(
+            &handler,
+            "eidnara_note",
+            json!({ "action": "write", "content": "made" }),
+        )
+        .await;
         // The process stays until its parent has read this line: an exit drops what the writer has still queued. Where the
         // writer has dropped the line, the parent waits for the end of the process.
         std::thread::spawn(|| {
@@ -2671,6 +2718,9 @@ async fn the_log_names_each_path_once_for_a_route() {
         let told = lines.iter().filter(|told| told.ends_with(&line)).count();
         assert_eq!(told, 2, "{path}: {log}");
     }
+    // A row that holds a text in the place of a number is told by the kind of its error.
+    let unread = "a session state that cannot be read: serde: a stored ModuleMeta does not decode: Data error";
+    assert!(log.contains(unread) && !log.contains(RETOLD[1]), "{log}");
 }
 
 /// What a harness's own summary says in the tests below: the words of a result of [`pi_turn`] and of [`opencode_turn`], the
@@ -5745,12 +5795,13 @@ async fn what_a_pass_has_withheld_stays_out_behind_an_empty_list() {
     }
 }
 
-/// A state of the session that does not decode can hide that an answer is awaited. So behind an emptied list nothing is made of
-/// the window of such a pass, no source and no fact, also of an answer that no stored row tells of. A walk that goes by the
-/// stored rows alone keeps the failed command of that answer.
+/// A state of the session that does not decode can hide that an answer is awaited. So nothing is made of the window of such a
+/// pass, no source and no fact, also of an answer that no stored row tells of, behind an emptied list and under one that names
+/// tools. A walk that goes by the stored rows alone keeps the failed command of that answer.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_state_that_does_not_decode_gives_out_nothing_that_was_withheld() {
-    for is_native in [false, true] {
+    let both = &[VAULT, LEDGER][..];
+    for (is_native, tools) in [(false, &[][..]), (true, &[]), (false, both), (true, both)] {
         let turn = pi_turn();
         let (handler, store, dir, project) = handler_for(&turn, &[VAULT, LEDGER], is_native).await;
         pass_over(&handler, &turn, &turn.rows).await;
@@ -5758,7 +5809,7 @@ async fn a_state_that_does_not_decode_gives_out_nothing_that_was_withheld() {
         let changed = store.with_fenced_conn_for_test(|conn| conn.execute(foreign, []));
         assert_eq!(changed.unwrap(), 1);
         assert!(store.load_meta(SESSION).is_err());
-        bind_list(&handler, &turn, &project, &[], is_native);
+        bind_list(&handler, &turn, &project, tools, is_native);
         // The window behind the harness's compaction holds an answer that no pass has shown, to a result that is gone. The
         // state alone tells of that, so nothing of the window is taken.
         let mut compacted = turn.request(0, 1_000);

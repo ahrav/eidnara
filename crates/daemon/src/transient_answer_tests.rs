@@ -2380,8 +2380,17 @@ async fn an_answer_in_a_bare_text_stays_withheld_once_its_result_has_left_the_wi
     }
 }
 
+/// Gives the stored state of the session a shape of its own, which this build does not decode.
+fn make_unread(store: &MemoryStore) {
+    let foreign = "UPDATE cache_state SET meta=json_set(meta,'$.last_render_config',5), row_version=row_version+1 WHERE session_id=?1";
+    let changed = store.with_fenced_conn_for_test(|conn| conn.execute(foreign, [SESSION]));
+    assert_eq!(changed.unwrap(), 1);
+    assert!(store.load_meta(SESSION).is_err());
+}
+
 /// Neither a reset of the session's folds nor a conversation that goes on under a new key takes from the daemon which
-/// message is an answer. A daemon that knows it by the rows of the folds alone keeps it once its result has left the window.
+/// message is an answer, also where the earlier conversation's state cannot be read. A daemon that knows it by the rows of the
+/// folds alone keeps it once its result has left the window.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
     let needles = needles("pi");
@@ -2392,11 +2401,13 @@ async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
         &[row("pi", "u2", "ask")],
     ]
     .concat();
-    for (is_moved, is_reset, seen) in [
-        (false, true, 5),
-        (true, false, 5),
-        (true, false, 3),
-        (true, true, 3),
+    for (is_moved, is_reset, is_unread, seen) in [
+        (false, true, false, 5),
+        (true, false, false, 5),
+        (true, false, false, 3),
+        (true, true, false, 3),
+        (true, false, true, 5),
+        (true, false, true, 3),
     ] {
         let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
         pass(&handler, request("pi", &rows[..seen], 0, 1_000)).await;
@@ -2414,6 +2425,9 @@ async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
             let version = store.load(SESSION).unwrap().row_version;
             store.reset_session_for_recomp(SESSION, version).unwrap();
         }
+        if is_unread {
+            make_unread(&store);
+        }
         let served = pass(&handler, later).await;
         assert_ne!(served["action"], "PASSTHROUGH", "{served}");
         let found = found_below(dir.path(), &needles);
@@ -2430,6 +2444,99 @@ async fn an_answer_stays_withheld_behind_a_reset_and_under_a_new_key() {
             assert_eq!(found_below(dir.path(), &needles), BTreeSet::new(), "{seen}");
         }
     }
+}
+
+/// The state that cannot be read alone told which message the answer comes behind, and the person has said something behind the
+/// result that a pass has shown. So the answer that no pass has shown is withheld wherever it stands: while the descent waits
+/// for a build that knows the state, where there is none, and where the harness folds. A daemon that takes the lost wait for
+/// one whose place has left the window lets go of it, since the window shows a message that it knows. With an empty list each
+/// of the three keeps the answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_that_an_unread_conversation_waits_for_is_withheld_behind_a_known_message() {
+    let needles = needles("pi");
+    let rows = turn("pi");
+    let between = row("pi", "u9", "ask");
+    let mut summary = row("pi", "s1", "ask");
+    summary["message"]["content"] =
+        json!("This session is being continued from a previous conversation.\n\nSummary:\nmade");
+    for (is_native, first, is_pending) in [
+        (false, &summary, true),
+        (false, &row("pi", "s1", "ask"), false),
+        (true, &summary, false),
+    ] {
+        for tools in [&[VAULT][..], &[]] {
+            let case = format!("native: {is_native}, pending: {is_pending}, {tools:?}");
+            let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+            let bind = |session: &str, tools: &[&str]| {
+                let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", session);
+                bound.config = keeping(listed(tools));
+                if is_native {
+                    bound.config.model_chain.clear();
+                }
+                handler.bind_route(test_route(7), bound);
+            };
+            bind(SESSION, &[VAULT]);
+            let seen = [&rows[..3], std::slice::from_ref(&between)].concat();
+            pass(&handler, request("pi", &seen, 0, 1_000)).await;
+            make_unread(&store);
+            bind("moved", tools);
+            let kept = [
+                &[first.clone(), between.clone()],
+                &rows[3..5],
+                &[row("pi", "u2", "ask")],
+            ]
+            .concat();
+            let mut later = request("pi", &kept, 0, 1_000);
+            later["session_id"] = json!("moved");
+            later["lineage_switched"] = json!(true);
+            later["compaction_observed"] = json!(true);
+            later["prior_conversation_key"] = json!(SESSION);
+            (later["descent_edge_id"], later["new_epoch"]) = (json!(1), json!(1));
+            for _ in 0..2 {
+                let served = pass(&handler, later.clone()).await;
+                let action = &served["action"];
+                assert_eq!(action == "PASSTHROUGH", is_pending, "{case}: {action}");
+            }
+            let found = found_below(dir.path(), &needles);
+            assert_eq!(found.is_empty(), !tools.is_empty(), "{case}: {found:#?}");
+        }
+    }
+}
+
+/// A `session.delete` waits for no pass, so it can take the row that hid which message is an answer behind the pass's look at
+/// it. The pass fails all the same. One that goes on finds a session that is new, and stores the answer as any other message.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pass_whose_state_was_unread_stores_nothing_behind_its_deletion() {
+    let (handler, store, dir, _project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    let window = request("pi", &turn("pi")[..5], 0, 1_000);
+    pass(&handler, window.clone()).await;
+    make_unread(&store);
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let submitted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut asked = Box::pin(handler.dispatch_value_for_test_gated(
+        test_route(7),
+        window,
+        Arc::clone(&gate),
+        Arc::clone(&submitted),
+    ));
+    let deletes = async {
+        while submitted.load(Ordering::SeqCst) == 0 {
+            tokio::task::yield_now().await;
+        }
+        let delete = json!({ "method": "session.delete", "session_id": SESSION });
+        let deleted = handler.dispatch_value(test_route(7), delete).await;
+        assert_eq!(tool_body(deleted)["ok"], true);
+        assert!(store.load(SESSION).unwrap().row_version.is_none());
+        gate.add_permits(1);
+    };
+    let answer = tokio::select! {
+        answer = &mut asked => answer,
+        () = deletes => asked.await,
+    };
+    let (code, message) = error_frame(answer);
+    assert_eq!(code, "transform_failed", "{message}");
+    settled(&handler).await;
+    assert_eq!(found_below(dir.path(), &needles("pi")), BTreeSet::new());
 }
 
 /// A list of tasks that the harness hands over by itself can be an argument of a transient answer, and no pass has shown its

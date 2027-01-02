@@ -11503,25 +11503,12 @@ impl HandlerCore {
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let withholds = !parsed.transient_tools.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
-        // A state that does not decode is refused by the transform, with its own code. It can hide that an answer is awaited, so no source and no fact is made of the window beside that.
-        let is_unknown = parsed.transient_tools.is_empty()
-            && matches!(pass_load, Err(MemoryStoreError::Serde(_)));
-        if withholds && !is_unknown {
-            let answers = pass_load.as_ref().map_err(ToString::to_string);
-            let answers = answers.and_then(|meta| {
-                TransientAnswers::in_window(&store, &parsed, meta)
-                    .map_err(|error| error.to_string())
-            });
-            parsed.transient_answers = match answers {
-                Ok(answers) => answers,
-                Err(message) => {
-                    return PreparedOutcome::Error {
-                        code: "transform_failed".to_owned(),
-                        message,
-                    };
-                }
-            };
-        }
+        // A look that fails is answered by `start_transform_pass`. It can have missed that an answer is awaited, so no source and no fact is made of the window beside that.
+        let pass_load = pass_load.and_then(|meta| {
+            parsed.transient_answers = TransientAnswers::in_window(&store, &parsed, &meta)?;
+            Ok(meta)
+        });
+        let is_unread = pass_load.is_err();
         let permit = match self.acquire_unit_permit().await {
             Ok(permit) => permit,
             Err(outcome) => return outcome,
@@ -11556,13 +11543,13 @@ impl HandlerCore {
         };
         // A command result the window holds is recorded when it reports a
         // failure, off the reply's path as the capture checkpoint is.
-        if !is_unknown && let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
+        if !is_unread && let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
             self.spawn_tracked_task(checkpoint.run());
         }
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.
         // A source stands under the project, where a review model reads it on another person's route and can make it a statement of the project, so a route that names its person offers none.
         let consents = binding.principal.is_none()
-            && !is_unknown
+            && !is_unread
             && source_capture::consents(
                 &binding.config,
                 parsed.is_subagent,
@@ -12039,6 +12026,17 @@ impl HandlerCore {
             }
             return Err(window_refusal(&parsed, error));
         }
+        // A state of an unknown shape is refused by its name above. Behind that no pass runs over a window whose transient answers could not be looked for, also where the row that hid them is gone by now. With no list a state that does not decode is the transform's to refuse: a session that begins anew behind it withholds nothing.
+        let pass_load = match pass_load {
+            Err(error)
+                if !(parsed.transient_tools.is_empty()
+                    && matches!(error, MemoryStoreError::Serde(_))) =>
+            {
+                let receipt = PassReceipt::owed(&store, &parsed.session_id, now_ms());
+                return Err(self.reject_transform(&receipt, &parsed, error.into()));
+            }
+            pass_load => pass_load,
+        };
         let route_project_root = binding.project_root.to_string_lossy().to_string();
         let project_path = Self::authority_project_path(&store, &route_project_root, "memories")?;
         let note_project_path = Self::authority_project_path(&store, &route_project_root, "notes")?;
@@ -34176,7 +34174,7 @@ mod tests {
             memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
-            transient_tools: Default::default(),
+            transient_tools: transient_tests::listed_in_this_run(),
             verifier_enabled: false,
             memory_reviewer: crate::config::MemoryReviewerConfig::default(),
             statement_reading: crate::config::StatementReadingConfig::default(),

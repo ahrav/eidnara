@@ -1,6 +1,8 @@
 use super::fold_authority_handler_tests::native_config;
+use super::transient_tests::listed;
 use super::*;
 use crate::transform::tests::comp;
+use crate::transient::TransientTools;
 
 const FOREIGN_TEXT: &str = "words that a newer build froze";
 
@@ -102,13 +104,27 @@ fn stored_rows(store: &MemoryStore) -> Vec<(String, Vec<String>)> {
 
 /// A handler whose store holds the session as `road` needs it, and the request that takes the road.
 fn on(road: &Road, foreign: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Value) {
+    on_a_route_that_lists(listed(&[]), road, foreign)
+}
+
+/// A list that names a tool, and one that cannot be read, beside the empty one.
+fn lists() -> [TransientTools; 3] {
+    [listed(&[]), listed(&["vault"]), TransientTools::every()]
+}
+
+fn on_a_route_that_lists(
+    tools: TransientTools,
+    road: &Road,
+    foreign: bool,
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Value) {
     let (handler, store, dir, project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let mut bound = binding(project.to_str().unwrap(), "ses");
     if road.native {
-        let mut bound = binding(project.to_str().unwrap(), "ses");
         bound.config = native_config();
-        handler.bind_route(test_route(7), bound);
     }
+    bound.config.transient_tools = tools;
+    handler.bind_route(test_route(7), bound);
     let covered = if road.boundary.is_empty() {
         json!({})
     } else {
@@ -312,6 +328,13 @@ roads! {
 
 /// A session with no fold of its own whose request goes on from the conversation `prior`.
 fn descending(foreign: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Value) {
+    descending_on_a_route_that_lists(listed(&[]), foreign)
+}
+
+fn descending_on_a_route_that_lists(
+    tools: TransientTools,
+    foreign: bool,
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, Value) {
     let road = Road {
         boundary: "",
         folds: vec![comp(1, 1, 1, "s1", "history of ses")],
@@ -319,7 +342,7 @@ fn descending(foreign: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, V
         body: switched(),
         ..Road::default()
     };
-    on(&road, foreign)
+    on_a_route_that_lists(tools, &road, foreign)
 }
 
 fn plant_conversation(store: &MemoryStore, session: &str, foreign: bool, meta: Value) {
@@ -413,10 +436,13 @@ async fn a_descent_from_a_conversation_of_an_unknown_shape_is_left_for_a_build_t
         &[("prior", UNDECODABLE_META), ("between", FOREIGN_UNIT)],
         &[("prior", UNDECODABLE_META), ("between", NO_ORDINAL)],
     ];
-    for damages in cases {
-        let case = format!("{damages:?}");
+    for (damages, tools) in cases
+        .into_iter()
+        .flat_map(|case| lists().map(|tools| (case, tools)))
+    {
+        let case = format!("{damages:?}, {tools:?}");
         let two_edges = damages.len() == 2;
-        let (handler, store, _dir, mut body) = descending(false);
+        let (handler, store, _dir, mut body) = descending_on_a_route_that_lists(tools, false);
         plant_conversation(&store, "prior", false, json!({}));
         if two_edges {
             plant_between(&store, false, &mut body);
@@ -478,8 +504,11 @@ async fn a_descent_is_left_pending_on_a_row_whose_text_is_no_utf_8() {
         "core_state = replace(core_state, 'stored m1', CAST(x'ff' AS TEXT))",
         "meta = replace(meta, 'cfg0', CAST(x'ff' AS TEXT))",
     ] {
-        for two_edges in [false, true] {
-            let (handler, store, _dir, mut body) = descending(false);
+        for (two_edges, tools) in [false, true]
+            .into_iter()
+            .flat_map(|edges| lists().map(|tools| (edges, tools)))
+        {
+            let (handler, store, _dir, mut body) = descending_on_a_route_that_lists(tools, false);
             plant_conversation(&store, "prior", false, json!({}));
             if two_edges {
                 plant_between(&store, false, &mut body);
@@ -610,11 +639,14 @@ async fn a_unit_that_is_told_by_no_known_key_is_of_an_unknown_shape() {
             )],
         ),
     ];
-    for (meta, damages) in cases {
+    for ((meta, damages), tools) in cases
+        .iter()
+        .flat_map(|case| lists().map(|tools| (case, tools)))
+    {
         let mut road = changing_authority();
         road.meta = meta.unwrap_or(&road.meta).clone();
-        let (handler, store, _dir, body) = on(&road, false);
-        for done in damages {
+        let (handler, store, _dir, body) = on_a_route_that_lists(tools, &road, false);
+        for done in *damages {
             damage(&store, "ses", *done);
         }
         owe_a_side_channel_item(&store);
@@ -710,5 +742,129 @@ async fn a_change_of_fold_authority_resets_a_known_shape_that_is_no_valid_set() 
         call_transform_request(&handler, body).await;
         let reset = last_recut(&store);
         assert!(reset.starts_with("fold authority reset"), "{known:?}");
+    }
+}
+
+/// A newer build can write the rows of the session's messages in a shape of its own too. The look for transient answers reads
+/// them ahead of the pass, and a daemon that answers by that look tells the person of a failed pass.
+#[tokio::test(flavor = "current_thread")]
+async fn an_unknown_shape_is_refused_by_its_name_beside_rows_of_messages_that_do_not_decode() {
+    for tools in lists() {
+        let (handler, store, _dir, body) =
+            on_a_route_that_lists(tools, &changing_authority(), true);
+        plant_identities(&store, r#"[{"kind_tag":{"of-a-newer-build":1}}]"#);
+        refuses(&handler, &store, body).await;
+    }
+}
+
+fn plant_identities(store: &MemoryStore, identities: &str) {
+    let row = ["ses", "m2", identities];
+    let insert = "INSERT INTO block_identities (session_id, mid, identities) VALUES (?1, ?2, ?3)";
+    let planted = store.with_fenced_conn_for_test(|tx| tx.execute(insert, row));
+    assert_eq!(planted.unwrap(), 1);
+}
+
+const STORED_WORDS: &str = "amber lantern folds seven quiet maps";
+
+/// A text stands where this build reads a number, a member of a set or an object. A pass is refused with the kind of the error,
+/// whatever the route lists, and no answer, no trace and no other call on the session tells the text. serde's own message
+/// quotes it.
+#[tokio::test(flavor = "current_thread")]
+async fn no_answer_quotes_what_a_row_that_does_not_decode_holds() {
+    let known = r#""newest_live_ordinal":3"#;
+    let of_meta: &str = format!(r#""newest_live_ordinal":"{STORED_WORDS}""#).leak();
+    let of_core: &str = format!(r#""durability_class":"{STORED_WORDS}""#).leak();
+    for done in [
+        ("meta", known, of_meta),
+        ("core_state", r#""durability_class":"lineage""#, of_core),
+        ("identities", "", ""),
+    ] {
+        for tools in lists() {
+            let (handler, store, _dir, body) =
+                on_a_route_that_lists(tools, &Road::default(), false);
+            if done.0 == "identities" {
+                plant_identities(&store, &format!(r#"["{STORED_WORDS}"]"#));
+            } else {
+                damage(&store, "ses", done);
+            }
+            let before = stored_rows(&store);
+            let (code, message) = error_frame(call_transform_outcome(&handler, body).await);
+            assert_eq!(code, "transform_failed", "{done:?}: {message}");
+            assert!(message.contains("does not decode: Data error"), "{message}");
+            let trace = store.load_pass_trace("ses").unwrap().unwrap();
+            assert_eq!((trace.receive_count, trace.reject_count), (1, 1));
+            let named = trace.last_reject_error.unwrap();
+            assert!(!format!("{message} {named}").contains(STORED_WORDS));
+            assert_eq!(changed(&before, &store), [], "{done:?}");
+            assert_eq!(unsupported_sessions(&handler.health().await), 0);
+            for (method, more) in [
+                ("session.status", json!({})),
+                ("session.recomp", json!({ "command_id": "c1" })),
+                ("session.wrapup", json!({ "command_id": "c2" })),
+                ("session.flush", json!({ "command_id": "c3" })),
+                (
+                    "todo_state.set",
+                    json!({ "state_json": "[]", "owner_message_id": "m2" }),
+                ),
+                (
+                    "state_sync",
+                    json!({ "shadow_generation": 0, "expected_shadow_seq": 1 }),
+                ),
+                ("transform.boundary", json!({})),
+            ] {
+                let call = merged(json!({ "method": method, "session_id": "ses" }), &more);
+                let answer = match handler.dispatch_value(test_route(7), call).await {
+                    PreparedOutcome::Error { code, message } => format!("{code}: {message}"),
+                    PreparedOutcome::Response(answer) => {
+                        String::from_utf8(answer.to_vec()).unwrap()
+                    }
+                    other => panic!("{method}: {other:?}"),
+                };
+                assert!(!answer.contains(STORED_WORDS), "{method}: {answer}");
+            }
+        }
+    }
+}
+
+/// A pass that descends from nothing reads no stored state, so with an empty list it is handed through over a row that does not
+/// decode. A route that lists a tool refuses it: the window can hold an answer that the row alone told of. A row that the store
+/// cannot read at all refuses it on each route.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_that_descends_from_nothing_goes_by_the_list_over_a_row_that_does_not_decode() {
+    let of_a_subagent = merged(switched(), &json!({ "is_subagent": true }));
+    let malformed = merged(switched(), &json!({ "descent_edge_id": 0 }));
+    for over in [of_a_subagent, malformed] {
+        for (at, tools) in lists().into_iter().enumerate() {
+            for (change, with_no_list) in [
+                ("replace(meta, '\"cfg0\"', '7')", "PASSTHROUGH"),
+                (
+                    "replace(meta, 'cfg0', CAST(x'ff' AS TEXT))",
+                    "transform_failed",
+                ),
+            ] {
+                let road = Road {
+                    body: over.clone(),
+                    ..Road::default()
+                };
+                let (handler, store, _dir, body) =
+                    on_a_route_that_lists(tools.clone(), &road, false);
+                let sql = format!("UPDATE cache_state SET meta = {change}");
+                let changed = store.with_fenced_conn_for_test(|tx| tx.execute(&sql, []));
+                assert_eq!(changed.unwrap(), 1);
+                let told = match call_transform_outcome(&handler, body).await {
+                    PreparedOutcome::Response(bytes) => {
+                        let served: Value = serde_json::from_slice(&bytes).unwrap();
+                        served["action"].as_str().unwrap().to_owned()
+                    }
+                    refused => error_frame(refused).0,
+                };
+                let expected = if at == 0 {
+                    with_no_list
+                } else {
+                    "transform_failed"
+                };
+                assert_eq!(told, expected, "{over}, list {at}, {change}");
+            }
+        }
     }
 }

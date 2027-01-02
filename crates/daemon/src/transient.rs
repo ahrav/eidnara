@@ -625,7 +625,11 @@ impl TransientAnswers {
                     known.entry(mid).or_insert(stored);
                 }
                 if meta.last_committed_pass_at_ms == 0 && taken_over.is_none() {
-                    let earlier = store.load_meta(earlier)?;
+                    // One whose state cannot be read counts as one that waits, as a subagent's does below.
+                    let earlier = store.load_meta(earlier).unwrap_or_else(|_| ModuleMeta {
+                        transient_behind: Some(BEHIND_NOBODY_KNOWS_WHAT.to_owned()),
+                        ..ModuleMeta::default()
+                    });
                     taken_over = Some(earlier).filter(|meta| meta.transient_behind.is_some());
                 }
             }
@@ -821,6 +825,9 @@ impl<'a> LastWindow<'a> {
         known: &BTreeMap<String, Vec<BlockIdentity>>,
     ) -> Option<usize> {
         let behind = self.waits_behind?;
+        if behind == BEHIND_NOBODY_KNOWS_WHAT {
+            return Some(0);
+        }
         let is_last = |message: &Arc<IngressMessage>| place_of(&message.mid) == behind;
         if let Some(at) = messages.iter().rposition(is_last) {
             return Some(at + 1);
@@ -860,6 +867,9 @@ pub(crate) fn place_of(mid: &str) -> String {
 
 /// Stands behind the place in the session's state where later messages followed the window. The answer is among them, or the user's next words are.
 const SUFFIX_FOLLOWS: char = '+';
+
+/// The place of a wait that a state which cannot be read may hold. The answer can be the first of any window then, also where a pass has shown a message ahead of it.
+const BEHIND_NOBODY_KNOWS_WHAT: &str = "";
 
 /// What the session's state keeps of the wait that `answers` leave ([`ModuleMeta::transient_behind`]).
 pub(crate) fn stored_wait(answers: &TransientAnswers, suffix_follows: bool) -> Option<String> {
