@@ -1829,15 +1829,17 @@ this: its session file holds the newest summaries and keeps every message.
    out of OpenCode or refuses your configuration file, or while Eidnara's data directory lies on a disk that is not
    mounted. Eidnara keeps a note of each session in OpenCode's database, from each start with Eidnara on and ahead of
    each request of the session. The next start with Eidnara on finds which of these sessions are gone. While that
-   database cannot be read, nothing that waits is read for memory. To be sure of a deletion, make it while Eidnara is
-   on, since one that nobody noted can be missed:
+   database is there and cannot be read, no more of what waits is read for memory; one that is missing or of another
+   form holds nothing back. To be sure of a deletion, make it while Eidnara is on, since one that nobody noted can be
+   missed:
 
    - Eidnara has no note of the session, as where this release had not started with Eidnara on while the session was
      there, or where the database has another form than that of OpenCode 1.19.6. So it is too where OpenCode keeps its
      sessions in another file than `opencode.db`, as a build of your own does, and `OPENCODE_DB` does not name it.
    - You brought the session back under its id, as by an import.
    - You moved OpenCode's database in that time, removed it or put a copy in its place.
-   - The session ran in a folder below its checkout's root, and the disk of that checkout is not mounted at that start.
+   - The session ran in a folder below its checkout's root, and nothing tells that root at that start: the checkout's disk
+     is not mounted, or its `.git` is gone and its folder is not.
    - Eidnara has noted the session in another database of OpenCode's too, as in a copy, and that file still stands.
    - Another session has an earlier time in the database than in its note. That is so behind an older copy of the
      database, an import of an older export, or a clock that was set back. Then no session that is missing counts as

@@ -169,6 +169,6 @@ export function goneSessions(client: NotingClient): (HeldSession & { owner: stri
             });
         const deleted = older.length > 0 ? [] : missed.filter(({ id }) => !isElsewhere(id));
         return deleted.map((session) => ({ ...session, owner }));
-    });
+    }, true);
     return gone ?? [];
 }

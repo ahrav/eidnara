@@ -580,6 +580,25 @@ describe("a session that was not deleted", () => {
         },
     );
 
+    // Rejects a hold that the read of one row lifts, as ahead of a call, while the look itself still fails.
+    test.skipIf(isRoot)("keeps what waits unread until a whole look succeeds", async () => {
+        spyOn(log, "warn").mockImplementation(() => {});
+        openCode(adds("ses_kept"));
+        const running = aProcess();
+        note(running, "ses_kept");
+        const notes = join(getEidnaraStorageDir(), "sessions");
+        chmodSync(notes, 0o300);
+        try {
+            await resendDeletions(running);
+            note(running, "ses_kept");
+            expect(isDeletionOpen(running, at("code"))).toBe(true);
+        } finally {
+            chmodSync(notes, 0o700);
+        }
+        await resendDeletions(running);
+        expect(isDeletionOpen(running, at("code"))).toBe(false);
+    });
+
     // Rejects a failed look that reads as one which found nothing: what a deleted session said could then be read. And a
     // hold for a database of another release, which would keep back for good what is typed.
     test("keeps what waits unread while the database cannot be read, and not for one of another form or none", async () => {

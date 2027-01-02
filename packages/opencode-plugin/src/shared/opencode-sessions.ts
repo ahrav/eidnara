@@ -47,16 +47,19 @@ export function warnOnce(words: string, error: unknown): void {
 
 let isUnread = false;
 
-/** Whether the last look at the database failed in a way that can pass. Until a later one succeeds, nothing says whether a
+/** Whether the last look for deleted sessions failed in a way that can pass. Until a later one succeeds, nothing says whether a
  * session was deleted whose messages wait. */
 export const areSessionsUnread = (): boolean => isUnread;
 
 /** What `read` makes of OpenCode's database, and `undefined` where there is none, or it cannot be read or has another form:
- * that says nothing of any session. One that is not there can be named otherwise, so a later look finds none either. */
-export function readHeldSessions<T>(read: (held: HeldSessions) => T): T | undefined {
+ * that says nothing of any session. One that is not there can be named otherwise, so a later look finds none either. Only
+ * a whole look, as `isLook` says, tells {@link areSessionsUnread}: one row can be read where that fails. */
+export function readHeldSessions<T>(
+    read: (held: HeldSessions) => T,
+    isLook = false,
+): T | undefined {
     try {
-        isUnread = false;
-        return withReadOnlySessionDb((db, opened) => {
+        const result = withReadOnlySessionDb((db, opened) => {
             // The rows come from the file that was opened, and its name can lead to another one by now.
             const path = realpathSync(opened.path);
             const { dev, ino } = statSync(path, { bigint: true });
@@ -76,11 +79,13 @@ export function readHeldSessions<T>(read: (held: HeldSessions) => T): T | undefi
                     Boolean(db.prepare("SELECT 1 FROM message WHERE session_id = ?").get(id)),
             });
         });
+        if (isLook) isUnread = false;
+        return result;
     } catch (error) {
         const isAbsent = isRecord(error) && ["ENOENT", "ENOTDIR"].includes(String(error.code));
         const isOfAnotherForm =
             error instanceof AnotherForm || /no such (table|column)/.test(String(error));
-        isUnread = !isAbsent && !isOfAnotherForm;
+        if (isLook) isUnread = !isAbsent && !isOfAnotherForm;
         warnOnce("whether a session was deleted while Eidnara was away cannot be told:", error);
         return undefined;
     }
