@@ -2664,8 +2664,7 @@ async fn a_null_pass_without_fold_authority_is_served_whole_and_keeps_the_stored
     }
 }
 
-/// Registers an answer that differs from the rule that a declined pass changes no session state
-/// (`docs/host-wire-protocol.md`, Section 7.10.4). A bind takes fold authority away while no other binding is open
+/// One of the two resets that stay though their pass is declined (`docs/host-wire-protocol.md`, Section 7.10.4). A bind takes fold authority away while no other binding is open
 /// and the summarizer is at rest. The first pass behind it resets the session, whatever its window shows, so the
 /// boundary that it declares names nothing any more. The same pass once more changes nothing.
 #[tokio::test(flavor = "current_thread")]
