@@ -553,8 +553,16 @@ fn an_export_carries_no_reference_and_counts_none() {
     for word in ["quarrylark", "saxifrage", "heliotrope"] {
         assert!(!text.contains(word), "{word}");
     }
-    act(&to, "import", &["--from", file.to_str().unwrap()]);
+    let named = ["--from", file.to_str().unwrap(), "--principal", "p-1=p-1"];
+    let told = act(&to, "import", &named);
+    let carried = [&told["records"], &told["authors_dropped"]];
+    assert_eq!(carried, [&json!(1), &json!(0)], "{told}");
     let mut gateway = Gateway::bound(&to);
+    let found = gateway
+        .process
+        .exchange(&find("f-0", &gateway.handle, "harbor"));
+    let whose = json!({"author": "p-1", "scope": "workspace"});
+    assert_eq!(found["results"][0]["provenance"], whose, "{found}");
     assert_eq!(gateway.find("heliotrope"), []);
     assert_eq!(
         gateway.refer("quarrylark", 1, 1, &["heliotrope"]),
