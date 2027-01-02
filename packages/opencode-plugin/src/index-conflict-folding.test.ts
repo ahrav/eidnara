@@ -136,11 +136,14 @@ test("OpenCode's compaction is off within the turns of the sessions that Eidnara
         event("message.part.updated", {
             part: { tool: "task", sessionID, state: { status: "running" } },
         });
-    const request = (sessionID: string) =>
-        (hooks["experimental.chat.messages.transform"] as Hook)(
+    // OpenCode says that a session is busy ahead of its request, and again when the answer begins.
+    const request = async (sessionID: string) => {
+        await (hooks["experimental.chat.messages.transform"] as Hook)(
             {},
             { messages: [{ info: { id: "m", role: "user", sessionID }, parts: [] }] },
         );
+        turn(sessionID);
+    };
     const answered = (sessionID: string) =>
         event("message.updated", {
             info: { id: "m", role: "assistant", sessionID, finish: "stop" },

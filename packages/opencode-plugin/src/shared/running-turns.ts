@@ -22,7 +22,8 @@ export function createRunningTurns() {
             const { sessionID, status, info, part } = (properties ?? {}) as Said;
             if (type === "session.status" && sessionID !== undefined) {
                 if (status?.type === "idle") turns.delete(sessionID);
-                else turns.set(sessionID, "asks");
+                // It says so once more when the answer to a request begins.
+                else if (turns.get(sessionID) !== "out") turns.set(sessionID, "asks");
             } else if (type === "message.updated" && info?.role === "assistant" && info.finish) {
                 set(info.sessionID, "asks");
             } else if (type === "message.part.updated" && part?.tool === "task") {

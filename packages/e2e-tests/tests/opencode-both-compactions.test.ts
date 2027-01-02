@@ -159,6 +159,10 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
         live.says = (caller, { lastUser }) => {
             if (caller !== "conversation") return undefined;
             live.conversationInputTokens = lastUser.endsWith("Count the folders.") ? 29_000 : 500;
+            if (lastUser.endsWith("§ Take your time.")) {
+                const input = { command: "sleep 8", description: "wait" };
+                return { id: "tool_wait", tool: "bash", input };
+            }
             if (handed || !lastUser.endsWith("§ Hand it on.")) return undefined;
             handed = true;
             const input = {
@@ -169,11 +173,16 @@ describe.skipIf(!active)("a named summarizer beside OpenCode's own compaction", 
             return { id: "tool_task", tool: "task", input };
         };
         const before = requestsFor(live, "anchored summary").length;
+        // A third session of the same OpenCode, which Eidnara summarizes, works all the while.
+        const works = await opencodeTalk(product.peers, env, host, opencode as SpawnedOpencode);
+        await works.open();
+        const other = works.prompt("Take your time.");
         await talk.open();
         try {
             await talk.prompt("Hand it on.");
             await talk.prompt("And now?");
         } finally {
+            await other;
             live.says = undefined;
         }
         const made = requestsFor(live, "anchored summary").slice(before);
