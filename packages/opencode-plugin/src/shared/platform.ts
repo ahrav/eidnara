@@ -37,12 +37,11 @@ export function platformOf(os: string, cpu: string): SupportedPlatform | undefin
     return hostRelease.platforms.supported.find((row) => row.os === os && row.cpu === cpu);
 }
 
-let glibc: string | null | undefined;
+let glibc: string | undefined;
 
-/** The glibc that this process runs on, e.g. `2.34`, or `null` where it names none, as with musl. */
+/** The glibc that this process runs on, e.g. `2.34`, or `null` where it names none, as with musl. It is asked until it answers. */
 export function glibcVersion(): string | null {
     if (glibc !== undefined) return glibc;
-    glibc = null;
     try {
         const report: unknown = process.report?.getReport?.();
         if (typeof report === "object" && report !== null) {
@@ -51,9 +50,9 @@ export function glibcVersion(): string | null {
             if (typeof version === "string" && version.length > 0) glibc = version;
         }
     } catch {
-        // It stays the conservative null.
+        // The conservative null stands until the next call.
     }
-    return glibc;
+    return glibc ?? null;
 }
 
 /** The row of this machine. A row is of one C library too, so a machine without glibc has none of glibc's. */

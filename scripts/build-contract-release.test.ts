@@ -336,6 +336,15 @@ chmod 700 "$out/eidnara-host"`,
                 env: { ...env, TMPDIR: tmp },
                 encoding: "utf8",
             });
+        // A release that has no pin yet, and one whose pin names no build.
+        const release = JSON.parse(readFileSync(join(root, RELEASE_MANIFEST), "utf8"));
+        for (const build of [undefined, { ...release.build, path: "stale" }]) {
+            writeFileSync(join(root, RELEASE_MANIFEST), JSON.stringify({ ...release, build }));
+            const pinned = script();
+            expect([pinned.status, pinned.stderr]).toEqual([0, ""]);
+            expect(JSON.parse(readFileSync(join(root, RELEASE_MANIFEST), "utf8")).build.path).toBe(BUILD_FILE);
+        }
+
         const files = [join(root, BUILD_FILE), join(root, RELEASE_MANIFEST)];
         // A rename gives a path another inode, so an equal file written anew shows too.
         const state = () => [readdirSync(join(root, "release")), ...files.map((file) => [readFileSync(file, "utf8"), statSync(file).ino])];
