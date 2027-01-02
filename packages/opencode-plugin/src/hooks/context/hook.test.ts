@@ -16219,14 +16219,20 @@ describe("rust-mode guidance fetch", () => {
                 const closed = Object.assign(new Error("closed"), { code: "session_closed" });
                 const idle = (id: string) =>
                     hook.event({ event: { type: "session.idle", properties: { sessionID: id } } });
-                /** Ends a turn of the session, and runs `first` and then cuts off the claim that is out. */
-                const cutOff = async (id: string, next: Promise<void>, first = async () => {}) => {
-                    const claim = Promise.withResolvers<void>();
-                    daemon.claimed = claim.promise;
+                /** Ends a turn of the session, runs `first`, and cuts off that many of its claims, each once it is out. */
+                const cutOff = async (id: string, cuts = 1, first = async () => {}) => {
+                    const claims = Array.from({ length: cuts }, () =>
+                        Promise.withResolvers<void>(),
+                    );
+                    const out = (at: number) => claims[at]?.promise ?? Promise.resolve();
+                    daemon.claimed = out(0);
                     await idle(id);
                     await first();
-                    daemon.claimed = next;
-                    claim.reject(closed);
+                    for (const [at, claim] of claims.entries()) {
+                        daemon.claimed = out(at + 1);
+                        claim.reject(closed);
+                        for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+                    }
                     await hook.memoryCaptureDrain.settle();
                     return sent().flatMap(
                         (call) => call.match(/^memory\.capture\.next (\S+)/)?.[1] ?? [],
@@ -16234,16 +16240,14 @@ describe("rust-mode guidance fetch", () => {
                 };
                 await note(BACK);
                 failing.set(BACK, off());
-                expect(await cutOff(BACK, Promise.resolve())).toEqual([BACK, BACK]);
-                const again = Promise.reject(closed);
-                again.catch(() => {});
-                expect(await cutOff(BACK, again)).toEqual([BACK, BACK]);
-                const other = () => idle("ses-other");
-                expect(await cutOff(BACK, Promise.resolve(), other)).toEqual([BACK, "ses-other"]);
+                expect(await cutOff(BACK)).toEqual([BACK, BACK]);
+                expect(await cutOff(BACK, 2)).toEqual([BACK, BACK]);
+                const other = async () => void (await idle("ses-other"));
+                expect(await cutOff(BACK, 1, other)).toEqual([BACK, "ses-other"]);
                 const properties = { info: { id: "ses-gone" } };
                 const deleted = async () =>
                     void (await hook.event({ event: { type: "session.deleted", properties } }));
-                expect(await cutOff("ses-gone", Promise.resolve(), deleted)).toEqual(["ses-gone"]);
+                expect(await cutOff("ses-gone", 1, deleted)).toEqual(["ses-gone"]);
                 expect(told().filter((text) => text !== HELD)).toEqual([]);
             });
 
