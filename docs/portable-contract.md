@@ -2179,7 +2179,14 @@ says so.
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
   launcher's own, they answer the reason `native_payload_missing` and the remediation `install_native_payload`, and
-  name that cause on standard error. The pinned build answers `native_payload_invalid` and `reinstall_eidnara` there,
+  name that cause on standard error. So they do where the two are the launcher's own and the payload's daemon is of
+  another build by its `wire_digest`, which they learn from the daemon that they have started, and end: no daemon runs
+  behind that answer. Beside a running daemon of another build by that word, a `start`, and a `restart` that names no
+  payload and is not refused for the payload, stop nothing, answer the reason `incompatible_daemon` with the state
+  `running`, and name on standard error the command that replaces that daemon. Where a `--payload-dir` names another
+  build's payload, the reason `incompatible_daemon` with the state `stopped` has such a line too. A `restart` whose
+  successor does not stand answers `start_committed` `false`, also where the command started it and ended it. The pinned
+  build answers `native_payload_invalid` and `reinstall_eidnara` where the release contract or the inputs differ,
   and names a cause only for a `--payload-dir` without its digest. `eidnara-host --version` prints a second line:
   `sha256:`, a space, and the SHA-256 of the program file that ran, in 64 lowercase hexadecimal digits. It says
   nothing of the daemon that runs. Where it cannot read that file, it prints the first line alone and exits 1. The

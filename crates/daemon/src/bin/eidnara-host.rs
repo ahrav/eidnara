@@ -2094,12 +2094,23 @@ impl DaemonBuild {
         Self::published(observed).filter(|build| !host_runtime::is_own_wire(build.wire.as_deref()))
     }
 
+    /// The answer of a `start` or a `restart` that leaves this daemon running, with its line on standard error.
+    fn left_running(self, command: &'static str) -> DaemonResult {
+        let root = host_runtime::data_dir_path(None).unwrap_or_default();
+        bounded_line(cause_line("incompatible_daemon", LEFT_RUNNING, &root));
+        self.refused(command)
+    }
+
     fn refused(self, command: &'static str) -> DaemonResult {
         let mut result = DaemonResult::new(command, false, "running", "incompatible_daemon");
         result.versions.set_daemon(Some(self));
         result
     }
 }
+
+/// Why a `start` or a `restart` leaves the daemon of another build running, and the command that replaces it.
+const LEFT_RUNNING: &str = "another build's daemon runs here and was left running; to replace it, close that build's \
+    harnesses and run `restart` with this build's --payload-dir and its --payload-manifest-digest";
 
 /// Applies the strict semantic-version shape and half-open range the harness lifecycle client mirrors in `evaluateDaemonCompatibility`.
 fn daemon_version_compatible(daemon_ver: &str) -> bool {
@@ -2321,6 +2332,7 @@ fn readiness_findings(
 /// Result of resolving, spawning, publishing, and authenticating a successor.
 struct StartOutcome {
     ok: bool,
+    /// Whether the daemon that the start spawned was left running, or may run on. One that the start ended is none.
     start_committed: bool,
     state: &'static str,
     reason: &'static str,
@@ -2374,9 +2386,11 @@ fn spawn_failure(error: &spawn::SpawnError) -> &'static str {
     }
 }
 
+/// `payload_dir` is the one that the command names, whether or not `generation` is resolved.
 fn start_phase(
     runtime: &Runtime,
     generation: SuccessorGeneration<'_>,
+    payload_dir: Option<&Path>,
     anchor: &NamespaceAnchor,
     outer: Instant,
     launcher_envelope: serve::PreparedLauncherEnvelope,
@@ -2514,6 +2528,10 @@ fn start_phase(
             if !own_incarnation {
                 child.terminate(phase_cap(STOP_TEARDOWN));
                 let is_own_wire = host_runtime::is_own_wire(daemon.wire.as_deref());
+                if !is_own_wire {
+                    let root = host_runtime::data_dir_path(None).unwrap_or_default();
+                    bounded_line(cause_line("incompatible_daemon", LEFT_RUNNING, &root));
+                }
                 return StartOutcome {
                     ok: false,
                     start_committed: false,
@@ -2530,13 +2548,17 @@ fn start_phase(
             if !daemon.compatible() {
                 // The incarnation is this command's child, so it is terminated directly; leaving it running would block a corrected start behind a daemon this command reported as a failure.
                 child.terminate(phase_cap(STOP_TEARDOWN));
+                let reason = spawned_another_builds(payload_dir);
                 return StartOutcome {
                     ok: false,
-                    start_committed: true,
+                    start_committed: false,
                     state: "stopped",
-                    reason: "incompatible_daemon",
+                    reason,
                     daemon: Some(daemon),
-                    generation_check: Some(("pass", "healthy")),
+                    generation_check: Some(match payload_dir {
+                        Some(_) => ("pass", "healthy"),
+                        None => ("fail", reason),
+                    }),
                 };
             }
             // The named publication path must still resolve to the namespace observed before the spawn; a replaced managed subtree would make `started` name a daemon clients cannot reach, so the daemon is stopped and the drift reported.
@@ -2545,7 +2567,7 @@ fn start_phase(
                 child.terminate(phase_cap(STOP_TEARDOWN));
                 return StartOutcome {
                     ok: false,
-                    start_committed: true,
+                    start_committed: false,
                     state: "wedged",
                     reason: "wedged",
                     daemon: Some(daemon),
@@ -2572,7 +2594,7 @@ fn start_phase(
                 return match stopped {
                     Ok(()) => StartOutcome {
                         ok: false,
-                        start_committed: true,
+                        start_committed: false,
                         state: "stopped",
                         reason: "internal_error",
                         daemon: Some(daemon),
@@ -2795,6 +2817,18 @@ fn generation_identity_matches(
     Ok(())
 }
 
+/// The answer where the daemon that a start spawned was another build's and the start ended it, with one line on standard
+/// error that names the cause and the command that works. Without a payload of its own the command started the current one,
+/// which is none that this build starts: the answer is [`another_builds`]'s.
+fn spawned_another_builds(payload_dir: Option<&Path>) -> &'static str {
+    let Some(named) = payload_dir else {
+        return another_builds("daemon", None).1;
+    };
+    let cause = "the named payload is another build's, and its daemon was ended; name this build's --payload-dir with its \
+        --payload-manifest-digest, or use that build's own command";
+    refused(("stopped", "incompatible_daemon"), cause, named).1
+}
+
 /// The refusal of a whole current generation that another build staged, by the comparison `differs` names. A start that
 /// names a digest names a payload, and keeps the answer for one that does not fit.
 fn another_builds(differs: &'static str, named: Option<&str>) -> Refusal {
@@ -2802,8 +2836,10 @@ fn another_builds(differs: &'static str, named: Option<&str>) -> Refusal {
         Some(_) => INVALID_PAYLOAD,
         None => ("stopped", "native_payload_missing"),
     };
-    let cause =
-        format!("another build staged the current payload: its {differs} is not this build's");
+    let cause = format!(
+        "another build staged the current payload: its {differs} is not this build's; name this build's --payload-dir with \
+         its --payload-manifest-digest, or use that build's own command"
+    );
     refused(refusal, cause, &staged_payloads())
 }
 
@@ -3428,7 +3464,15 @@ fn cmd_start(
                 }
             };
         let left_out = prepared.left_out;
-        let outcome = start_phase(&runtime, generation, &anchor, outer, prepared, false);
+        let outcome = start_phase(
+            &runtime,
+            generation,
+            payload_dir,
+            &anchor,
+            outer,
+            prepared,
+            false,
+        );
         let mut result = start_outcome_result(command, outcome, None);
         if result.ok {
             warn_left_out(&mut result, left_out);
@@ -3439,7 +3483,7 @@ fn cmd_start(
         LifecycleState::Running => {
             // A daemon of another wire is named ahead of any connection to it: no credential or free connection changes that answer.
             if let Some(build) = DaemonBuild::foreign(&observed) {
-                return build.refused(command);
+                return build.left_running(command);
             }
             let publication = match publication_path() {
                 Ok(path) => path,
@@ -3454,7 +3498,7 @@ fn cmd_start(
                 Err(why) => {
                     let fresh = probe().ok();
                     if let Some(build) = fresh.as_ref().and_then(DaemonBuild::foreign) {
-                        return build.refused(command);
+                        return build.left_running(command);
                     }
                     return match (fresh.map(|fresh| fresh.state), why) {
                         (Some(LifecycleState::Stopped), _) => start_from_stopped(launcher_envelope),
@@ -3485,7 +3529,7 @@ fn cmd_start(
                 wire: DaemonBuild::published(&observed).and_then(|build| build.wire),
             };
             if !daemon.compatible() {
-                return daemon.refused(command);
+                return daemon.left_running(command);
             }
             if let Some(expected) = payload_manifest_digest
                 && let Err(reason) = running_generation_matches(&observed, expected)
@@ -3792,6 +3836,15 @@ fn cmd_restart(
                 .with_effects(effects(false, false));
         }
     };
+    // A command that names no payload would start the root's current one, which as a rule is that of the daemon that runs: where
+    // that one is another build's, the stop would end it and the start put nothing in its place.
+    if payload_dir.is_none()
+        && let Some(build) = DaemonBuild::foreign(&observed)
+    {
+        return build
+            .left_running(command)
+            .with_effects(effects(false, false));
+    }
     let credential_identity_key = if observed.state == LifecycleState::Running {
         let publication = match publication_path() {
             Ok(path) => path,
@@ -3893,6 +3946,7 @@ fn cmd_restart(
     let outcome = start_phase(
         &runtime,
         SuccessorGeneration::Preflighted(resolved),
+        payload_dir,
         &anchor,
         outer,
         prepared,

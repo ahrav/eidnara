@@ -2902,6 +2902,119 @@ fn cause_of(refused: &CliOutput, path: &Path) -> String {
         .to_owned()
 }
 
+/// Beside another build of one release contract and one inputs lock, which its wire alone tells apart, each answer of
+/// `start` and `restart` leaves what stands and names on standard error a command that works, which then does. Where the
+/// other build's daemon runs, a `restart` that names no payload refuses ahead of its stop, and the daemon serves on. Where
+/// none runs, the root's current payload is none that this build starts: the answer is the one for a missing payload, as
+/// for a payload of another lock, and the effects tell of no start, since the command ended what it had spawned. Rejects
+/// a `restart` that stops the other daemon and puts none in its place, an answer with no line, and a start that is told of
+/// and does not stand.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn beside_another_builds_daemon_or_payload_each_refusal_names_a_command_that_works() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let root = root.path().canonicalize().expect("canonical root");
+    let (data, own, theirs) = (root.join("data"), root.join("own"), root.join("theirs"));
+    write_payload(&own);
+    // This build's program with a byte of each copy of the wire document in it changed, so it names another wire.
+    let program = root.join("another-host");
+    let mut bytes = std::fs::read(BIN).expect("this build's program");
+    let document = include_bytes!("../../../docs/host-wire-protocol.md");
+    let copies: Vec<usize> = memchr::memmem::find_iter(&bytes, document).collect();
+    assert!(!copies.is_empty(), "the program holds the wire document");
+    for copy in copies {
+        bytes[copy] ^= 1;
+    }
+    std::fs::write(&program, bytes).expect("another build's program");
+    let digest = write_payload_bound_to(&theirs, &program);
+    std::fs::remove_file(&program).expect("the payload holds the program");
+    let launcher = theirs.join("payload/bin/eidnara-host");
+    let (own_dir, their_dir) = (own.to_str().unwrap(), theirs.to_str().unwrap());
+    let other = |args: &[&str]| {
+        let mut command = Command::new(&launcher);
+        command.args(args).env_clear().env("XDG_DATA_HOME", &data);
+        command.env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS);
+        let output = command.stdin(Stdio::null()).output();
+        let output = output.expect("the other build's command runs");
+        let answer: Value = serde_json::from_slice(&output.stdout).expect("one JSON line");
+        assert_eq!(output.status.code(), Some(0), "{args:?}: {answer}");
+        answer
+    };
+    let named = [
+        "--payload-dir",
+        their_dir,
+        "--payload-manifest-digest",
+        &digest,
+    ];
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let started = other(&[&["start"], &named[..]].concat());
+    let wire = started["versions"]["wire"].clone();
+    assert!(
+        wire.is_string() && wire != host_runtime::wire_digest(),
+        "{started}"
+    );
+
+    let running = daemon_id(&data);
+    for command in ["start", "restart"] {
+        let out = run(&data, &[command]);
+        let answer = out.json();
+        assert_result(&answer, command, false, "running", "incompatible_daemon");
+        assert_eq!(answer["versions"]["wire"], wire, "{answer}");
+        if command == "restart" {
+            assert_eq!(effects(&answer), (false, false), "{answer}");
+        }
+        let cause = cause_of(&out, &data);
+        assert!(
+            cause.contains("run `restart` with this build's --payload-dir"),
+            "{cause}"
+        );
+        assert_eq!(
+            daemon_id(&data),
+            running,
+            "`{command}` left the daemon running"
+        );
+    }
+    let replaced = run(&data, &["restart", "--payload-dir", own_dir]).json();
+    assert_result(&replaced, "restart", true, "running", "started");
+    assert_eq!(effects(&replaced), (true, true));
+    assert_eq!(replaced["versions"]["wire"], host_runtime::wire_digest());
+
+    other(&[&["restart"], &named[..]].concat());
+    assert_eq!(run(&data, &["stop"]).code, 0);
+    for command in ["start", "restart"] {
+        let out = run(&data, &[command]);
+        let answer = out.json();
+        assert_result(&answer, command, false, "stopped", "native_payload_missing");
+        assert_eq!(answer["remediation"], "install_native_payload");
+        if command == "restart" {
+            assert_eq!(effects(&answer), (false, false), "{answer}");
+        }
+        let cause = cause_of(&out, &data.join("eidnara/lifecycle"));
+        assert!(cause.contains("its daemon is not this build's"), "{cause}");
+        assert!(cause.contains("name this build's --payload-dir"), "{cause}");
+        let status = run(&data, &["status"]).json();
+        assert_result(&status, "status", false, "stopped", "not_running");
+    }
+    assert_eq!(other(&["start"])["versions"]["wire"], wire);
+    assert_eq!(run(&data, &["stop"]).code, 0);
+    let out = run(&data, &[&["start"], &named[..]].concat());
+    assert_result(
+        &out.json(),
+        "start",
+        false,
+        "stopped",
+        "incompatible_daemon",
+    );
+    let cause = cause_of(&out, &theirs);
+    assert!(cause.contains("name this build's --payload-dir"), "{cause}");
+    let started = run(&data, &["start", "--payload-dir", own_dir]).json();
+    assert_result(&started, "start", true, "running", "started");
+}
+
 /// A launcher starts or restarts into a retained generation only when the generation records the launcher's own
 /// production inputs lock. Another build's generation, with this binary as its launcher and another lock, is
 /// refused before the incumbent stops, and a start finds it refused with no daemon. The answer is the one for a missing
@@ -3394,7 +3507,8 @@ fn stale_selector_is_cleared_by_stop_and_survives_cleanup_faults() {
         "stopped",
         "internal_error",
     );
-    assert_eq!(effects(&failed_commit.json()), (true, true));
+    // The command ended the daemon that it had started, so no start stands.
+    assert_eq!(effects(&failed_commit.json()), (true, false));
     assert!(
         !selection.exists(),
         "failed post-rename selector commit must remove the stale selector"

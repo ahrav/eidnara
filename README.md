@@ -1281,7 +1281,10 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   the reason `native_payload_missing` and one line on standard error that names the cause, and the pinned build of
   release 1 answers `native_payload_invalid` with `reinstall_eidnara` and no line. In both cases nothing is to be
   installed again and no root removed: give the `start` its own build's `--payload-dir` with that payload's digest,
-  the first block's for the pinned build, which makes that payload the root's current one. If `start` with
+  the first block's for the pinned build, which makes that payload the root's current one. Where the other build's
+  daemon still runs, this build's `start`, and its `restart` without `--payload-dir`, leave it running and answer
+  `incompatible_daemon`, and the line names the command that replaces it: close that build's harnesses and run
+  `host restart` with this build's `--payload-dir` and that payload's digest. If `start` with
   `--payload-dir` answers `native_payload_invalid` with `reinstall_eidnara`, keep the data root and check the payload
   directory, its manifest digest and its files, using any diagnostic on standard error. Where `start` answers
   `startup_timeout` with the state `stopped`, no daemon came up and no process is left to inspect: none was started
