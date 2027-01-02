@@ -10,14 +10,16 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-PARTS=(tools build package installed addon end-to-end rust)
+PARTS=(tools package installed addon end-to-end rust)
 LIST=scripts/ci-platform-tests.txt
 LOCK=release/production-inputs.lock.json
 # One set of packages and features, so that every test shares one daemon library.
 WORKSPACE=(--workspace --all-features --locked)
 tools="$PWD/target/ci-platform"
 examples="$PWD/target/debug/examples"
-payload="$PWD/packages/host-linux-x64-gnu"
+# Ends the script on a machine that the table of platforms does not hold.
+payload=$(bun scripts/platform-table.ts --host)
+payload="$PWD/$payload"
 
 export PATH="$tools/opencode/bin:$PATH"
 export EIDNARA_DIRECT_HOST_FIXTURE_BIN="$examples/direct_host_fixture"
@@ -43,16 +45,16 @@ part_tools() {
   npm install -g --prefix "$tools/pi" --ignore-scripts "$(pinned pi)"
 }
 
-part_build() {
-  cargo build -p daemon --bin eidnara-host --locked
+# The programs that the tests start, built ahead of them.
+examples() {
   cargo build "${WORKSPACE[@]}" --example direct_host_fixture --example test_seeder \
     --example eval_runner --example search_admission_records
-  bun run --cwd packages/shm-native build:native
-  bun run --cwd packages/shm-native build:js
 }
 
 part_package() {
-  # A test build of the daemon takes the place of the one that is packed.
+  bun run --cwd packages/shm-native build
+  examples
+  # Last, since a build of the tests leaves another daemon in its place.
   cargo build -p daemon --bin eidnara-host --locked
   bun run inputs:fetch
   bun run payload:dev
@@ -80,6 +82,7 @@ part_installed() {
 }
 
 part_addon() {
+  bun run --cwd packages/shm-native build
   cargo build -p host-runtime --example local_embeddings_host --locked
   export EIDNARA_REAL_HOST_BIN="$examples/local_embeddings_host" EIDNARA_REQUIRE_REAL_HOST=1
   local status=0 script
@@ -92,6 +95,7 @@ part_addon() {
 }
 
 part_end-to-end() {
+  examples
   bun run --cwd packages/opencode-plugin build
   bun run --cwd packages/e2e-tests ensure:pi-dist
   local status=0 file
@@ -103,6 +107,7 @@ part_end-to-end() {
 
 part_rust() {
   local targets=() crates=() name status=0 empty
+  examples
   for name in $(listed test); do targets+=(--test "$name"); done
   # A file that is compiled for another platform alone builds to a binary with no
   # test in it, and a run of that binary passes.

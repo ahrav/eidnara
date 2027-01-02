@@ -8,7 +8,13 @@ import { Glob } from "bun";
 const ROOT = join(import.meta.dir, "..");
 const LIST = "scripts/ci-platform-tests.txt";
 
-type Job = { if?: string; needs?: string | string[]; "runs-on"?: string; steps: { run?: string }[] };
+type Job = {
+    if?: string;
+    needs?: string | string[];
+    "runs-on"?: string;
+    env?: Record<string, string>;
+    steps: { run?: string }[];
+};
 const { jobs } = Bun.YAML.parse(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")) as {
     jobs: Record<string, Job>;
 };
@@ -35,14 +41,17 @@ test("each line of the list names a test that the repository has", () => {
     expect(new Set(entries.map((entry) => entry.join(" "))).size).toBe(entries.length);
 });
 
-test("the ARM64 job runs for each change that starts the native addon job, and a landing's verdict counts it", () => {
-    const job = jobs["linux-arm64"];
-    // `gated` takes the tests out of pull requests whose tests ran elsewhere, and on x64 alone.
-    expect(job?.if).toBe(jobs["native-addon"]?.if);
-    expect(job?.if).not.toContain("gated");
-    expect(job?.["runs-on"]).toBe("ubuntu-24.04-arm");
-    expect(job?.steps.map((step) => step.run)).toContain("scripts/ci-platform.sh");
-    expect(jobs["landing-verdict"]?.needs).toContain("linux-arm64");
+test("the ARM64 jobs run every part for each change that starts the native addon job, and a landing's verdict counts them", () => {
+    const names = Object.keys(jobs).filter((name) => jobs[name]?.["runs-on"] === "ubuntu-24.04-arm");
+    for (const name of names) {
+        // `gated` takes the tests out of pull requests whose tests ran elsewhere, and on x64 alone.
+        expect(jobs[name]?.if, name).toBe(jobs["native-addon"]?.if);
+        expect(jobs[name]?.if, name).not.toContain("gated");
+        expect(jobs[name]?.steps.map((step) => step.run), name).toContain("scripts/ci-platform.sh $PARTS");
+        expect(jobs["landing-verdict"]?.needs).toContain(name);
+    }
+    const parts = readFileSync(join(ROOT, "scripts/ci-platform.sh"), "utf8").match(/^PARTS=\((.+)\)$/m)?.[1];
+    expect(names.map((name) => jobs[name]?.env?.PARTS).join(" ")).toBe(parts ?? "");
 });
 
 let dir: string;
@@ -52,7 +61,7 @@ beforeEach(() => {
     mkdirSync(join(dir, "scripts"));
     mkdirSync(join(dir, "bin"));
     cpSync(join(ROOT, "release"), join(dir, "release"), { recursive: true });
-    cpSync(join(ROOT, "scripts/ci-platform.sh"), join(dir, "scripts/ci-platform.sh"));
+    for (const script of ["ci-platform.sh", "platform-table.ts"]) cpSync(join(ROOT, "scripts", script), join(dir, "scripts", script));
     writeFileSync(join(dir, LIST), "test one\ntest two\n");
 });
 
@@ -91,11 +100,22 @@ test("a listed target that is compiled to no test on this platform fails its par
 });
 
 test("a failed command fails its part, and the parts behind it run", () => {
-    // The first command of the part `build` fails, and those behind it would pass.
-    const broken = `if [ "$1 $2 $3" = "build -p daemon" ]; then exit 3; fi\n${cargo(1, 1)}`;
-    const { status, stderr, summary } = run({ bun: "", cargo: broken }, "build", "rust");
+    // The first command of the part `tools` fails, and those behind it would pass.
+    const bun = `if [ "$1" = install ]; then exit 3; fi\nexec ${process.execPath} "$@"`;
+    const { status, stderr, summary } = run({ bun, npm: "", cargo: cargo(1, 1) }, "tools", "rust");
     expect(status).toBe(1);
-    expect(stderr).toContain("failed: build");
-    expect(summary).toContain("| build | failed |");
+    expect(stderr).toContain("failed: tools");
+    expect(summary).toContain("| tools | failed |");
     expect(summary).toContain("| rust | passed |");
+});
+
+test("a machine that the table of platforms does not hold runs no part", () => {
+    const table = join(dir, "release/host-release.json");
+    const contract = JSON.parse(readFileSync(table, "utf8"));
+    for (const row of contract.platforms.supported) row.cpu = "another";
+    writeFileSync(table, JSON.stringify(contract));
+    const { status, stderr, summary } = run({ cargo: cargo(1, 1) }, "rust");
+    expect(status).not.toBe(0);
+    expect(stderr).toContain("is no supported platform of Eidnara");
+    expect(summary).toBe("");
 });

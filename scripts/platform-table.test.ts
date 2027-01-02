@@ -33,10 +33,10 @@ const isTest = (path: string): boolean => /\.test\.tsx?$|^packages\/(?:shm-nativ
 const withoutTests = (text: string): string =>
     text.replace(/^#\[cfg\((?:test|all\(test\b.*)\)\]\n(?:#\[.*\]\n)*(?:pub(?:\(.*\))? )?mod \w+ \{\n[\s\S]*?^\}$/gm, "");
 
-/** The lines of the product's code, build scripts, install checks and release files that name a platform outside the table. */
+/** The lines of the product's code, build scripts, install checks, workflows and release files that name a platform outside the table. */
 function strays(files: readonly string[], textOf: (path: string) => string): string[] {
     return files
-        .filter((path) => /^(?:crates|packages|scripts|release)\/.*\.(?:rs|tsx?|mjs|cjs|js|sh|json|toml)$/.test(path))
+        .filter((path) => /^(?:(?:crates|packages|scripts|release)\/.*\.(?:rs|tsx?|mjs|cjs|js|sh|json|toml)|\.github\/workflows\/.*\.yml)$/.test(path))
         .filter((path) => !(path in NAMED) && !isNpms(path) && !isTest(path) && !path.startsWith("release/harness-closures/"))
         .flatMap((path) => {
             let text = textOf(path);

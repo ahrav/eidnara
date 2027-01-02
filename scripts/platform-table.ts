@@ -2,7 +2,7 @@
  * The supported platforms for the scripts of this repository: `platforms.supported` of `release/host-release.json`.
  *
  * `bun scripts/platform-table.ts` writes the part of the table that `@eidnara/shm-native` ships. With `--host` it writes
- * nothing, and fails on a machine that is none of them.
+ * nothing, prints the directory of this machine's payload package, and fails on a machine that is none of them.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -61,8 +61,10 @@ export const PLATFORM_PACKAGES = {\n${rows.join("")}} as const;\n`;
 }
 
 if (import.meta.main) {
+    const host = hostPlatform();
     if (process.argv[2] !== "--host") writeFileSync(join(ROOT, ADDON_TABLE), addonTable());
-    else if (hostPlatform() === undefined) {
+    else if (host) console.log(packageDir(host));
+    else {
         const known = PLATFORMS.map(({ target }) => target).join(", ");
         console.error(`${process.platform} ${process.arch} is no supported platform of Eidnara: ${known}`);
         process.exit(1);
