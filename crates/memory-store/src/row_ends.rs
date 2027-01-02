@@ -61,7 +61,7 @@ pub enum FamilyRows {
     KernelKind(&'static str, &'static str, RowHolds, &'static [RowEnd]),
 }
 
-/// `MemoryStore::delete_session_of`, which deletes by the column `session_id`, and empties the answers of
+/// `SessionDeletion::commit`, which deletes by the column `session_id`, and empties the answers of
 /// `facade_mutation_ledger` under the session's scope, whose keys it keeps. Of `notes` it takes the type `session` under
 /// the project of the call alone, so a note of the session under another project stays. Of `memory_capture_jobs` it takes
 /// each row of a session that is proven on the route's project while the store holds its lineage, and else the rows of that
@@ -523,7 +523,7 @@ impl DurableWriteFamily {
                 STATE,
             ],
             // The first two kinds hold the text, which each of their ends empties but the memory store's own delete of the
-            // session: the row is then of the third. With a Kernel `session.delete` empties it so ahead of that delete. A failure or
+            // session: the row is then of the third. The opening behind a `session.delete` that was cut off empties it so. A failure or
             // a refusal does so at the cap of attempts alone, and a conflict below the cap turns the second kind into the first.
             // Of the product's calls a later enqueue and the daemon's pass read the clocks.
             Self::MemoryCapture => &[
@@ -539,7 +539,7 @@ impl DurableWriteFamily {
                         Call("fail_memory_capture"),
                         Call("drop_unprepared_captures"),
                         Call("abandon_captures_of_project"),
-                        Call("abandon_captures_of_session"),
+                        Call("end_captures_of_a_cut_deletion"),
                         DELETE,
                     ],
                 ),
@@ -553,7 +553,7 @@ impl DurableWriteFamily {
                         Call("retry_memory_capture_reconciliation"),
                         Call("drop_unprepared_captures"),
                         Call("abandon_captures_of_project"),
-                        Call("abandon_captures_of_session"),
+                        Call("end_captures_of_a_cut_deletion"),
                         DELETE,
                     ],
                 ),
@@ -575,6 +575,13 @@ impl DurableWriteFamily {
                         "prune_terminal_captures",
                         "CAPTURE_REPLAY_RETENTION_MS",
                     )],
+                ),
+                // It names a session and a queue while a `session.delete` is at work in the Kernel.
+                Kind(
+                    "memory_capture_jobs",
+                    "the note of a deletion under way",
+                    Neither,
+                    &[Call("take_deletion_notes")],
                 ),
                 // The host refuses the key of this row as a session's, so `session.delete` does not reach it.
                 Kind(
@@ -608,7 +615,7 @@ mod tests {
     use crate::MemoryStore;
 
     /// The columns of each table that a new store holds, by the file's own schema, generated ones among them. SQLite's own
-    /// tables and the two of the storage layer are left out. `MemoryStore::delete_session_of` does not see a generated
+    /// tables and the two of the storage layer are left out. `SessionDeletion::commit` does not see a generated
     /// column, so it would pass over a table whose `session_id` is one.
     fn schema() -> BTreeMap<String, BTreeSet<String>> {
         let dir = tempfile::tempdir().unwrap();
@@ -731,7 +738,7 @@ mod tests {
     /// The declaration names `session.delete` for each table that has a column `session_id`, and for the command ledger,
     /// which holds the session's id in `identity_scope`. Of a table with kinds the route
     /// spares the rows named here: a note that is not of the type `session` or names no session, the switch, whose key
-    /// the host refuses as a session's, and the mark that the route itself leaves.
+    /// the host refuses as a session's, the mark that the route itself leaves, and its note, which every deletion takes.
     #[test]
     fn a_session_table_names_the_session_delete() {
         let schema = schema();
@@ -755,6 +762,10 @@ mod tests {
         let expected = [
             ("cache_state", Some("the switch of capture")),
             ("memory_capture_jobs", Some("the mark of a deletion")),
+            (
+                "memory_capture_jobs",
+                Some("the note of a deletion under way"),
+            ),
             ("notes", Some("a project's")),
             ("notes", Some("a project's, seeded")),
             ("notes", Some("of type `session`, seeded with no session")),
@@ -804,6 +815,7 @@ mod tests {
                     "a message with a frozen plan",
                     "a finished message",
                     "the mark of a deletion",
+                    "the note of a deletion under way",
                 ],
             ),
             (
@@ -842,15 +854,17 @@ mod tests {
 
     /// Of two messages of one age, the expiry empties the one that has no plan and leaves the one that has. The
     /// declaration names it for the first kind and not for the second. The user's drop, the delete of the project's memory
-    /// and that of the session empty both, and are named for both.
+    /// and the opening behind a cut delete of the session empty both, and are named for both.
     #[test]
     fn a_waiting_message_names_the_expiry_and_the_drop_where_they_reach_it() {
         use crate::memory_capture::{CaptureEnqueue, CaptureSource};
         const HOUR_MS: i64 = 60 * 60 * 1000;
         let expired_at = 40 * 24 * HOUR_MS;
         let expiry = "expire_unprepared_captures";
-        let (of_project, of_session) =
-            ("abandon_captures_of_project", "abandon_captures_of_session");
+        let (of_project, of_session) = (
+            "abandon_captures_of_project",
+            "end_captures_of_a_cut_deletion",
+        );
         for end in [expiry, "drop_unprepared_captures", of_project, of_session] {
             let dir = tempfile::tempdir().unwrap();
             let store = MemoryStore::open_for_test(dir.path(), "row-ends");
@@ -883,9 +897,13 @@ mod tests {
                     .unwrap();
             } else if end == of_session {
                 let own = ["/project".to_owned()];
-                store
-                    .abandon_captures_of_session("session", &own, false, 2)
-                    .unwrap();
+                let asked = crate::memory_capture::AskedLineage {
+                    is_proven: false,
+                    is_marked: false,
+                };
+                let cut = store.begin_session_deletion("session", &own, asked);
+                cut.unwrap().unwrap().note_waiting(2).unwrap();
+                store.restart_memory_capture_for_test();
             } else {
                 store
                     .drop_unprepared_captures("/project", "pi", false, None, 2)

@@ -27905,16 +27905,17 @@ async fn a_plan_the_kernel_committed_counts_for_the_sources_behind_it() {
     );
 }
 
-/// Sends `session.delete` of `s2` and stops it between its two stores.
+/// Sends `session.delete` of `s2`, stops it between its two stores and opens the memory store again.
 async fn cut_delete_of_s2(handler: &Handler) {
     let stop = &handler.source_capture.stop_after_retirement;
     stop.store(true, std::sync::atomic::Ordering::Release);
     let stopped = source_capture_tests::delete_on(&handler.core, test_route(SECOND), "s2").await;
     assert_eq!(stopped["error"], "injected_stop", "{stopped}");
+    handler.store().unwrap().restart_memory_capture_for_test();
 }
 
 /// A memory that the Kernel committed ahead of a session's delete stays, also where the store refused the write that
-/// completes its source. The source waits with its plan then, and a delete that ends between the stores abandons it. The
+/// completes its source. The source waits with its plan then, and the opening behind a delete that was cut off abandons it. The
 /// memory is still served, and the next claim adds none. It rejects a delete that leaves the plan to the next claim, and
 /// one that takes the saved memory back.
 #[tokio::test]
@@ -27977,7 +27978,7 @@ async fn assert_a_committed_memory_outlasts_the_end_of_its_source(is_dropped: bo
     assert_eq!(served, memories);
 }
 
-/// An answer that was out while a delete ended between the stores stores nothing of the deleted session. One claim holds a
+/// An answer that was out while a delete was cut off stores nothing of the deleted session once the store is opened again. One claim holds a
 /// message of the session and one of the session that claims. The answer names a memory for each, and that of the claiming
 /// session alone is stored. It rejects a write that leaves an issued message in the queue.
 #[tokio::test]

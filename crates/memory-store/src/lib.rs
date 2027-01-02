@@ -585,8 +585,43 @@ pub struct DeletedSession {
     /// nobody: what it took of another person or project is not told.
     pub rows: usize,
     /// The projects it was for, each as [`memory_capture::queue_project`] names it: the route's own, and where the session
-    /// is proven each on which it had lineage and each whose pending sources it took, or the write ahead of it ended.
+    /// is proven each on which it had lineage and each whose pending sources it took.
     pub projects: BTreeSet<String>,
+}
+
+/// A deletion of one session that nothing refuses any more ([`MemoryStore::begin_session_deletion`]). Dropped without
+/// [`Self::commit`] it has deleted nothing.
+pub struct SessionDeletion<'a> {
+    pub(crate) store: &'a MemoryStore,
+    pub(crate) session_id: &'a str,
+    pub(crate) queues: &'a [String],
+    pub(crate) is_proven: bool,
+    /// Whether [`Self::note_waiting`] has begun.
+    pub(crate) has_noted: bool,
+    _lineage: std::sync::RwLockWriteGuard<'a, ()>,
+}
+
+impl SessionDeletion<'_> {
+    /// Deletes the session's rows, all in one transaction. One that fails has written nothing.
+    pub fn commit(
+        &self,
+        project_path: &str,
+        now_ms: i64,
+    ) -> Result<DeletedSession, MemoryStoreError> {
+        self.store.delete_session_of(self, project_path, now_ms)
+    }
+
+    /// Leaves the note of what waits where it is, as a host that is killed here does.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn cut_for_test(&mut self) {
+        self.has_noted = false;
+    }
+}
+
+impl Drop for SessionDeletion<'_> {
+    fn drop(&mut self) {
+        self.store.captures_of_deletion_under_way().clear();
+    }
 }
 
 /// What opening the store did to `transform_session_roots`, the lineage that authenticates a transform session's project root after a restart.
@@ -7915,7 +7950,7 @@ pub const ROW_MEMO_RETAINED_BYTES_BOUND: usize = 4 * 1024 * 1024;
 ///
 /// Every write to a row sets `row_version` to the successor of the committed value, so while
 /// the row exists a matching version names the same `core_state` and `meta` bytes: the memo
-/// answers exactly what a fresh read of that version would. [`MemoryStore::delete_session_of`]
+/// answers exactly what a fresh read of that version would. [`SessionDeletion::commit`]
 /// clears the memo inside its write transaction, because a recreated row starts again at
 /// version 1. Only read-only callbacks fill it, while they hold the connection, and they see
 /// committed rows only, so no rolled-back or deleted version enters it.
@@ -8664,6 +8699,10 @@ pub struct MemoryStore {
     transform_root_prune: TransformRootPrune,
     /// See [`MemoryStore::first_marks`].
     first_marks: AtomicU64,
+    /// See [`MemoryStore::lineage_lock`].
+    lineage_locks: [std::sync::RwLock<()>; 64],
+    /// The rowids of the sources that wait and that a deletion under way takes ([`SessionDeletion::note_waiting`]).
+    pub(crate) memory_capture_deleting: Mutex<HashSet<i64>>,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
     #[cfg(any(test, feature = "test-support"))]
@@ -9140,6 +9179,8 @@ impl MemoryStore {
             memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(inherits_a_log),
             transform_root_prune: TransformRootPrune::Pruned(0),
             first_marks: AtomicU64::new(0),
+            lineage_locks: std::array::from_fn(|_| std::sync::RwLock::default()),
+            memory_capture_deleting: Mutex::default(),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
             #[cfg(any(test, feature = "test-support"))]
@@ -9321,6 +9362,7 @@ impl MemoryStore {
         let mut write = PreparedWrite::new(DurableWriteFamily::CacheState);
         write.domain_owner("session", session_id, CACHE_STATE_RETAINED_OWNER_KEY);
         write.identity("project_root", root)?;
+        let _stands = self.lineage_may_begin(session_id);
         write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
             let active = "UPDATE cache_state SET last_activity_at = MAX(last_activity_at, ?2)
@@ -10120,33 +10162,26 @@ impl MemoryStore {
     /// an opening of the store 30 days behind the delete takes its key, or later commands of the session in that project
     /// push it past the 512 that stand. An opening takes none where the store records no transform of any session, or
     /// where the newest is more than 30 days old or later than the clock. Of the capture queue goes every row but the marks where the
-    /// store holds lineage of the session and `asked` has it proven, the host's word that some is on the project of the route that
-    /// asks. Else go the rows of `queues`, which are that route's, and those of the same project that name nobody. In
-    /// their place stands a mark of the deletion at `now_ms` for each project it is for, those of `ended_for` among them,
-    /// whose waiting rows [`Self::abandon_captures_of_session`] ended ahead of it ([`Self::session_deleted_at`]): one
-    /// under nobody and, where `queues` name a person, one under that person, and none under another person. A mark keeps
+    /// store holds lineage of the session and the host has it proven, which is its word that some is on the project of the route that
+    /// asks. Else go the rows of that route's queues, and those of the same project that name nobody. In
+    /// their place stands a mark of the deletion at `now_ms` for each project it is for ([`Self::session_deleted_at`]): one
+    /// under nobody and, where the queues name a person, one under that person, and none under another person. A mark keeps
     /// the later time of two deletions, holds no text, and ends as an abandoned row does. A session whose id the scan reads
-    /// as a secret gets none. All of
+    /// as a secret gets none. What [`SessionDeletion::note_waiting`] noted goes too. All of
     /// it is one transaction, and the count is of the rows that went, less those of the capture queue that another
-    /// person or project queued ([`DeletedSession::rows`]). `None`: [`Self::refuses_session_deletion`], asked in the same transaction, refuses it, and nothing
-    /// is written.
+    /// person or project queued ([`DeletedSession::rows`]).
     /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
     /// a note's text also in rows of `changefeed` and, for a note that an
     /// authority seed carried, `authority_seed_rows`, which stay.
-    pub fn delete_session_of(
+    fn delete_session_of(
         &self,
-        session_id: &str,
+        deletion: &SessionDeletion<'_>,
         project_path: &str,
-        queues: &[String],
-        asked: memory_capture::AskedLineage,
-        ended_for: BTreeSet<String>,
         now_ms: i64,
-    ) -> Result<Option<DeletedSession>, MemoryStoreError> {
+    ) -> Result<DeletedSession, MemoryStoreError> {
+        let (session_id, queues) = (deletion.session_id, deletion.queues);
         let _unread = self.hold_unread_captures();
-        let deletion = self.with_note_conn_fenced(project_path, |tx| {
-            if memory_capture::refuses_deletion(tx, session_id, queues, asked)? {
-                return Ok(None);
-            }
+        let (deleted, taken) = self.with_note_conn_fenced(project_path, |tx| {
             // A recreated row restarts at version 1; clearing the memo keeps a deleted row's
             // state from answering for it.
             *self.lock_row_memo() = RowMemo::default();
@@ -10170,10 +10205,10 @@ impl MemoryStore {
                 )?;
             }
             retire_active_scan_scope(tx, "session", session_id)?;
-            let mut taken =
-                memory_capture::captures_of_deletion(tx, session_id, queues, asked.is_proven)?;
+            let is_proven = deletion.is_proven;
+            let taken = memory_capture::captures_of_deletion(tx, session_id, queues, is_proven)?;
             memory_capture::delete_taken(tx, &self.memory_capture_said_at, &taken)?;
-            taken.projects.extend(ended_for);
+            memory_capture::take_deletion_notes(tx)?;
             memory_capture::lay_marks(tx, session_id, queues, &taken.projects, now_ms)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
@@ -10235,34 +10270,57 @@ impl MemoryStore {
                 params![ledger_scope, current_time_ms()],
             )?;
             deleted = deleted.saturating_add(drop_facade_rows(tx, session_id)?);
-            Ok(Some((deleted, taken)))
+            Ok((deleted, taken))
         })?;
-        let Some((deleted, taken)) = deletion else {
-            return Ok(None);
-        };
         let pending = taken.rows.iter().filter(|(.., waits)| *waits).count();
         self.memory_capture_since_open
             .ended_with_session(pending as u64);
-        Ok(Some(DeletedSession {
+        Ok(DeletedSession {
             rows: deleted,
             projects: taken.projects,
+        })
+    }
+
+    /// Begins a deletion of `session_id` on a route whose queues are `queues`. `None`: the lineage that the store holds
+    /// refuses it, and nothing has changed. What it holds then refuses it no more: until the deletion is dropped, a write
+    /// that would give the session its first lineage on a root, or a person's first mark, waits.
+    /// The caller runs one deletion at a time.
+    pub fn begin_session_deletion<'a>(
+        &'a self,
+        session_id: &'a str,
+        queues: &'a [String],
+        asked: memory_capture::AskedLineage,
+    ) -> Result<Option<SessionDeletion<'a>>, MemoryStoreError> {
+        let lineage = (self.lineage_lock(session_id).write())
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let refuses = self
+            .inner
+            .with_conn(|conn| memory_capture::refuses_deletion(conn, session_id, queues, asked))?;
+        Ok((!refuses).then_some(SessionDeletion {
+            store: self,
+            session_id,
+            queues,
+            is_proven: asked.is_proven,
+            has_noted: false,
+            _lineage: lineage,
         }))
     }
 
-    /// Whether [`Self::delete_session_of`] would refuse this deletion for the lineage that the store holds now.
-    pub fn refuses_session_deletion(
-        &self,
-        session_id: &str,
-        queues: &[String],
-        asked: memory_capture::AskedLineage,
-    ) -> Result<bool, MemoryStoreError> {
-        self.inner
-            .with_conn(|conn| memory_capture::refuses_deletion(conn, session_id, queues, asked))
-            .map_err(Into::into)
+    /// The lock that a session shares with one in 64 of the others. Each write that can store a session's first lineage has
+    /// it for reading, and a deletion for writing. It is taken ahead of the store's connection and behind the daemon's capture commit gate.
+    fn lineage_lock(&self, session_id: &str) -> &std::sync::RwLock<()> {
+        type Hasher = std::hash::BuildHasherDefault<std::collections::hash_map::DefaultHasher>;
+        let hash = std::hash::BuildHasher::hash_one(&Hasher::default(), session_id);
+        &self.lineage_locks[(hash % 64) as usize]
     }
 
-    /// [`Self::delete_session_of`] for a route of each queue that holds the session, where it is proven, and the count of
-    /// its rows.
+    /// Waits while a deletion of `session_id` is under way, and keeps the next one from its question until the write that
+    /// asks here has ended.
+    fn lineage_may_begin(&self, session_id: &str) -> std::sync::RwLockReadGuard<'_, ()> {
+        (self.lineage_lock(session_id).read()).unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// A deletion on a route of each queue that holds the session, where it is proven, and the count of its rows.
     #[cfg(any(test, feature = "test-support"))]
     pub fn delete_session(
         &self,
@@ -10278,15 +10336,9 @@ impl MemoryStore {
             is_proven: true,
             is_marked: true,
         };
-        let deleted = self.delete_session_of(
-            session_id,
-            project_path,
-            &queues,
-            proven,
-            BTreeSet::new(),
-            current_time_ms(),
-        )?;
-        Ok(deleted.expect("nothing refuses a proven deletion").rows)
+        let deletion = self.begin_session_deletion(session_id, &queues, proven)?;
+        let deletion = deletion.expect("nothing refuses a proven deletion");
+        Ok(deletion.commit(project_path, current_time_ms())?.rows)
     }
 
     /// Moves the write-ahead log's frames into the database file and truncates the log, which
@@ -13135,6 +13187,7 @@ impl MemoryStore {
             );
         }
 
+        let _stands = self.lineage_may_begin(session_id);
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx();
             // Read the current row_version inside the fenced txn; NO_ROW when absent.
@@ -13505,6 +13558,7 @@ impl MemoryStore {
             last_todo_state,
         } = prepare_state_sync(&mut write, &request)?;
         let session_id_flagged = write.recorded_detections(&["session_id"]);
+        let _stands = self.lineage_may_begin(request.session_id);
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
             let row = tx
@@ -14694,6 +14748,7 @@ impl MemoryStore {
             write.identity("project_root", root)?;
         }
         let note_caller_project = Arc::clone(&self.note_caller_project);
+        let _stands = self.lineage_may_begin(request.target_key);
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
             #[cfg(test)]
@@ -25851,6 +25906,82 @@ mod tests {
         assert!(pass_at(&store, "third", "/root-a", Some(HERS), 6).is_err());
         assert_eq!(dated_roots(&store, "third"), []);
         assert_eq!(store.first_marks(), ahead + 2);
+    }
+
+    /// Each of the four writes that can store a session's first lineage waits while a deletion of the session is under way,
+    /// and then writes as for a session that holds nothing: what the deletion was told as it began stands until its end. A
+    /// session under another lock waits for nothing. Fails for a write that does not take the lock, and for one lock of
+    /// every session.
+    #[test]
+    fn a_first_lineage_waits_for_the_end_of_a_deletion() {
+        fn pass(store: &MemoryStore) {
+            pass_at(store, "ses", "/root-a", None, 6).unwrap();
+        }
+        fn mark(store: &MemoryStore) {
+            let marked = store.mark_transform_session_root("ses", "/root-a", HERS, 6);
+            assert!(!marked.unwrap(), "the deletion took the session's row");
+        }
+        fn sync(store: &MemoryStore) {
+            let nobodys = Some(RouteLineage {
+                root: "/root-a",
+                person: None,
+            });
+            (store.apply_state_sync_by_route(history_segment_sync(0, &[]), nobodys)).unwrap();
+        }
+        fn descent(store: &MemoryStore) {
+            let request = LineageDescentRequest {
+                project_root: Some("/root-a"),
+                person: None,
+                target_key: "ses",
+                prior_key: "prior",
+                prior_epoch: 0,
+                new_epoch: 1,
+                edge_id: 1,
+                constituents: &[],
+                anchor: None,
+                compaction_observed: true,
+                expected_target_row_version: None,
+                now_ms: 6,
+                knows_shape: &|_| true,
+                first_marks: None,
+            };
+            store.descend_lineage(request).unwrap();
+        }
+        let asked = memory_capture::AskedLineage {
+            is_proven: true,
+            is_marked: true,
+        };
+        for (name, write, stands, leaves) in [
+            ("a pass", pass as fn(&MemoryStore), false, true),
+            ("a mark", mark, true, false),
+            ("a sync", sync, false, true),
+            ("a descent", descent, false, true),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Arc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
+            pass_at(&store, "prior", "/root-a", None, 5).unwrap();
+            if stands {
+                pass_at(&store, "ses", "/root-b", None, 5).unwrap();
+            }
+            let own = ["nobody's".to_owned()];
+            let deletion = store.begin_session_deletion("ses", &own, asked);
+            let deletion = deletion.unwrap().unwrap();
+            let (done, written) = std::sync::mpsc::channel();
+            let writing = Arc::clone(&store);
+            let writes = std::thread::spawn(move || {
+                write(&writing);
+                done.send(()).unwrap();
+            });
+            pass_at(&store, "another", "/root-a", None, 6).unwrap();
+            let ahead = written.recv_timeout(std::time::Duration::from_millis(300));
+            assert!(ahead.is_err(), "{name} wrote ahead of the deletion's end");
+            deletion.commit("no-notes", 7).unwrap();
+            drop(deletion);
+            writes.join().unwrap();
+            written.recv().unwrap();
+            let row = store.load("ses").unwrap().row_version;
+            assert_eq!(row, leaves.then_some(1), "{name}");
+        }
     }
 
     /// A descent compares the count that it carries inside its transaction: a first mark, or the first row of another

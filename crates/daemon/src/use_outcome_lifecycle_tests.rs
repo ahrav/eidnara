@@ -139,7 +139,7 @@ async fn a_delete_with_nothing_live_commits_nothing_and_an_unready_kernel_conver
     );
 }
 
-/// A delete step whose commit ran but whose answer was an I/O error leaves the memory rows in place, of which the waiting messages alone have ended, and the records marked: the step answers `kernel_unavailable`, counted, and the repeat answers `ok` with nothing live and the first timestamp kept. The fault seam replaces the step's answer after the commit, so it models an unknown commit outcome; a Kernel conflict rolls its transaction back before answering, so the `Conflict` arm below checks only the step's classification, `source_retirement_failed` with no lifecycle count.
+/// A delete step whose commit ran but whose answer was an I/O error leaves the memory rows in place, a waiting message among them, and the records marked: the step answers `kernel_unavailable`, counted, and the repeat answers `ok` with nothing live and the first timestamp kept. The fault seam replaces the step's answer after the commit, so it models an unknown commit outcome; a Kernel conflict rolls its transaction back before answering, so the `Conflict` arm below checks only the step's classification, `source_retirement_failed` with no lifecycle count.
 #[tokio::test(flavor = "current_thread")]
 async fn a_delete_step_with_an_unknown_outcome_converges_on_retry() {
     let (handler, store, _dir, project) = served_handler().await;
@@ -155,8 +155,8 @@ async fn a_delete_step_with_an_unknown_outcome_converges_on_retry() {
     store.enqueue_memory_capture(message, now_ms()).unwrap();
     let waiting = || store.memory_capture_status(&key).unwrap().pending;
     assert_eq!(waiting(), 1);
-    // Where that message cannot be ended, the mark is not made.
-    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'kept'); END";
+    // Where that message cannot be noted, the mark is not made.
+    let fault = "CREATE TRIGGER kept BEFORE INSERT ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'kept'); END";
     store.execute_tag_sql_for_test(fault).unwrap();
     let refused = delete_session(&handler, "ses").await;
     assert_eq!(refused["error"], "store_write_failed", "{refused}");
@@ -167,10 +167,11 @@ async fn a_delete_step_with_an_unknown_outcome_converges_on_retry() {
     let failed = delete_session(&handler, "ses").await;
     assert_eq!(failed["error"], "kernel_unavailable", "{failed}");
     assert!(store.load("ses").unwrap().row_version.is_some());
+    store.restart_memory_capture_for_test();
     assert_eq!(
         waiting(),
-        0,
-        "the message has ended where the mark's answer is an error"
+        1,
+        "the message waits on where the mark's answer is an error"
     );
     let deleted_at = served(&handler, &project)[0].serve.deleted_at;
     assert!(deleted_at.is_some(), "the commit ran");

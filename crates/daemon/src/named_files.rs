@@ -786,8 +786,8 @@ impl NamedFiles {
     /// Forgets the paths `session` recorded and advances the deletion count.
     /// The caller holds the gate the record writes take. `session.delete` calls
     /// this ahead of either store's change, which fences earlier passes also
-    /// where the memory store's delete is then refused, and again once the store
-    /// has committed. A delete refused at the gate comes to neither.
+    /// where the delete then fails, and again once the store
+    /// has committed. A delete that is refused comes to neither.
     /// Both calls advance past a poisoned memo, which every other user reports.
     pub(crate) fn delete_session(&self, session: &str) {
         self.memo

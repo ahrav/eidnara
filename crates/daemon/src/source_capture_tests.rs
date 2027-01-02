@@ -2110,7 +2110,7 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     let tip = store.tip().unwrap() + 2;
     let page = source_capture::session_page_intent(other, &[evidence, format!("@{tip}")]);
     store.commit(page, |_| Ok(String::new())).unwrap();
-    // Two messages of that session wait to be read. The delete ends them ahead of its first page: where that write reaches one and not the other, both wait with their text, none is counted and nothing is retired, and where a later page is refused, both have ended.
+    // Two messages of that session wait to be read. The delete notes them ahead of its first page: where that write fails, nothing is retired, and where a later page is refused, both wait with their text, also once the store is opened again.
     let queue = handler.store().unwrap();
     for message_id in ["msg_waits", "msg_waits_too"] {
         let message = memory_store::memory_capture::CaptureSource {
@@ -2134,19 +2134,7 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
             .unwrap();
         (whole, overview.ended_since_open)
     };
-    // The fault lets the first of the two writes through and ignores the second. It goes by the rows of this session: the
-    // marks that the earlier deletions left are ended rows too, and with them the first write would be the one ignored.
-    let ended = |of: &str| {
-        let ended = format!(
-            "SELECT COUNT(*) FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL AND session_id{of}'ses_other'"
-        );
-        let read = |row: &rusqlite::Row| row.get::<_, i64>(0);
-        queue
-            .with_conn_for_test(|conn| conn.query_row(&ended, [], read))
-            .unwrap()
-    };
-    assert!(ended("<>") > 0 && ended("=") == 0);
-    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs WHEN EXISTS(SELECT 1 FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL AND session_id='ses_other') BEGIN SELECT RAISE(IGNORE); END";
+    let fault = "CREATE TRIGGER kept BEFORE INSERT ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'kept'); END";
     queue.execute_tag_sql_for_test(fault).unwrap();
     let failed = delete_on(&handler.core, test_route(8), "ses_other").await;
     assert_eq!(failed["error"], "store_write_failed", "{failed}");
@@ -2157,7 +2145,8 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     queue.execute_tag_sql_for_test("DROP TRIGGER kept").unwrap();
     let refused = delete_on(&handler.core, test_route(8), "ses_other").await;
     assert_eq!(refused["error"], "source_retirement_failed", "{refused}");
-    assert_eq!(waiting(), (0, 2));
+    queue.restart_memory_capture_for_test();
+    assert_eq!(waiting(), (2, 0));
     assert!(live_for_session(&store, "ses_other").is_empty());
     assert!(!object_of(dir.path(), &of_other[0]).exists());
     // The refusal is the replay: the tip stands, so the same page meets its receipt again.
@@ -2175,11 +2164,11 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
 /// A delete that ends between the two stores leaves none of its session's waiting messages to anybody. One laid state holds
 /// a typed message of the session, one with a prepared answer, one whose reading failed, and a typed one of another session
 /// of the same project and harness. While the Kernel is starting the delete is refused, and all four wait as they were. With it open the delete
-/// stops behind its Kernel step: the other session is handed its own message alone. The delete sent again answers `ok`,
+/// stops behind its Kernel step, and the store is opened again: the other session is handed its own message alone. The delete sent again answers `ok`,
 /// and each message counts as ended once. Between the two deletes the session's message offered again is answered with its
 /// job and stays unread, the ended ones count as neither failed nor given up, and the mark of a cleared text stands. The session has no captured source and
 /// no use record. It rejects a delete with
-/// no such write, a write ahead of the Kernel's answer, one that a page of the sources alone makes, one for the whole
+/// no note of what waits, a note that a page of the sources alone makes, one for the whole
 /// project, one that passes over a prepared answer, and one that the repeat trips over or counts again.
 #[tokio::test]
 async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session() {
@@ -2261,7 +2250,8 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
         .store(true, std::sync::atomic::Ordering::Release);
     let stopped = delete_session(&handler, SESSION).await;
     assert_eq!(stopped["error"], "injected_stop", "{stopped}");
-    assert!(clears(), "the write set the mark of a cleared text");
+    store.restart_memory_capture_for_test();
+    assert!(clears(), "the opening set the mark of a cleared text");
     let again = json!({"method": "memory.capture", "session_id": SESSION,
         "messages": [{"id": "typed", "role": "user", "text": "Staging listens on port 4321."}]});
     let replayed = tool_body(handler.handle_memory_capture(test_route(7), &again).await);
@@ -2314,13 +2304,14 @@ pub(super) fn queued_messages(store: &MemoryStore) -> String {
 }
 
 /// Two projects each have a waiting message under one session id, and the first deletes its session. Where nothing proves
-/// the session on the first's route, the delete is stopped between the stores and sent again: the second's message waits
+/// the session on the first's route, the delete is stopped between the stores, the store is opened again and the delete sent
+/// again: the second's message waits
 /// as it was behind each, is handed out, and a later one is taken. Where the session has had a pass on the first alone,
-/// the second's message has a prepared answer. A delete that is stopped there ends both messages: each row stands with
+/// the second's message has a prepared answer. The opening behind a delete that is stopped there ends both messages: each row stands with
 /// its id, with no text and no prepared answer. One that is not stopped stores no later message with no time of the second
 /// either, and none said ahead of it once the daemon has started again: it leaves its mark in the second's queue too.
-/// It rejects a write ahead of the Kernel's step that goes by the id alone or by the route's own rows alone, and a
-/// delete that forgets the projects whose messages that write ended.
+/// It rejects a note ahead of the Kernel's step that goes by the id alone or by the route's own rows alone, and a
+/// delete that forgets the projects whose messages it took.
 #[tokio::test]
 async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_no_more() {
     const THEIRS: &str = "Keep each commit small.";
@@ -2376,6 +2367,7 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
             stop.store(true, std::sync::atomic::Ordering::Release);
             let stopped = delete_session(&handler, SESSION).await;
             assert_eq!(stopped["error"], "injected_stop", "{stopped}");
+            store.restart_memory_capture_for_test();
             if is_proven {
                 let ended = "theirs|||dropped_by_user\nown|||dropped_by_user";
                 assert_eq!(queued_messages(&store), ended);
@@ -2409,11 +2401,20 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
 }
 
 /// The memory store's sweep comes behind the Kernel's step. Where it fails, the delete answers `store_write_failed` with
-/// the session's sources retired and its waiting message ended, and the session is captured as before: a new message of it
-/// gets a job. The delete sent again answers `ok` and counts the new message alone. It rejects a sweep that takes the
-/// ended message for a waiting one, and a failed delete whose session is no longer captured.
+/// the session's sources retired, and the session is captured as before: its message waits on, also once the store is opened
+/// again, and a new one gets a job. The delete sent again answers `ok` and counts both. Where the store does not take out the
+/// delete's note of what waits either, nobody can say what becomes of the message: the delete answers `store_unavailable`,
+/// the message waits on in this process, and the store's next opening ends it. It rejects a delete that ends the message
+/// though it fails, one that leaves its note and answers as if it had not, and a failed delete whose session is no longer
+/// captured.
 #[tokio::test]
-async fn a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages() {
+async fn a_delete_whose_sweep_fails_leaves_the_session_captured_as_it_was() {
+    for takes_its_note_back in [true, false] {
+        a_sweep_fails(takes_its_note_back).await;
+    }
+}
+
+async fn a_sweep_fails(takes_its_note_back: bool) {
     let config = DaemonConfig {
         memory_auto_capture: true,
         ..capture_config(true)
@@ -2441,16 +2442,25 @@ async fn a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages
         (overview.waiting, overview.ended_since_open)
     };
     assert_eq!((offer("waits").await, counts()), (1, (1, 0)));
-    let fault = "CREATE TRIGGER sweep_fault BEFORE DELETE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'kept'); END";
-    queue.execute_tag_sql_for_test(fault).unwrap();
+    let (kept, answer) = match takes_its_note_back {
+        true => ("OLD.message_id<>''", "store_write_failed"),
+        false => ("TRUE", "store_unavailable"),
+    };
+    let fault = format!(
+        "CREATE TRIGGER sweep_fault BEFORE DELETE ON memory_capture_jobs WHEN {kept} BEGIN SELECT RAISE(ABORT,'kept'); END"
+    );
+    queue.execute_tag_sql_for_test(&fault).unwrap();
     let failed = delete_session(&handler, SESSION).await;
-    assert_eq!(failed["error"], "store_write_failed", "{failed}");
+    assert_eq!(failed["error"], answer, "{failed}");
     assert!(live_for_session(&store, SESSION).is_empty());
-    assert_eq!(counts(), (0, 1));
-    assert_eq!((offer("later").await, counts()), (1, (1, 1)));
+    assert_eq!(counts(), (1, 0), "what waits, and what has ended");
+    assert_eq!((offer("later").await, counts()), (1, (2, 0)));
     queue
         .execute_tag_sql_for_test("DROP TRIGGER sweep_fault")
         .unwrap();
+    queue.restart_memory_capture_for_test();
+    let left = if takes_its_note_back { (2, 0) } else { (1, 1) };
+    assert_eq!(counts(), left, "once the store is opened again");
     let deleted = delete_session(&handler, SESSION).await;
     assert_eq!(deleted["ok"], true, "{deleted}");
     assert_eq!(counts(), (0, 2));

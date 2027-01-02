@@ -20,16 +20,15 @@ which resolve in the current tree.
 - Correction: the spec's `lib.rs:25158, 25911` were test functions that moved by
   31 lines.
 
-- Guarantee under test: `session.delete` holds the capture commit gate, ends the
-  session's waiting messages in the Memory Store ahead of whatever the Kernel
-  step commits first, with the exception that the entry of #2455 names, retires
+- Guarantee under test: `session.delete` holds the capture commit gate, asks the
+  stored lineage, notes the session's waiting messages in the Memory Store ahead of whatever the Kernel
+  step commits first, retires
   the session's Kernel sources in pages with the
   evidence that no other live row cites, marks the use-outcome records, then
   deletes the Memory Store rows. What fails ahead of the first page and of the
   mark returns before the Memory Store is touched; a page commit, a later
-  inventory read or a use-outcome mark that fails does so behind the write that
-  ended the waiting messages, with the session's other rows in place. Where that
-  write itself fails, the answer is `store_write_failed`, with nothing retired by
+  inventory read or a use-outcome mark that fails takes the note out, with every row of the session in place. Where the
+  note itself fails, the answer is `store_write_failed`, with nothing retired by
   this call. The hand-over
   of the artifacts to the collector, behind the release of the gate and ahead
   of the answer, is best effort.
@@ -68,45 +67,37 @@ which resolve in the current tree.
   each page and `crates/daemon/src/lib.rs#delete_kernel_step` ahead of the mark,
   also where the session has neither a source nor a live record, and the first
   call alone writes. It is
-  `crates/memory-store/src/memory_capture.rs#abandon_captures_of_session`: each
-  message of the session that waits to become a memory ends, with its text and
-  its prepared answer cleared. The daemon's list of deleted sessions stands in
+  `crates/memory-store/src/memory_capture.rs#note_waiting`: one row for each
+  queue that holds a message of the session which waits to become a memory and which the deletion takes. Nothing of the
+  messages changes, and no claim hands one out while the deletion lives
+  (`crates/memory-store/src/memory_capture.rs#memory_capture_awaits_extraction`). A deletion that fails takes the rows
+  out (`crates/memory-store/src/memory_capture.rs#withdraw`). Where the daemon stops ahead of the Memory Store's delete,
+  the next opening ends the messages, with their text and prepared answers cleared
+  (`crates/memory-store/src/memory_capture.rs#end_captures_of_a_cut_deletion`). Until this note the write ended them
+  itself, also of a delete that then failed or was refused. The daemon's list of deleted sessions stands in
   memory alone. The mark that the store keeps of a delete
   (`crates/memory-store/src/memory_capture.rs#lay_marks`) holds the session's id
   and the time, and keeps out behind a restart what is offered again and bears a
   time at or ahead of it. It comes with the Memory Store's own delete and touches
-  no message that waits already. Without the write, a daemon that starts again behind a delete
+  no message that waits already. Without the note, a daemon that starts again behind a delete
   that was cut between the stores reads those messages and stores memories of
   them.
 - Since [#2455](https://github.com/ahrav/eidnara/issues/2455) the delete asks the
   stored lineage rows again under the gate, ahead of its fence and of either
-  step, and once more in the Memory Store's own transaction
-  (`crates/memory-store/src/memory_capture.rs#refuses_deletion`). A pass takes no
+  step (`crates/memory-store/src/memory_capture.rs#refuses_deletion`). A pass takes no
   gate, so another project's or another person's first pass for the session id
-  can commit between the two. The lineage check's proof of the root lifts the first
+  can commit ahead of that question. Behind it none can until the deletion ends: each write that can store a session's
+  first lineage takes the lock that the deletion holds
+  (`crates/memory-store/src/lib.rs#lineage_lock`). The lineage check's proof of the root lifts the first
   refusal alone, and a person's mark that it saw on the route's root lifts the second alone, each where
   the store held a cache row of the session then and no other deletion of it has
   ended since. A mark of theirs that the store holds now, on any root of the
-  session, lifts the second as well. A delete that these rows refuse behind the Kernel step answers
-  `session_unresolved` and writes nothing itself: the step's own earlier write has
-  ended the waiting messages that it took, with the scan rows of their text and
-  prepared
-  answers, the sources are retired and the use-outcome records marked. A repeat on
-  that route is refused ahead of either step for as long as the session has lineage
-  on another root and none on the route's own, or, where the route names a person,
-  holds marks and none of that person's on any root.
-  Where the route names a person and the proof carried into the deletion did not
-  establish an accepted transform of theirs on the route's root, another person's
-  first pass can still have the deletion refused, unless a mark of theirs stands on
-  a root of the session. The write ahead of the Kernel
-  step then ends only the messages of the route's own project and person and those
-  of that project that name nobody. The others that the deletion takes go in the
-  Memory Store's delete: until it commits they can be handed out, and where it is
-  refused or does not commit they can still publish a memory.
+  session, lifts the second as well. A delete that these rows refuse answers
+  `session_unresolved` and has changed nothing, in either store or in the process.
 - Existing check:
   `crates/daemon/src/source_capture_tests.rs#a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`;
-  `crates/daemon/src/source_capture_tests.rs#a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages`;
+  `crates/daemon/src/source_capture_tests.rs#a_delete_whose_sweep_fails_leaves_the_session_captured_as_it_was`;
   `crates/daemon/src/memory_auto_delivery_tests.rs#a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned`;
   `crates/daemon/src/memory_auto_delivery_tests.rs#an_answer_that_comes_behind_a_cut_delete_stores_nothing_of_the_session`;
   `crates/daemon/src/use_outcome_lifecycle_tests.rs#a_delete_step_with_an_unknown_outcome_converges_on_retry`;
@@ -115,9 +106,9 @@ which resolve in the current tree.
   `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_another_persons_first_pass_overtakes_is_refused_and_takes_nothing_of_it`;
   `crates/daemon/src/session_delete_race_tests.rs#a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons`;
   `crates/daemon/src/session_delete_race_tests.rs#a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session`;
-  `crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records`;
-  `crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`;
-  `crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root`;
+  `crates/daemon/src/session_delete_race_tests.rs#a_refused_delete_marks_no_use_outcome_record`;
+  `crates/daemon/src/session_delete_race_tests.rs#what_a_delete_takes_waits_as_it_was_until_then_and_is_handed_to_nobody`;
+  `crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_has_ended_every_message_that_it_takes_once_the_store_is_opened_again`;
   `crates/daemon/src/session_delete_race_tests.rs#a_delete_whose_read_fails_takes_no_row_of_the_session`;
   `crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone`;
   `crates/memory-store/src/memory_capture.rs#a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`;
@@ -165,7 +156,7 @@ again and a capture that a live memory cites, and the stop-between-pages test
 beside the same session id under another project and another harness. For the
 waiting messages: a typed one, one with a prepared answer, one behind a failed
 reading, one that a claim holds, one whose memory the Kernel has committed, one of
-another session of the project and harness, and a refused update and a refused
+another session of the project and harness, and a refused note and a refused
 sweep of the queue. For the lineage: a first pass of another project where the
 session has none on the route's root, and one of another person where the route's
 person has no mark, each while the delete waits for the gate and ahead of the
@@ -223,20 +214,20 @@ that has passed the descriptors, without which no artifact leaves.
 - Findings:
   `crates/daemon/src/source_capture_tests.rs#a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session`
   finds them untouched while the Kernel is starting, and ended with no text and
-  no prepared answer at a stop between the stores, where another session of the
+  no prepared answer once the store is opened behind a stop between the stores, where another session of the
   project is handed its own message alone; the repeat answers `ok` and counts
   none twice.
   `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
-  finds two ended behind a refused later page, and both whole, none counted and
-  nothing retired where the write reaches one of them alone; it also finds what runs ahead of a page run ahead of one of
+  finds two whole behind a refused later page, and nothing retired where the note fails; it also finds what runs ahead of a page run ahead of one of
   captures alone.
   `crates/daemon/src/use_outcome_lifecycle_tests.rs#a_delete_step_with_an_unknown_outcome_converges_on_retry`
-  finds the record unmarked where the message cannot be ended, and the message
-  ended where the mark's answer is an error, in a session without a captured
+  finds the record unmarked where the message cannot be noted, and the message
+  waiting where the mark's answer is an error, in a session without a captured
   source.
-  `crates/daemon/src/source_capture_tests.rs#a_delete_whose_sweep_fails_has_ended_what_waited_and_takes_new_messages`
-  finds one ended and counted once where the sweep fails, and a new message of the
-  session taken.
+  `crates/daemon/src/source_capture_tests.rs#a_delete_whose_sweep_fails_leaves_the_session_captured_as_it_was`
+  finds one waiting where the sweep fails, and a new message of the
+  session taken; and where the store does not take the note out either, the answer `store_unavailable`, the message
+  waiting in that process and ended by the next opening.
   `crates/daemon/src/memory_auto_delivery_tests.rs#a_memory_committed_ahead_of_a_cut_delete_stays_and_its_source_is_abandoned`
   finds a memory that the Kernel had committed still served, and its source
   abandoned.
