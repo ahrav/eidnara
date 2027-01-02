@@ -458,27 +458,42 @@ fn the_last_cut_keeps_what_was_typed_into_a_long_message() {
     }
     // The second answer's line alone takes more than half of the budget.
     assert!(estimate_tokens(&format!("\n[2] U: «s2»{}", mid.trim_end())) > 200);
-    // A typed line that stands ahead of the text's end is shown once under each budget, and its marker is kept exactly
-    // where the line stands whole: a shorter cut that ends inside the line ends ahead of it.
-    let mut messages = session(policy(&[RULE]));
-    if let BlockKind::Text { text } = messages[2].ck.content_mut()[0].kind_mut() {
-        *text = "word ".repeat(600);
-    }
-    let whole = built(messages, 100_000);
-    for budget in 30..200 {
+    // Two typed lines that stand ahead of the text's end are each shown at most once under each budget, and a marker is
+    // kept exactly where its line stands whole: a shorter cut that ends inside the first line ends ahead of it.
+    let first = "Never rebase a branch that another person has pulled, and say so.";
+    let mut second = policy(&[RULE]);
+    (second["id"], second["callID"]) = (json!("prt_4"), json!("call_4"));
+    second["messageID"] = json!("msg_4");
+    let row = |id: &str, parts: Value| json!({ "info": { "id": id, "sessionID": SESSION, "role": "assistant" }, "parts": parts });
+    let said = |text: &str| json!([{ "type": "text", "text": text }]);
+    let rows = [
+        row("msg_2", json!([policy(&[first])])),
+        row("msg_3", said("Noted.")),
+        row("msg_4", json!([second])),
+        row("msg_5", said(&"word ".repeat(600))),
+    ];
+    let whole = built(decode_opencode(&rows).messages, 100_000);
+    let lines = [format!("«s2»{first}\n"), format!("«s5»{RULE}\n")];
+    assert!(lines.iter().all(|line| whole.text.contains(line)));
+    let mut restored = 0;
+    for budget in 30..260 {
         let mut cut = whole.clone();
         let presented = presented_input(&mut cut, budget);
-        assert!(presented.matches("«s3»").count() <= 1, "{budget}");
-        let is_whole = presented.contains(&format!("«s3»{RULE}"));
-        let is_kept = cut.chunk.aliases.resolve("s3").is_some();
-        assert_eq!(is_kept, is_whole, "{budget}");
-        // Where a plain cut holds the line whole, it is the plain cut.
         let plain = truncate_history_summarizer_input_if_needed(&whole.text, budget);
-        assert!(
-            !plain.contains(&format!("«s3»{RULE}\n")) || presented == plain,
-            "{budget}"
-        );
+        for (alias, line) in ["s2", "s5"].into_iter().zip(&lines) {
+            assert!(presented.matches(&line[..4]).count() <= 1, "{budget}");
+            let is_kept = cut.chunk.aliases.resolve(alias).is_some();
+            assert_eq!(is_kept, presented.contains(line.trim_end()), "{budget}");
+        }
+        // Where a plain cut holds both lines whole, it is the plain cut.
+        let holds_both = lines.iter().all(|line| plain.contains(line));
+        assert!(!holds_both || presented == plain, "{budget}");
+        restored += usize::from(presented != plain);
     }
+    assert!(
+        restored > 0,
+        "no budget of the sweep put a line behind the cut"
+    );
 }
 
 /// What a person typed is known by its part and never by its place: two messages of the assistant's under one ordinal,
