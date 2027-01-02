@@ -185,7 +185,7 @@ place of an output that is not empty; a line that gave none keeps Pi's `(no outp
 Where `read` is transient, a file that the user gave with a message is shown in that message, with `[output withheld; bytes=N]`
 in the place of its text where it has any, and an image of it is not shown. In OpenCode that is a file part with a `data:`
 address directly behind the line on the read or behind what was read, or of `text/plain` at any place; any other, such as a
-pasted picture, is shown as `[media:<kind> <type> <name>]`.
+pasted picture, is shown as `[media:<kind> <type> <name>]`, or `[media:<kind> <type>]` where it has no name.
 Of the model's
 answer to such a result the summarizer is shown
 `[answer withheld; bytes=N]` in the place of the text. A call that stands in it is
@@ -313,8 +313,8 @@ hold for every part, a message's text as well as a digest. The two bytes of a
 marker bracket become one, and for a control character and a tag's `<` one byte
 takes the place of one.
 
-A text under the user's role that a record of the harness shows as added, such as the kept output of a Pi `!` line,
-stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
+A text under the user's role that a record of the harness shows as added, such as the kept output of a Pi `!` line or
+of a file given with a message, where an editor attached it beside a prompt alone, stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
 shows and counts that text without the mark. The text of an OpenCode command that ran a shell line stands in the mark whole,
 behind the line that the user typed, by the plugin's record `eidnara-typed-ran`. An output that is withheld has no mark at either site.
 
