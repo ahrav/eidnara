@@ -625,19 +625,27 @@ impl Envelope<'_> {
                     .map_err(map_sqlite)?
                     .ok_or(KernelError::NotFound)?;
                 super::review_acceptance::overwrite_accepted_text(self.tx, &object_id)?;
-                // The message that stated the decision again last stands in an event beside it.
-                self.tx
-                    .execute_cached(
-                        "UPDATE decision_events SET event_payload=CAST(json_object('summary',?1) AS BLOB)
-                         WHERE decision_id=(SELECT decision_id FROM decisions WHERE object_id=?2)
-                           AND event_kind=?3",
-                        params![
-                            OPERATOR_REDACTION_PLACEHOLDER,
-                            object_id,
-                            super::STATED_AGAIN_EVENT_KIND
-                        ],
+                // Each message that stated the decision again stands in an event beside it. One row a statement, as above.
+                let repeats: Vec<i64> = self
+                    .tx
+                    .prepare_cached(
+                        "SELECT e.event_ordinal FROM decision_events e JOIN decisions d ON d.decision_id=e.decision_id
+                         WHERE d.object_id=?1 AND e.event_kind=?2",
                     )
+                    .and_then(|mut events| {
+                        let kind = super::STATED_AGAIN_EVENT_KIND;
+                        events.query_map([&*object_id, kind], |row| row.get(0))?.collect()
+                    })
                     .map_err(map_sqlite)?;
+                for ordinal in repeats {
+                    self.tx
+                        .execute_cached(
+                            "UPDATE decision_events SET event_payload=CAST(json_object('summary',?1) AS BLOB)
+                             WHERE decision_id=(SELECT decision_id FROM decisions WHERE object_id=?2) AND event_ordinal=?3",
+                            params![OPERATOR_REDACTION_PLACEHOLDER, object_id, ordinal],
+                        )
+                        .map_err(map_sqlite)?;
+                }
                 if stored == marker {
                     return Ok(());
                 }

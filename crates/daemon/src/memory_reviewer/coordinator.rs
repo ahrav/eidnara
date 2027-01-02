@@ -44,6 +44,7 @@ use super::model_request::SendError;
 use super::model_response::StopReason;
 use super::project_text::{ProjectText, SearchQuery};
 use super::related_memories::RelatedMemoryDiscovery;
+use super::review_cycle::stated_again_since;
 use super::settlement::{RunResult, Settled, Settlement, SettlementError, TaskClaim};
 use super::stage_one::{
     self, Decider, ReviewState, Stage1, Stage1Record, StageOneBook, StateReference, Writer,
@@ -757,13 +758,28 @@ impl Run<'_> {
                         *text = kept.unwrap_or(text).to_string();
                     }
                     let bound = tokio::task::block_in_place(|| {
-                        bind_proposal(
+                        let proposal = bind_proposal(
                             &self.coordinator.store,
                             &mut broker,
                             &self.context,
                             &subject,
                             *outcome,
-                        )
+                        )?;
+                        // A repeat recorded since the selection leaves the memory's row, and no model saw it. The change is refused, as that of a memory that moved.
+                        if matches!(
+                            proposal.action,
+                            kernel::ProposalAction::Retire | kernel::ProposalAction::Revise
+                        ) && let ProposalTarget::Memory(target) = &proposal.target
+                            && stated_again_since(
+                                &self.coordinator.store,
+                                &target.object_id,
+                                &self.later_evidence,
+                            )
+                            .map_err(|_| refuse(None, RefusalCode::Store))?
+                        {
+                            return Err(refuse(None, RefusalCode::OriginRevoked));
+                        }
+                        Ok(proposal)
                     });
                     return match bound {
                         Ok(proposal) => {

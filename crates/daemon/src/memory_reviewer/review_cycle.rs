@@ -772,7 +772,7 @@ pub fn select_and_enqueue(
         .map(|row| (row.object_id.clone(), row))
         .collect();
     let repeats = kernel
-        .newest_decision_events(&ids, STATED_AGAIN)
+        .newest_decision_events(&ids, STATED_AGAIN, &budget)
         .map_err(CycleError::Kernel)?;
     let id_refs: Vec<&str> = ids.iter().map(String::as_str).collect();
     let linked = kernel
@@ -1561,9 +1561,9 @@ pub struct ApplyScope<'a> {
     pub memstore_incarnation: &'a str,
     /// The bounds of one walk of the claim descriptors, as the selection's: [`SelectionMemory::walk`].
     pub walk: Walk,
-    /// Installs a user mark after the validated proposal and target reads.
+    /// Runs between the last check of the proposal and the write of a contest or a dispute.
     #[cfg(test)]
-    pub(crate) before_dispute_for_test: Option<&'a (dyn Fn() + Sync)>,
+    pub(crate) before_write_for_test: Option<&'a (dyn Fn() + Sync)>,
 }
 
 /// The contradictions of a change proposal that pass the action rule: the model states `low` uncertainty, and the contradiction cites one of `later`, the later references that count as evidence in a review stage 1 flagged, a later statement's claim among them where the selection linked one. `later` is `None` for a review stage 1 did not flag. The memory's own source, another memory the run found and a project file the run read are none of them, so a proposal that cites only those changes nothing.
@@ -1645,6 +1645,24 @@ fn published_behind(kernel: &KernelStore, evidence_id: &str, seq: i64) -> Result
         None => None,
     };
     Ok(statement.is_some_and(|row| crate::memory_capture::stated_commit(&row) > seq))
+}
+
+/// Whether the user stated the memory `object_id` again since the selection of its review: one of `later`, the later references that the review was shown as evidence, was not published behind the newest repeat, as the selection asks of each.
+pub(super) fn stated_again_since(
+    kernel: &KernelStore,
+    object_id: &str,
+    later: &[String],
+) -> Result<bool, CycleError> {
+    let id = [object_id.to_owned()];
+    let repeats = kernel.newest_decision_events(&id, STATED_AGAIN, &EvalBudget::unbounded());
+    if let Some(repeat) = repeats.map_err(CycleError::Kernel)?.get(object_id) {
+        for evidence_id in later {
+            if !published_behind(kernel, evidence_id, repeat.commit_seq)? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// The live decision row of the memory `object_id`; `None` when the store holds none.
@@ -1857,20 +1875,10 @@ pub fn apply_proposal(
         }
         settled
     };
-    // A statement that the user stated again while the models answered takes as evidence only what was published behind that repeat, as at the selection.
-    let id = std::slice::from_ref(&target.object_id);
-    let repeat = match kernel.newest_decision_events(id, STATED_AGAIN) {
-        Ok(mut repeats) => repeats.remove(&target.object_id),
-        Err(error) => return Applied::Refused(error.to_string()),
-    };
-    let counts = |evidence_id: &str| match &repeat {
-        Some(repeat) if !published_behind(kernel, evidence_id, repeat.commit_seq)? => Ok(false),
-        _ => claim_stands(kernel, evidence_id),
-    };
     // A contradiction that cites a later statement's claim counts while the claim stands, asked again at the write: the statement or its command can change while the models answer.
     let mut cited = Vec::new();
     for contradiction in actionable(proposal.uncertainty, &proposal.contradictions, later) {
-        match counts(&contradiction.evidence_id) {
+        match claim_stands(kernel, &contradiction.evidence_id) {
             Ok(true) => cited.push(contradiction),
             Ok(false) => {}
             Err(error) => return Applied::Refused(error.to_string()),
@@ -1887,12 +1895,16 @@ pub fn apply_proposal(
         Err(error) => return Applied::Refused(error.to_string()),
     };
     let writer = Writer::of_statement(&memory.payload.summary);
+    #[cfg(test)]
+    if let Some(before_write) = scope.before_write_for_test {
+        before_write();
+    }
     if proposal.action == ProposalAction::Revise && writer == Writer::User {
         return match contest_with_later_statement(
             kernel,
             scope,
             causal_identity,
-            &memory,
+            (&memory, target.known_as_of),
             &cited,
             now,
         ) {
@@ -1905,15 +1917,11 @@ pub fn apply_proposal(
         if proposal.action == ProposalAction::Revise && writer == Writer::Assistant {
             return release(Applied::Standing);
         }
-        #[cfg(test)]
-        if let Some(before_dispute) = scope.before_dispute_for_test {
-            before_dispute();
-        }
         return match dispute(
             kernel,
             scope,
             causal_identity,
-            &target.object_id,
+            (&target.object_id, target.known_as_of),
             &first.evidence_id,
         ) {
             Applied::Dropped => release(Applied::Dropped),
@@ -1937,7 +1945,7 @@ fn contest_with_later_statement(
     kernel: &KernelStore,
     scope: &ApplyScope<'_>,
     causal_identity: &str,
-    statement: &DecisionRow,
+    (statement, known_as_of): (&DecisionRow, i64),
     cited: &[&kernel::EvidenceReference],
     now: i64,
 ) -> Applied {
@@ -1959,8 +1967,13 @@ fn contest_with_later_statement(
         cause: "a review proposal cites a later statement".to_string(),
     };
     let project = crate::kernel_routes::ProjectBinding::new(scope.project_root);
+    let mut repeated = false;
     // The commit's result is the id of the row that now carries the contest, or empty when the statement kept its row.
     let committed = kernel.commit(intent, |envelope| {
+        if crate::memory_capture::repeated_at(envelope, &statement.object_id)? > Some(known_as_of) {
+            repeated = true;
+            return Err(KernelError::Conflict);
+        }
         crate::memory_capture::contest_reviewed_statement(
             envelope, &project, statement, &later, now,
         )
@@ -1969,6 +1982,7 @@ fn contest_with_later_statement(
     match committed {
         Ok(receipt) if !receipt.result.is_empty() => Applied::Contested { by: later },
         Ok(_) => Applied::Standing,
+        Err(_) if repeated => Applied::Dropped,
         Err(error) => Applied::Refused(error.to_string()),
     }
 }
@@ -1978,7 +1992,7 @@ fn dispute(
     kernel: &KernelStore,
     scope: &ApplyScope<'_>,
     causal_identity: &str,
-    object_id: &str,
+    (object_id, known_as_of): (&str, i64),
     evidence_id: &str,
 ) -> Applied {
     let request = format!("{object_id}\u{1f}{evidence_id}");
@@ -1997,9 +2011,13 @@ fn dispute(
         harness: "memory_reviewer".to_string(),
         session_id: causal_identity.to_string(),
     };
-    let mut keeps_mark = false;
+    let mut stands = false;
     let committed = kernel.commit(intent, |envelope| {
         archive::refuse_write(envelope, scope.project_digest, KernelError::Busy)?;
+        if crate::memory_capture::repeated_at(envelope, object_id)? > Some(known_as_of) {
+            stands = true;
+            return Err(KernelError::Conflict);
+        }
         let (prior, _) = envelope
             .subject_admission(object_id)?
             .ok_or(KernelError::AdmissionPolicy)?;
@@ -2009,7 +2027,7 @@ fn dispute(
             prior.disposition,
             Disposition::Rejected | Disposition::Contradicted | Disposition::Quarantined
         ) {
-            keeps_mark = true;
+            stands = true;
             return Err(KernelError::AdmissionPolicy);
         }
         let decision = envelope.record_dispute_admission(
@@ -2034,7 +2052,7 @@ fn dispute(
         Ok(receipt) => Applied::Disputed {
             disposition: receipt.result,
         },
-        Err(KernelError::AdmissionPolicy) if keeps_mark => Applied::Dropped,
+        Err(_) if stands => Applied::Dropped,
         Err(error) => Applied::Refused(error.to_string()),
     }
 }

@@ -139,9 +139,11 @@ async fn record_of(daemon: &KernelDaemon, statement: &str) -> (Value, Value) {
     let record = row["decision"]["payload"]["rationale"].as_str().unwrap();
     let mut record: Value = serde_json::from_str(record).unwrap();
     let id = row["object"]["object_id"].as_str().unwrap().to_owned();
-    let repeats = daemon
-        .store()
-        .newest_decision_events(std::slice::from_ref(&id), "stated_again");
+    let repeats = daemon.store().newest_decision_events(
+        std::slice::from_ref(&id),
+        "stated_again",
+        &kernel::applicability::EvalBudget::unbounded(),
+    );
     if let Some(repeat) = repeats.unwrap().get(&id) {
         record["stated_again"] = serde_json::from_str(&repeat.summary).unwrap();
     }
@@ -2698,6 +2700,14 @@ async fn two_repeats_of_a_batch_are_recorded_in_their_order() {
     );
     let (rule, stated) = record_of(&daemon, RULE).await;
     assert_eq!(stated["stated_again"]["message"], "typed-3", "{stated}");
+    let raw = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();
+    let repeats = "SELECT json_extract(json_extract(event_payload,'$.summary'),'$.message') FROM decision_events
+                   WHERE event_kind='stated_again' ORDER BY event_ordinal";
+    let mut repeats = raw.prepare(repeats).unwrap();
+    let repeats: Vec<String> = (repeats.query_map([], |row| row.get(0)).unwrap())
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(repeats, ["typed-1", "typed-3"]);
     assert_eq!(rule, row, "the rule keeps its row");
     extract_on(
         &daemon,
@@ -2801,6 +2811,95 @@ async fn words_that_a_reading_gives_to_another_speaker_are_no_repeat_of_the_user
     }
 }
 
+/// A message of OpenCode is read late: its extraction was given the rule as it stood, and while the model answers the
+/// user states the rule again in Pi. The repeat leaves the rule's row, and the answer, which replaces the rule or
+/// contests it by that row, meets a conflict and takes nothing. The message is then read again against the rule as it was
+/// stated last, which is a later statement for it: the rule stands with no contest, and a replacement is kept for
+/// explicit search alone. A daemon that asks only whether the row still stands lets the older message take the rule that
+/// the user stated a moment ago.
+#[tokio::test]
+async fn an_answer_drawn_up_ahead_of_a_repeat_takes_nothing_from_the_rule() {
+    if ran_in_a_child("an_answer_drawn_up_ahead_of_a_repeat_takes_nothing_from_the_rule") {
+        return;
+    }
+    for link in ["replaces", "contests"] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        let links = |offered: &Value| {
+            let rule = offered_id(offered, RULE);
+            json!({link: if link == "replaces" { rule } else { json!([rule]) }})
+        };
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", RULE)).await;
+        extract_on(&daemon, PI_SESSION, no_links).await;
+        let (row, _) = record_of(&daemon, RULE).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", FIRST)).await;
+        let asked = json!({"method": "memory.capture.next", "session_id": SECOND, "model": MODEL});
+        let work = daemon.call_on(opencode.0, asked).await;
+        offer_on(&daemon, PI_SESSION, ("typed-3", "user", RULE)).await;
+        extract_on(&daemon, PI_SESSION, copy).await;
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        let mut answer: Value = serde_json::from_str(&whole_answer(&work)).unwrap();
+        let named = links(&prompt["existing_memories"]);
+        answer["decisions"][0]["memories"][0][link] = named[link].clone();
+        let submit = json!({"method": "memory.capture.submit", "session_id": SECOND,
+            "lease": work["lease"], "model": work["model"], "output": answer.to_string()});
+        let settled = daemon.call_on(opencode.0, submit).await;
+        assert_eq!(settled["state"], "processed", "{settled}");
+        assert_eq!(stored_of(&daemon, FIRST).await, 0, "{link}: a conflict");
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+        extract_on(&daemon, opencode, links).await;
+        let (stands, record) = record_of(&daemon, RULE).await;
+        assert_eq!((stands, record.get("contested_by")), (row, None), "{link}");
+        let (_, late) = record_of(&daemon, FIRST).await;
+        let delivered = delivered_of(&daemon, FIRST).await;
+        let replaces = link == "replaces";
+        assert_eq!(
+            (late.get("typed_before").is_some(), delivered),
+            (replaces, usize::from(!replaces)),
+            "{late}"
+        );
+        daemon.shutdown().await;
+    }
+}
+
+/// One message states the rule again and, in a second paragraph, asks about it, while a message of OpenCode waits. The
+/// answer gives the first paragraph as the rule's copy and the question as contesting it. The commit records the repeat
+/// and passes the rule over for the contest, so the rule keeps its row and is shown with none. A commit that contests
+/// each row which it did not write anew contests the rule in the message that states it.
+#[tokio::test]
+async fn a_message_that_states_a_rule_again_does_not_contest_it() {
+    if ran_in_a_child("a_message_that_states_a_rule_again_does_not_contest_it") {
+        return;
+    }
+    const ASKED: &str = "Is the staging server still on port 5000?";
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", RULE)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    let (row, _) = record_of(&daemon, RULE).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", OTHER)).await;
+    let both = format!("{RULE}\n\n{ASKED}");
+    offer_on(&daemon, PI_SESSION, ("typed-3", "user", &both)).await;
+    extract_on(&daemon, PI_SESSION, |offered| {
+        let asked =
+            json!({"content": ASKED, "quote": ASKED, "contests": [offered_id(offered, RULE)]});
+        json!([copy(offered), asked])
+    })
+    .await;
+    let (stands, record) = record_of(&daemon, RULE).await;
+    assert_eq!(
+        (
+            stands,
+            &record["stated_again"]["message"],
+            record.get("contested_by")
+        ),
+        (row, &json!("typed-3"), None),
+        "{record}"
+    );
+    assert_eq!(stored_of(&daemon, ASKED).await, 1, "the question is stored");
+    daemon.shutdown().await;
+}
+
 /// A contested line keeps the day of its contest. The rule is stated on one day, contested by the user's statement of
 /// another port a day later, and that statement is sent again two days after that, while a message of OpenCode waits.
 /// The repeat is recorded beside the contesting statement, whose row stays, so the rule's record still names it, and the
@@ -2848,11 +2947,19 @@ async fn a_contested_line_keeps_the_day_of_its_contest_behind_a_repeat() {
     let (stated, rest) = dates
         .split_once("; contested ")
         .expect("the line shows a contest");
-    let day = |date: &str| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
-    let days = (day(&rest[..10]) - day(stated)).num_days();
-    assert!(
-        (1..3).contains(&days),
-        "the second date is the day of the contest: {line}"
+    let contest = &memories_of(&daemon, "explicit_search", FIRST).await[0]["object"];
+    let contest = contest["created_commit_seq"].as_i64().unwrap();
+    let first = followed["contested_by"]["stated_seq"].as_i64().unwrap();
+    // The days are those of the commits' own times, whatever the clock did between them.
+    let day = |seq: i64| {
+        let at = daemon.store().commit_recorded_at(seq).unwrap().unwrap();
+        let at = chrono::DateTime::from_timestamp_millis(at).unwrap();
+        at.format("%Y-%m-%d").to_string()
+    };
+    assert_eq!(
+        (stated, &rest[..10]),
+        (&*day(first), &*day(contest)),
+        "the dates of the statement and of its contest: {line}"
     );
     daemon.shutdown().await;
 }
@@ -3383,6 +3490,23 @@ async fn a_repeat_of_an_uncontested_statement_leaves_its_row() {
             extract_on(&daemon, PI_SESSION, repeat).await;
             assert_eq!(rows().await, held, "{again}: {stated}");
         }
+        // The export, which holds rows alone, gives the repeat with the record of the row.
+        let asked =
+            support::kernel_daemon::envelope("kernel.project.export", daemon.project(), json!({}));
+        let exported = daemon.call(asked).await;
+        let own = |row: &&Value| held[0][0][0]["object_id"] == row["object_id"];
+        let row = exported["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(own)
+            .unwrap();
+        let record = |row: &Value| {
+            serde_json::from_str::<Value>(row["rationale"].as_str().unwrap()).unwrap()
+        };
+        let mut expected = record(&held[0][0][1]["payload"]);
+        expected["stated_again"] = json!({"session": SESSION, "message": "typed-5"});
+        assert_eq!(record(row), expected, "{stated}");
         daemon.shutdown().await;
     }
 }

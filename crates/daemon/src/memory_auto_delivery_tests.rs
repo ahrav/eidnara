@@ -22498,7 +22498,8 @@ async fn a_read_statement_meets_an_earlier_messages_move_behind_a_refused_later_
 /// question, names the statement as it still stands and commits. The
 /// correction still waits ahead of the repeat, so the repeat is recorded as
 /// the release day's newest statement, beside the day's row, which stands as
-/// it was. The question then contests the day, as in message order, and the
+/// it was. The question's plan was drawn up ahead of that repeat, so it meets a conflict, and the question is read again
+/// against the day as it was stated last. It then contests the day, as in message order, and the
 /// row which that writes names the repeat still. In a second batch
 /// with no correction no message waits ahead of the repeat: it records
 /// nothing, and the later question contests the release day too.
@@ -22517,7 +22518,7 @@ async fn a_repeat_waits_for_no_later_source_that_contests_its_row() {
         if waits {
             occupy_derived_id(&handler, &project, &jobs[0], &day, Occupant::Capture);
         }
-        drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let answer = |text: &str, existing: &[Value]| {
             let id = |s: &str| ids_of(existing, &[&stated(s)]);
             if text == TUESDAY {
                 return vec![replacing(TUESDAY, &id(THURSDAY)[0])];
@@ -22533,20 +22534,31 @@ async fn a_repeat_waits_for_no_later_source_that_contests_its_row() {
                 contests: id(INTEGRATION_RULE),
                 ..fact(THURSDAY)
             }]
-        })
-        .await;
+        };
+        drain(&handler, SECOND, "s2", &messages, answer).await;
         let mut outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
-        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
         let [repeat, question] = &jobs[jobs.len() - 2..] else {
             panic!("the repeat and the question are queued");
         };
+        let moved = (false, 1, 0, Some("reconciliation_conflict".to_owned()));
         assert_eq!(
             outcomes.split_off(outcomes.len() - 2),
-            [(true, 1, 0, None), (true, 1, 0, None)],
-            "the repeat and the question commit: {block}"
+            match waits {
+                true => [(true, 1, 0, None), moved],
+                false => [(true, 1, 0, None), (true, 1, 0, None)],
+            },
+            "the repeat commits, and the question does where no repeat is recorded ahead of it"
         );
         let waiting: Vec<_> = waits.then(waits_again).into_iter().collect();
-        assert_eq!(outcomes, waiting, "the correction waits: {block}");
+        assert_eq!(outcomes, waiting, "the correction waits");
+        if waits {
+            let due = "UPDATE memory_capture_jobs SET retry_at_ms=0";
+            store.execute_tag_sql_for_test(due).unwrap();
+            let last = &messages[messages.len() - 1..];
+            drain(&handler, SECOND, "s2", last, answer).await;
+            assert_eq!(job_outcome(&store, question), (true, 2, 0, None));
+        }
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
         assert!(
             committed_at(&store, repeat) < committed_at(&store, question),
             "the repeat commits ahead of the later question"
@@ -22715,7 +22727,11 @@ async fn contest_with(handler: &Handler, message: &str, later: &'static str, ear
 /// The message that the newest repeat recorded beside the row `id` names, or null where none is.
 pub(super) fn repeat_beside(handler: &Handler, id: &str) -> Value {
     let kernel = handler.kernel.kernel_store().unwrap();
-    let events = kernel.newest_decision_events(&[id.to_owned()], memory_capture::STATED_AGAIN);
+    let events = kernel.newest_decision_events(
+        &[id.to_owned()],
+        memory_capture::STATED_AGAIN,
+        &kernel::applicability::EvalBudget::unbounded(),
+    );
     events.unwrap().get(id).map_or(Value::Null, |event| {
         let repeat: Value = serde_json::from_str(&event.summary).unwrap();
         repeat["message"].clone()

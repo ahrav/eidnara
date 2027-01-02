@@ -674,6 +674,8 @@ struct ExistingCaptureMemory {
     content: String,
     can_replace: bool,
     source_revision: i64,
+    /// The commit that wrote the row or, where the user stated it again behind that, the one that recorded the newest
+    /// repeat beside it ([`record_repeat`]).
     created_commit_seq: i64,
     /// Whether the Kernel served the memory on automatic surfaces when the
     /// candidates were read: an approved statement of the user, whichever
@@ -3763,7 +3765,13 @@ impl CaptureWork {
                     (waiting.iter()).any(|&said| stated < said && said < said_by(job))
                 })
             };
-            let repeats = kernel.newest_decision_events(&copies, STATED_AGAIN).ok()?;
+            let repeats = kernel
+                .newest_decision_events(
+                    &copies,
+                    STATED_AGAIN,
+                    &kernel::applicability::EvalBudget::unbounded(),
+                )
+                .ok()?;
             let newest =
                 |row: &kernel::DecisionRow| newest_record(row, repeats.get(&row.object_id));
             let records: Vec<_> = rows.ok()?.iter().filter_map(newest).collect();
@@ -6410,7 +6418,11 @@ fn select_existing_memories(
         .map(|candidate| candidate.row.object.object_id.clone())
         .collect();
     let repeats = kernel
-        .newest_decision_events(&ids, STATED_AGAIN)
+        .newest_decision_events(
+            &ids,
+            STATED_AGAIN,
+            &kernel::applicability::EvalBudget::unbounded(),
+        )
         .map_err(|_| "kernel_unavailable")?;
     Ok(candidates
         .into_iter()
@@ -6433,7 +6445,8 @@ fn select_existing_memories(
                 current_work: row.visibility == kernel::SurfaceVisibility::Visible
                     && is_current_work(&row.object, decision),
                 source_revision: row.object.source_revision,
-                created_commit_seq: row.object.created_commit_seq,
+                created_commit_seq: (repeats.get(&row.object.object_id))
+                    .map_or(row.object.created_commit_seq, |repeat| repeat.commit_seq),
                 lead: (is_capture_memory(&row.object)
                     && decision.payload.rationale.contains("\"lead\""))
                 .then(|| capture_rationale(decision).lead)
@@ -6501,7 +6514,7 @@ fn checked_capture_target(
     if state.object.object_kind != "decision"
         || state.object.domain_id != "memory"
         || state.object.invalidated_commit_seq.is_some()
-        || state.object.created_commit_seq != previous.created_commit_seq
+        || state.object.created_commit_seq > previous.created_commit_seq
         || state.object.source_revision != previous.source_revision
     {
         return Err(kernel::KernelError::Conflict);
@@ -6517,6 +6530,35 @@ fn checked_capture_target(
         return Err(kernel::KernelError::Conflict);
     }
     Ok(is_capture_memory(&state.object).then_some(previous.source_revision))
+}
+
+/// [`checked_capture_target`] of a row that the plan replaces or contests, or was judged beside. It is a conflict as well
+/// where the user stated the row again behind the claim: the row stands as it was read, and the plan knows nothing of the
+/// repeat.
+fn unrepeated_capture_target(
+    envelope: &kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    output: &PreparedCapture,
+    target: &str,
+    replacing: bool,
+) -> Result<Option<i64>, kernel::KernelError> {
+    let revision = checked_capture_target(envelope, project, output, target, replacing)?;
+    let repeat = repeated_at(envelope, target)?;
+    let was_read =
+        |seq| (output.existing.iter()).any(|row| row.id == target && row.created_commit_seq == seq);
+    match repeat.is_none_or(was_read) {
+        true => Ok(revision),
+        false => Err(kernel::KernelError::Conflict),
+    }
+}
+
+/// The commit that recorded the newest repeat beside the row `id` ([`record_repeat`]), as the commit of `envelope` finds it.
+pub(crate) fn repeated_at(
+    envelope: &kernel::Envelope<'_>,
+    id: &str,
+) -> Result<Option<i64>, kernel::KernelError> {
+    let repeats = envelope.newest_decision_events(&[id.to_owned()], STATED_AGAIN)?;
+    Ok(repeats.get(id).map(|repeat| repeat.commit_seq))
 }
 
 /// The fields of a capture decision's rationale that later captures and the
@@ -6778,6 +6820,23 @@ fn newest_record(
     Some(again.unwrap_or(record))
 }
 
+/// `rationale`, a capture row's record, with `repeat`, the newest one beside the row, under [`STATED_AGAIN`]. An erased
+/// repeat is no record and adds nothing.
+pub(crate) fn with_repeat<'r>(
+    rationale: &'r str,
+    repeat: Option<&str>,
+) -> std::borrow::Cow<'r, str> {
+    let object = |text| serde_json::from_str::<serde_json::Map<String, Value>>(text).ok();
+    let parts = repeat.and_then(|repeat| Some((object(rationale)?, object(repeat)?)));
+    parts.map_or(
+        std::borrow::Cow::Borrowed(rationale),
+        |(mut record, repeat)| {
+            record.insert(STATED_AGAIN.to_owned(), Value::Object(repeat));
+            std::borrow::Cow::Owned(Value::Object(record).to_string())
+        },
+    )
+}
+
 fn named_message(record: &Value) -> Option<(String, String)> {
     let field = |name: &str| Some(record.get(name)?.as_str()?.to_owned());
     Some((field("session")?, field("message")?))
@@ -6945,18 +7004,13 @@ fn rewrite_statement(
     let Some(approval) = standing_approval(envelope, project, statement)? else {
         return Ok(None);
     };
-    let Ok(Value::Object(mut rationale)) =
-        serde_json::from_str::<Value>(&statement.payload.rationale)
-    else {
+    let id = std::slice::from_ref(&statement.object_id);
+    let repeats = envelope.newest_decision_events(id, STATED_AGAIN)?;
+    let repeat = (repeats.get(&statement.object_id)).map(|repeat| &*repeat.summary);
+    let kept = with_repeat(&statement.payload.rationale, repeat);
+    let Ok(Value::Object(mut rationale)) = serde_json::from_str::<Value>(&kept) else {
         return Ok(None);
     };
-    let id = std::slice::from_ref(&statement.object_id);
-    let repeat = envelope.newest_decision_events(id, STATED_AGAIN)?;
-    if let Some(repeat) = repeat.get(&statement.object_id)
-        && let Ok(repeat) = serde_json::from_str(&repeat.summary)
-    {
-        rationale.insert(STATED_AGAIN.to_owned(), repeat);
-    }
     let seed = match &rewrite {
         Rewrite::Contested(contest) => {
             format!("{}:contested:{}", statement.object_id, contest.memory)
@@ -7111,8 +7165,8 @@ fn standing_approval(
 }
 
 /// Records beside the approved user statement `statement` the message of `repeat`, which stated it again last. The
-/// statement's row stays as it is, under its id. The event cites the evidence that the statement cited last, since a read
-/// of that evidence looks at the newest events of a row alone.
+/// statement's row stays as it is, under its id. A read of the statement's evidence looks at the newest events of a row
+/// alone, so the event cites again what was cited least recently: each piece stays in reach, as it does in a new row.
 fn record_repeat(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -7127,7 +7181,7 @@ fn record_repeat(
             payload: kernel::DecisionEventPayload {
                 summary: repeat.to_string(),
             },
-            evidence_id: (cited.into_iter().find(|row| row.live)).map(|row| row.evidence_id),
+            evidence_id: (cited.into_iter().rfind(|row| row.live)).map(|row| row.evidence_id),
             recorded_at,
         };
         envelope.append_decision_event(&statement.decision_id, event)?;
@@ -7754,7 +7808,7 @@ fn contest_statements(
             }
             contested.insert(target.as_str());
             let revision =
-                checked_capture_target(envelope, plan.project, plan.output, target, false)?;
+                unrepeated_capture_target(envelope, plan.project, plan.output, target, false)?;
             if let (Some(revision), Some(statement)) = (revision, plan.earlier.get(target))
                 && let Some(id) = contest_statement(
                     envelope,
@@ -8634,7 +8688,7 @@ fn write_captured_memories(
         }
     }
     // The rows that no contest and no repeat of this commit rewrites: those it
-    // replaces, retires, or settles, and those the route's capture may not change.
+    // replaces, retires, settles, or records a repeat on, and those the route's capture may not change.
     let mut passed_over = fixed.clone();
     // The statements this plan's replacements remove that were recorded
     // beside a note, and the statements the user states again.
@@ -8642,7 +8696,7 @@ fn write_captured_memories(
     let mut reaffirmed: Vec<(&String, &str)> = Vec::new();
     let user_source = is_user_source(job);
     for row in &output.beside {
-        checked_capture_target(envelope, project, output, row, false)?;
+        unrepeated_capture_target(envelope, project, output, row, false)?;
     }
     let tell = |member, memory: &str, row: &str, start| {
         notes.borrow_mut().told.push(NamedMemory {
@@ -8830,7 +8884,7 @@ fn write_captured_memories(
         let mut ended = Vec::new();
         let mut source_revision = 1;
         for (target, primary, work, live) in named {
-            let revision = checked_capture_target(envelope, project, output, target, true)?;
+            let revision = unrepeated_capture_target(envelope, project, output, target, true)?;
             match (work, revision) {
                 (Some(statement), Some(revision)) if !newer_plan => {
                     ended.push((target, statement, revision));
@@ -9104,6 +9158,7 @@ fn write_captured_memories(
         {
             if let Some(repeat) = again.as_ref().filter(|_| !is_contested(statement)) {
                 record_repeat(envelope, project, statement, repeat, recorded_at)?;
+                passed_over.insert(target.clone());
                 continue;
             }
             if let Some(id) = rewrite_statement(
@@ -17604,7 +17659,7 @@ mod tests {
         // A link to a listed row of her own gets past the scope test: the listing's commit is wrong, and the
         // answer is the one that such a listing draws.
         let stale = ExistingCaptureMemory {
-            created_commit_seq: hers.created_commit_seq + 1,
+            created_commit_seq: hers.created_commit_seq - 1,
             ..hers.clone()
         };
         for link in ["replaces", "duplicate_of", "beside"] {

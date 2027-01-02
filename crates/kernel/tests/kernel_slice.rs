@@ -240,16 +240,24 @@ fn the_newest_event_of_a_kind_goes_with_the_text_of_its_decision() {
     append(1, "other", "in message-3");
     let beside = append(2, said, "in message-4");
     let newest = || {
-        let mut newest: Vec<_> = (store.newest_decision_events(&ids, said).unwrap())
-            .into_iter()
-            .map(|(id, event)| (id, event.commit_seq, event.summary))
-            .collect();
+        let mut newest: Vec<_> = (store
+            .newest_decision_events(&ids, said, &kernel::applicability::EvalBudget::unbounded())
+            .unwrap())
+        .into_iter()
+        .map(|(id, event)| (id, event.commit_seq, event.summary))
+        .collect();
         newest.sort();
         newest
     };
     let of = |index: usize, seq: i64, summary: &str| (ids[index].clone(), seq, summary.to_string());
     let held = of(1, beside, "in message-4");
     assert_eq!(newest(), [of(0, last, "in message-2"), held.clone()]);
+
+    // A read with a bound ends at it where no reader is free.
+    let spent = kernel::applicability::EvalBudget::new(Some(Instant::now()), Default::default());
+    let read = || store.newest_decision_events(&ids, said, &spent);
+    let waited = store.with_readers_held_for_test(read);
+    assert_eq!(waited, Err(KernelError::Deadline));
 
     remediate(&store, "erase", &["decision-object-1"]).unwrap();
     assert_eq!(newest(), [of(0, last, "[redacted:operator]"), held]);

@@ -2075,7 +2075,7 @@ async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
         kernel_incarnation: "",
         memstore_incarnation: "",
         walk: Walk::PRODUCTION,
-        before_dispute_for_test: None,
+        before_write_for_test: None,
     };
     let named = || later_memory_citing(&kernel, &scope, &earlier, &[&claim]).unwrap();
     assert_eq!(named().as_ref(), Some(&later));
@@ -4236,53 +4236,112 @@ async fn thursday_stated_again(rig: &Rig, id: &str) {
     assert_eq!(recorded, id, "the repeat is recorded");
 }
 
-/// A review reads the evidence of a statement among the newest events of its row, and each recorded repeat is one. Behind
-/// more repeats than such a read looks at, the message that the rule was taken from is still found. A repeat that cites
-/// nothing takes the evidence out of reach, and the rule then comes to no review.
+/// Records beside the row `id`, as capture does, that the user's message `message` stated the rule again. Returns the
+/// commit.
+fn stated_again_beside(rig: &Rig, id: &str, message: &str) -> i64 {
+    let repeat = json!({"session": "s1", "message": message}).to_string();
+    let kind = crate::memory_capture::STATED_AGAIN;
+    append_event(rig, id, kind, &repeat, None)
+}
+
+/// Appends an event to the decision of the row `id` in a commit of its own, and returns the commit.
+fn append_event(rig: &Rig, id: &str, kind: &str, summary: &str, cites: Option<&str>) -> i64 {
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let tip = kernel.tip().unwrap();
+    let rows = kernel.decisions_for_objects_as_of(&[id.to_owned()], tip);
+    let key = format!("event-behind-{tip}");
+    let commit = kernel.commit(kernel_route_fixtures::intent(&key), |envelope| {
+        let event = kernel::DecisionEventSpec {
+            event_kind: kind.to_owned(),
+            payload: kernel::DecisionEventPayload {
+                summary: summary.to_owned(),
+            },
+            evidence_id: cites.map(str::to_owned),
+            recorded_at: crate::now_ms(),
+        };
+        envelope.append_decision_event(&rows.unwrap()[0].decision_id, event)?;
+        Ok(String::new())
+    });
+    commit.unwrap().commit_seq
+}
+
+/// A review reads the evidence of a statement among the newest events of its row, and each recorded repeat is one. The
+/// rule here cites two messages, as a quotation that spans two blocks does. Behind more repeats than such a read looks at,
+/// both are still found. A repeat that cites nothing takes the evidence out of reach, and one that cites the same piece
+/// each time takes the other.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_evidence_of_a_rule_stays_in_reach_behind_many_repeats() {
     let rig = Rig::open(ReviewApply::Contest).await;
-    rig.state_rules(&[THURSDAY]).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
     let row = memory_id(&rig, &stated(THURSDAY)).await;
+    let other = memory_id(&rig, &stated(LINTER)).await;
     let kernel = rig.handler.kernel.kernel_store().unwrap();
     let max = crate::memory_reviewer::selection::MAX_LINKED_EVIDENCE;
-    let cited = || {
+    let cited = |row: &str| {
         let budget = kernel::applicability::EvalBudget::unbounded();
         let tip = kernel.tip().unwrap();
-        let cited = kernel.linked_decision_evidence_within_budget(&row, tip, max, &budget);
+        let cited = kernel.linked_decision_evidence_within_budget(row, tip, max, &budget);
         let ids = cited.unwrap().into_iter().map(|cited| cited.evidence_id);
-        ids.collect::<Vec<_>>()
+        let mut ids: Vec<_> = ids.collect();
+        ids.sort();
+        ids
     };
-    let before = cited();
-    assert_eq!(before.len(), 1, "{before:?}");
+    append_event(&rig, &row, "citation", "", Some(&cited(&other)[0]));
+    let before = cited(&row);
+    assert_eq!(before.len(), 2, "{before:?}");
     for at in 0..=kernel::LINKED_EVENT_WINDOW * max.get() {
         thursday_stated_again(&rig, &format!("again-{at}")).await;
     }
-    assert_eq!(cited(), before);
+    assert_eq!(cited(&row), before);
 }
 
 /// The user states a rule again while a review of it is with the model. A review of the session, and one of the memory by
 /// itself, found a later statement and takes the rule out of its place, which it does where nothing came between. Behind
-/// the repeat the rule is what the user said last, so neither writes: the row stands as it was, with no contest. A
+/// the repeat the rule is what the user said last, so neither writes: the row stands as it was, with no contest. So it is
+/// where the repeat is an edit of the message that stated the rule last, which has that message's name. A
 /// review that asks only whether the row it read still stands finds it, since a repeat leaves the row as it is, and
-/// takes out a rule that the user stated a moment ago.
+/// takes out a rule that the user stated a moment ago. A review that would keep the rule keeps it in each case. One that
+/// leaves its changes to a reader leaves none behind the repeat, since no model saw it, and no other holds the memory.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_rule_stated_again_while_its_review_runs_keeps_its_place() {
-    for (of_the_session, repeated) in [(true, false), (true, true), (false, false), (false, true)] {
-        let case = format!("of the session: {of_the_session}, repeated: {repeated}");
-        let rig = if of_the_session {
+    for (review, repeat) in [
+        ("session", None),
+        ("session", Some("m8")),
+        ("session", Some("m7")),
+        ("revise", None),
+        ("revise", Some("m8")),
+        ("retain", None),
+        ("retain", Some("m8")),
+        ("left for a reader", None),
+        ("left for a reader", Some("m8")),
+    ] {
+        let case = format!("the review: {review}, the repeat: {repeat:?}");
+        let rig = if review == "session" {
             let rig = thursday_stated().await;
+            // The rule was stated once more ahead of the later message, by a message that the user can edit.
+            let row = memory_id(&rig, &stated(THURSDAY)).await;
+            stated_again_beside(&rig, &row, "m7");
             let later = "Release branches are cut on Tuesdays from now on.";
-            rig.publish_later("later-1", 1_700_000_000_000, later).await;
+            rig.publish_later("later-1", later_than_now(60_000), later)
+                .await;
             rig.settle_capture().await;
             rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
             rig
         } else {
-            let rig = Rig::open(ReviewApply::Contest).await;
+            let rig = Rig::open(match review {
+                "left for a reader" => ReviewApply::Propose,
+                _ => ReviewApply::Contest,
+            })
+            .await;
             rig.state_rules(&[THURSDAY]).await;
             rig.user_states_later("later-1", 1_700_000_000_000, TUESDAY)
                 .await;
-            rig.flagged(&[REVISE_CITING_LATER]);
+            let step = match review {
+                "revise" => REVISE_CITING_LATER,
+                "retain" => RETAIN,
+                _ => RETIRE_CITING_LATER,
+            };
+            rig.flagged(&[step]);
             rig
         };
         let row = [memory_id(&rig, &stated(THURSDAY)).await];
@@ -4295,24 +4354,71 @@ async fn a_rule_stated_again_while_its_review_runs_keeps_its_place() {
         rig.state.block_output.store(true, Ordering::SeqCst);
         let worker = Arc::clone(&rig.worker);
         let drain = tokio::spawn(async move { worker.drain(&CancellationToken::new()).await });
-        for _ in 0..1_000 {
-            if rig.attempts().len() > asked {
-                break;
-            }
+        while rig.attempts().len() == asked {
+            assert!(!drain.is_finished(), "{case}: the review asks the model");
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        assert!(rig.attempts().len() > asked, "{case}: the review is open");
-        if repeated {
-            thursday_stated_again(&rig, "m8").await;
+        match repeat {
+            Some("m7") => _ = stated_again_beside(&rig, &row[0], "m7"),
+            Some(id) => thursday_stated_again(&rig, id).await,
+            None => {}
         }
         rig.state.block_output.store(false, Ordering::SeqCst);
         rig.state.notify.notify_one();
         drain.await.unwrap();
-        assert_eq!(stored() == before, repeated, "{case}");
+        let keeps = repeat.is_some() || ["retain", "left for a reader"].contains(&review);
+        assert_eq!(stored() == before, keeps, "{case}");
         let block = rig.block().await;
         let stands =
             |line: &str| line.ends_with(&stated(THURSDAY)) && !line.contains("; contested ");
-        assert_eq!(block.lines().any(stands), repeated, "{case}: {block}");
+        assert_eq!(block.lines().any(stands), keeps, "{case}: {block}");
+        let left = usize::from(review == "left for a reader" && repeat.is_none());
+        assert_eq!(rig.active_review_holds(), left, "{case}");
+    }
+}
+
+/// The user states a rule again between the last check of a review's proposal and the commit that would contest or dispute
+/// the rule. That commit asks for the repeat itself: it writes nothing, the proposal is dropped and its hold ends. A
+/// review that asks ahead of its commit alone takes the rule out on words that the user said before it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_repeat_recorded_ahead_of_a_reviews_write_ends_its_proposal() {
+    use crate::memory_reviewer::review_cycle::{Applied, ApplyScope, apply_proposal};
+    for step in [RETIRE_CITING_LATER, REVISE_CITING_LATER] {
+        let rig = Rig::open(ReviewApply::Propose).await;
+        rig.state_rules(&[THURSDAY]).await;
+        rig.user_states_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        rig.flagged(&[step]);
+        assert_eq!(rig.drain().await, 1);
+        assert_eq!(rig.active_review_holds(), 1);
+        let id = memory_id(&rig, &stated(THURSDAY)).await;
+        let root = rig.project.to_string_lossy();
+        let (selected, job, [kernel_incarnation, memstore_incarnation]) = selected_proposal(&rig);
+        let later = [selected.proposal.contradictions[0].evidence_id.clone()];
+        let project = kernel_routes::ProjectBinding::new(&rig.project);
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let repeated = std::sync::atomic::AtomicI64::new(0);
+        let before_write =
+            || repeated.store(stated_again_beside(&rig, &id, "m8"), Ordering::Relaxed);
+        let scope = ApplyScope {
+            ledger_project: &root,
+            project_root: &rig.project,
+            project_digest: project.digest(),
+            kernel_incarnation: &kernel_incarnation,
+            memstore_incarnation: &memstore_incarnation,
+            walk: Walk::PRODUCTION,
+            before_write_for_test: Some(&before_write),
+        };
+        let (mode, now) = (ReviewApply::Contest, crate::now_ms());
+        let applied = apply_proposal(&kernel, &rig.store, &scope, &job, mode, Some(&later), now);
+        assert_eq!(applied, Applied::Dropped, "{step}");
+        let repeated = repeated.load(Ordering::Relaxed);
+        assert_eq!(
+            kernel.tip().unwrap(),
+            repeated,
+            "{step}: no commit behind it"
+        );
+        assert_eq!(rig.active_review_holds(), 0, "{step}");
     }
 }
 
@@ -5088,7 +5194,7 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
             kernel_incarnation: &kernel_incarnation,
             memstore_incarnation: &memstore_incarnation,
             walk: Walk::PRODUCTION,
-            before_dispute_for_test: Some(&before_dispute),
+            before_write_for_test: Some(&before_dispute),
         };
         let apply = |scope: &ApplyScope<'_>| {
             apply_proposal(
@@ -5146,7 +5252,7 @@ async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() 
             assert!(rig.search().await.contains(&(summary, "labeled".into())));
             let during_replay = || write_mark("quarantine");
             let replay_scope = ApplyScope {
-                before_dispute_for_test: Some(&during_replay),
+                before_write_for_test: Some(&during_replay),
                 ..scope
             };
             assert_eq!(

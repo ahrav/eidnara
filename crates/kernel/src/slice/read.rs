@@ -298,14 +298,16 @@ impl KernelStore {
     ///
     /// # Errors
     ///
+    /// [`KernelError::Deadline`] for a `budget` that runs out while the read waits for a pooled reader,
     /// [`KernelError::CorruptCanonicalRow`] for a stored payload that does not decode, and the SQLite classification
     /// for a failed read.
     pub fn newest_decision_events(
         &self,
         object_ids: &[String],
         event_kind: &str,
+        budget: &crate::applicability::EvalBudget,
     ) -> Result<HashMap<String, NewestDecisionEvent>, KernelError> {
-        let mut reader = self.lock_reader()?;
+        let mut reader = self.lock_reader_within(&budget.acquire_limit())?;
         let tx = reader.transaction().map_err(crate::map_sqlite)?;
         load_newest_events(&tx, object_ids, event_kind)
     }

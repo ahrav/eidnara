@@ -1133,7 +1133,7 @@ impl Worker {
                                             memstore_incarnation: &memstore_incarnation,
                                             walk,
                                             #[cfg(test)]
-                                            before_dispute_for_test: None,
+                                            before_write_for_test: None,
                                         },
                                         &job.causal_identity,
                                         mode,

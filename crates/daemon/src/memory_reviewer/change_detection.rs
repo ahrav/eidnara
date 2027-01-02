@@ -404,6 +404,8 @@ pub struct DeliveredStatement {
     pub stated_seq: i64,
     /// The session and the message that stated it last (`memory_capture::newest_statement`), as the pass read them.
     pub newest: Option<(String, String)>,
+    /// The commit that recorded the newest repeat beside the statement's row, as the pass read it.
+    pub repeated_at: Option<i64>,
 }
 
 /// The session a pass covers and what it reads of it.
@@ -1469,7 +1471,11 @@ pub fn read_statements(
     let ids: Vec<_> = (delivered.iter())
         .map(|(_, decision)| decision.object_id.clone())
         .collect();
-    let repeats = store.newest_decision_events(&ids, memory_capture::STATED_AGAIN)?;
+    let repeats = store.newest_decision_events(
+        &ids,
+        memory_capture::STATED_AGAIN,
+        &EvalBudget::unbounded(),
+    )?;
     Ok(delivered
         .into_iter()
         .filter(|(row, _)| check_render(row.text_and_mark().as_bytes(), None).is_ok())
@@ -1477,6 +1483,7 @@ pub fn read_statements(
             work: row.category == CURRENT_WORK_SECTION,
             stated_seq: memory_capture::stated_commit(&decision),
             newest: memory_capture::newest_statement(&decision, repeats.get(&decision.object_id)),
+            repeated_at: (repeats.get(&decision.object_id)).map(|repeat| repeat.commit_seq),
             row,
             decision,
         })
@@ -1609,19 +1616,6 @@ fn message_live(
     Ok(true)
 }
 
-/// The message that stated `statement` last, as the commit of `envelope` finds it.
-fn stated_last(
-    envelope: &kernel::Envelope<'_>,
-    statement: &DecisionRow,
-) -> Result<Option<(String, String)>, KernelError> {
-    let id = std::slice::from_ref(&statement.object_id);
-    let repeats = envelope.newest_decision_events(id, memory_capture::STATED_AGAIN)?;
-    Ok(memory_capture::newest_statement(
-        statement,
-        repeats.get(&statement.object_id),
-    ))
-}
-
 /// Writes one grounded finding in a commit of its own, keyed by the statement's lineage (the commit that first recorded it and its text, which a contest keeps) and the message, so a replayed pass writes nothing twice and a retried pass that reads the same message differently refuses its second answer. The commit first checks that the message's blocks are live and that the statement is the row the pass read and one capture wrote, which no message stated again since; it writes the later row only after those checks. A finding that writes nothing rolls back, so it holds no key.
 fn apply(
     store: &KernelStore,
@@ -1686,7 +1680,8 @@ fn apply(
         |envelope| {
             if !message_live(envelope, message)?
                 || !memory_capture::reviewed_target(envelope, project, &target.decision)?
-                || stated_last(envelope, &target.decision)? != target.newest
+                || memory_capture::repeated_at(envelope, &target.decision.object_id)?
+                    != target.repeated_at
                 || (action == Action::End && !memory_capture::states_current_work(&target.decision))
             {
                 left = Some(Applied::Unchanged);
@@ -2399,6 +2394,7 @@ mod tests {
             work: section == CURRENT_WORK_SECTION,
             stated_seq: seq,
             newest: Some(("s".to_string(), "n1".to_string())),
+            repeated_at: None,
         }
     }
 

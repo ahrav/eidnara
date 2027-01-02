@@ -22,7 +22,8 @@ use crate::HandlerCore;
 use crate::attestation_verifier::attest::Identity;
 use crate::canonical_memory::MEMORY_DOMAIN_ID;
 use crate::dispatch::{PreparedOutcome, measure_serialize};
-use crate::memory_capture::is_failure_lineage;
+use crate::memory_capture::{STATED_AGAIN, is_failure_lineage, with_repeat};
+use crate::served_text::served;
 use crate::transform_unit::PassEntry;
 
 #[derive(Deserialize)]
@@ -175,6 +176,10 @@ fn carried(
             Err(reason) => *reason(&mut left_out) += 1,
         }
     }
+    let ids: Vec<String> = (chosen.keys())
+        .map(|&at| revisions[at].object.object_id.clone())
+        .collect();
+    let repeats = envelope.newest_decision_events(&ids, STATED_AGAIN)?;
     let mut rows = Vec::with_capacity(chosen.len());
     // Each row brings a comma or a bracket along, and the first both brackets.
     let mut bytes = 1;
@@ -191,6 +196,9 @@ fn carried(
         let content = envelope.decision_content(&object.object_id)?;
         let (category, [summary, rationale], author) =
             shown_texts(&content).ok_or(KernelError::CorruptCanonicalRow)?;
+        // The file holds rows alone, so a repeat recorded beside the row goes in as a rewrite of the row would hold it.
+        let repeat = (repeats.get(&object.object_id)).map(|repeat| served(&repeat.summary));
+        let rationale = with_repeat(&rationale, repeat.as_deref()).into_owned();
         let row = Revision {
             object_id: object.object_id,
             decision_id,
