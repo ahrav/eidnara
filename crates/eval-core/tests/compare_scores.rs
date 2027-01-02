@@ -1731,6 +1731,21 @@ fn a_value_where_nothing_was_settled_is_counted_at_every_stage_that_held_it() {
     }
     let bare_marks = fresh(vec![(row("**.**"), nothing())]);
     assert_eq!(bare_marks.unsettled_answered, of(0, 1));
+    // Marks that are the value's own stay with it, and so do those of the word for an abstention.
+    let mut own = row("__init__");
+    own.stages.retrieval = text("the entry point is __init__ here");
+    let held = fresh(vec![(own, nothing())]).unsettled_held;
+    assert_eq!((held.retrieval, held.final_action), (1, 0));
+    let mut labels = parse_comparison_labels(LABELS).unwrap();
+    labels.tasks = BTreeMap::from([("task".to_string(), nothing())]);
+    let mut abstained = row("n.a.");
+    abstained.task = "task".to_string();
+    let fresh = ProjectAge::Fresh;
+    let scores = quality_scores(&[abstained], &[], fresh, &labels, "n.a.").unwrap();
+    assert_eq!(
+        (scores.correctness, scores.unsettled_answered),
+        (of(1, 1), of(0, 1))
+    );
 }
 
 /// Rejects a stale share that says nothing of an arm that gave no value, and a count that leaves out a
