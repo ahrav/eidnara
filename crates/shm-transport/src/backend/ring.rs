@@ -2148,7 +2148,10 @@ fn copy_descriptor(slot: &DescriptorSlot) -> PoolDescriptor {
 
 /// Tests over an anonymous mapping, because Miri cannot map a memfd: the layer of `ring.rs`
 /// that touches raw shared memory (slot copy-out, completion-cell monotonicity, lifecycle
-/// validation), and both ends of the wake protocol.
+/// validation), both ends of the wake protocol, and the order that publication and return give
+/// the plain accesses on either side. Miri reports two plain accesses that no ordering
+/// separates, and lets a load return any value the memory model allows, so these fail on a
+/// dropped `Acquire` or `Release` that no run on x86-64 and few on aarch64 would show.
 #[cfg(test)]
 mod miri {
     use std::cell::{Cell, RefCell};
@@ -2156,7 +2159,7 @@ mod miri {
     use std::os::fd::AsFd;
     use std::rc::Rc;
     use std::sync::Arc;
-    use std::sync::atomic::Ordering;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{Duration, Instant};
 
     use super::tests::publish;
@@ -2366,6 +2369,116 @@ mod miri {
         assert!(steps::BEFORE_SLEEP.take().is_none(), "the consumer slept");
         let late = consumer.try_receive().unwrap().expect("the frame is there");
         assert_eq!(late.to_vec().unwrap(), b"late");
+    }
+
+    /// Calls `attempt` until it yields a value. Nothing parks, so no access of a wake epoch
+    /// orders the two threads: only the cursors, the return summary, and the cells do.
+    fn spin<T>(mut attempt: impl FnMut() -> Option<T>) -> T {
+        let deadline = Instant::now() + STEP;
+        loop {
+            if let Some(value) = attempt() {
+                return value;
+            }
+            assert!(Instant::now() < deadline, "the peer's step never showed");
+            std::thread::yield_now();
+        }
+    }
+
+    /// The body is written and read in place with plain accesses, as JavaScript does through
+    /// the addon's views. Its class holds one block, so each write goes to the bytes the
+    /// consumer has just read: Miri reports a race unless the commit orders the write before
+    /// the read and the return orders the read before the next write. With `by_cell` the
+    /// producer takes the block back from its completion cell, ahead of the return summary.
+    fn exchange_in_place(rounds: u64, by_cell: bool) {
+        // Past the 4 KiB class and within the 8 KiB one.
+        const BODY: usize = 4096;
+        let ends = retained_pair();
+        let [producer, consumer] = ends.clone();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let ring = ring_over(producer);
+                for round in 0..rounds {
+                    let mut reservation = spin(|| {
+                        if by_cell {
+                            ring.probe().unwrap();
+                        }
+                        match ring.try_reserve(BODY, body_header(BODY).unwrap()) {
+                            Err(ProducerError::Exhausted) => None,
+                            outcome => Some(outcome.unwrap()),
+                        }
+                    });
+                    let body = reservation.segment(0).unwrap().unwrap().as_mut_ptr();
+                    // SAFETY: the reservation owns the `BODY` bytes at `body` until `commit`.
+                    unsafe { body.cast::<u64>().write_unaligned(round) };
+                    reservation.advance(BODY).unwrap();
+                    reservation.commit(BODY).unwrap();
+                }
+            });
+            scope.spawn(move || {
+                let ring = ring_over(consumer);
+                for round in 0..rounds {
+                    let lease = spin(|| ring.try_receive().unwrap());
+                    let body = lease.body().unwrap().as_mut_ptr();
+                    // SAFETY: the lease holds the `BODY` bytes at `body` until `release`.
+                    let seen = unsafe { body.cast::<u64>().read_unaligned() };
+                    assert_eq!(seen, round);
+                    lease.release().unwrap();
+                }
+            });
+        });
+    }
+
+    #[test]
+    fn commit_and_return_order_the_plain_accesses_to_a_body() {
+        exchange_in_place(if cfg!(miri) { 12 } else { 20_000 }, false);
+    }
+
+    #[test]
+    fn a_block_reclaimed_by_its_cell_alone_is_written_after_its_last_read() {
+        exchange_in_place(if cfg!(miri) { 12 } else { 20_000 }, true);
+    }
+
+    /// A signal that found no marker is visible to the arm behind it, or that arm would sleep over
+    /// its frame. Each end takes its turn by a `Relaxed` word, which says when and orders
+    /// nothing. The arm's load of `published` may show the frame and may miss it; where it
+    /// misses, the epoch has to tell. Under Miri it fails where the bump, or both loads of the
+    /// generation, are weaker than `SeqCst`. No test covers the capacity side, where a bump and a
+    /// swap of the marker that are both `Relaxed` may run ahead of the return itself: Miri runs
+    /// each store in its place.
+    #[test]
+    fn an_arm_sees_the_frame_whose_signal_found_no_marker() {
+        let rounds: u64 = if cfg!(miri) { 200 } else { 20_000 };
+        let turn = AtomicU64::new(0);
+        let pass = |to| turn.store(to, Ordering::Relaxed);
+        let wait = |to| spin(|| (turn.load(Ordering::Relaxed) == to).then_some(()));
+        let ends = retained_pair();
+        let [producer, consumer] = ends.clone();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let ring = ring_over(producer);
+                for round in 0..rounds {
+                    wait(2 * round);
+                    let header = body_header(1).unwrap();
+                    let mut room = spin(|| ring.try_reserve(1, header).ok());
+                    room.write(&[7]).unwrap();
+                    room.commit(1).unwrap();
+                    pass(2 * round + 1);
+                }
+            });
+            scope.spawn(move || {
+                let ring = ring_over(consumer);
+                for round in 0..rounds {
+                    wait(2 * round + 1);
+                    assert!(
+                        !ring.arm_data_wait().unwrap() || rings(&ring.data_ready),
+                        "frame {round} is unseen and rang nobody"
+                    );
+                    ring.complete_data_wait().unwrap();
+                    drop(spin(|| ring.try_receive().unwrap()));
+                    pass(2 * round + 2);
+                }
+            });
+        });
     }
 
     /// Both ends park on their doorbells and the payload returns from a third thread. Each

@@ -1080,6 +1080,9 @@ jobs:
             backend::ring::miri::an_expired_wait_leaves_the_event_that_no_token_announced
             backend::ring::miri::a_reserve_wait_ends_after_a_stopped_signal_ran_on_under_its_drain
             backend::ring::miri::parked_ends_exchange_every_frame_and_lose_no_wake
+            backend::ring::miri::commit_and_return_order_the_plain_accesses_to_a_body
+            backend::ring::miri::a_block_reclaimed_by_its_cell_alone_is_written_after_its_last_read
+            backend::ring::miri::an_arm_sees_the_frame_whose_signal_found_no_marker
           )
           for witness in "${witnesses[@]}"; do
             grep -Fq "test $witness ... ok" miri.log || {
@@ -1176,6 +1179,7 @@ jobs:
             two_process_exchange_holds_a_reuses_b_and_wakes_on_return
             two_process_descriptor_consumption_wakes_a_parked_producer_without_a_return
             two_process_stream_delivers_every_frame_whole_and_in_order
+            two_process_ping_pong_wakes_each_side_for_every_frame
           )
           for witness in "${witnesses[@]}"; do
             grep -Fq "test $witness ... ok" two-process.log || {

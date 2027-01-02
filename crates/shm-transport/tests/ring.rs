@@ -561,6 +561,53 @@ fn ring_child_stream() {
     std::io::stdin().read_to_end(&mut Vec::new()).unwrap();
 }
 
+/// One frame at a time goes to the child and back. Each side looks for the other's frame, parks
+/// where it is not there yet, and nothing but its wake ends a park.
+#[test]
+fn two_process_ping_pong_wakes_each_side_for_every_frame() {
+    if two_process_skipped() {
+        return;
+    }
+    let to_child = Ring::create(&profile(), 0).unwrap();
+    let from_child = Ring::create(&profile(), 1).unwrap();
+    let mut command = child_command("ring_child_ping_pong");
+    command.stdin(Stdio::piped());
+    let fds = [
+        export_attachment(&mut command, "TO_CHILD", to_child.attachment().unwrap()),
+        export_attachment(&mut command, "FROM_CHILD", from_child.attachment().unwrap()),
+    ];
+    let mut child = ChildGuard(Some(command.spawn().unwrap()));
+    let hold = child.0.as_mut().unwrap().stdin.take().unwrap();
+    drop(fds);
+    for sequence in 0..STREAM_FRAMES {
+        publish(&to_child, &sequence.to_le_bytes());
+        let lease = receive(&from_child, Instant::now() + STREAM_WAIT);
+        assert_eq!(lease.to_vec().unwrap(), sequence.to_le_bytes());
+        lease.release().unwrap();
+    }
+    drop(hold);
+    let output = child.into_inner().wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}");
+}
+
+#[test]
+#[ignore = "child role for two_process_ping_pong_wakes_each_side_for_every_frame"]
+fn ring_child_ping_pong() {
+    if std::env::var_os("EIDNARA_SHM_TO_CHILD_FD").is_none() {
+        return;
+    }
+    let from_parent = child_attach("TO_CHILD");
+    let to_parent = child_attach("FROM_CHILD");
+    for _ in 0..STREAM_FRAMES {
+        let lease = receive(&from_parent, Instant::now() + STREAM_WAIT);
+        let body = lease.to_vec().unwrap();
+        lease.release().unwrap();
+        publish(&to_parent, &body);
+    }
+    std::io::stdin().read_to_end(&mut Vec::new()).unwrap();
+}
+
 /// One ordinary descriptor: the parent's second reservation parks solely on descriptor
 /// exhaustion and is woken by the child's consumption while the child still holds the payload.
 /// The child consumes only after the parent writes `b"go"` to its stdin.
