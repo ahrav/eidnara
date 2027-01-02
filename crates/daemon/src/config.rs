@@ -2488,11 +2488,12 @@ fn read_tier_cached(
         },
         Err(error) if reads_as_missing(&error, path) => (None, None, None),
         Err(error) => {
-            // The open that follows no link names the link and not its target.
-            let absent = |error: io::Error| error.kind() == io::ErrorKind::NotFound;
-            let cause = match fs::metadata(path).is_err_and(absent) && leads_nowhere(path) {
-                true => DEAD_LINK.to_owned(),
-                false => error.to_string(),
+            // A look at the target of a link that the open refused could wait for a disk that gives no answer.
+            let is_link = || fs::symlink_metadata(path).is_ok_and(|found| found.is_symlink());
+            let cause = match (error.kind(), error.raw_os_error(), link) {
+                (io::ErrorKind::NotFound, ..) => DEAD_LINK.to_owned(),
+                (_, Some(libc::ELOOP), FinalLink::Refused) if is_link() => REFUSED_LINK.to_owned(),
+                _ => error.to_string(),
             };
             let warning =
                 format!("config file {shown} could not be read ({cause}); {REFUSED_FILE}");
@@ -2504,8 +2505,11 @@ fn read_tier_cached(
 }
 
 /// Why a tier's file behind a link without a target does not read. The doctor's sentence says what to do for each tier.
-const DEAD_LINK: &str =
-    "a link there, or at a directory above it, has no target; `eidnara doctor` says which";
+const DEAD_LINK: &str = "a link there, or at a directory above it, has no target; `eidnara doctor`, under the daemon's own home and in the bound project, says which";
+
+/// Why a link in the place of a project's file does not read, whatever it leads to.
+const REFUSED_LINK: &str =
+    "it is a link, and the daemon follows none there; put the file itself in its place";
 
 /// What follows for memory where a tier's file cannot be read whole.
 const REFUSED_FILE: &str = "it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it";
@@ -6671,8 +6675,9 @@ mod tests {
             refused_with("could not be read (config file exceeds 1048576 bytes)");
             std::fs::remove_file(&file).unwrap();
             std::os::unix::fs::symlink(".", &file).unwrap();
-            let link_refused = io::Error::from_raw_os_error(libc::ELOOP);
-            refused_with(&format!("could not be read ({link_refused})"));
+            refused_with(
+                "could not be read (it is a link, and the daemon follows none there; put the file itself in its place)",
+            );
             std::fs::remove_file(&file).unwrap();
             std::fs::create_dir(&file).unwrap();
             refused_with("could not be read (not a regular file)");

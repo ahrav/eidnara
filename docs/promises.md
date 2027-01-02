@@ -3,8 +3,8 @@
 Eidnara has to keep each promise below. Track known gaps in the issue tracker. The words are those of the
 [README](../README.md), from "One local store" and from its paragraph on what the scan knows.
 
-- Text is redacted for the secrets that the scan knows by their shape before it is stored; a key of a shape that it does
-  not know is stored as it stands.
+- Text is redacted for secrets before it is stored. This is not kept for a secret of a shape that the scan does not know:
+  that secret is stored as it stands.
 
   The scan knows the usual forms of the following, and can miss one: the keys of Anthropic, OpenAI, Hugging Face, GitHub,
   GitLab, npm, Google, Slack, Stripe, SendGrid and DigitalOcean, and of some other makers, and the access key IDs of AWS, a

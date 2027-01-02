@@ -658,14 +658,16 @@ describe("doctor OpenCode conflict repair", () => {
         const { configDir } = installIsolatedHome();
         const user = join(configDir, "..", "eidnara");
         const project = makeTempDir("eidnara-doctor-project-");
+        // A checkout around the scratch directory would be the project else.
+        mkdirSync(join(project, ".git"));
         const own = join(project, ".eidnara");
         const gone = join(project, "gone");
         const { errors, restore } = captureDoctorLog();
         const reads = (tier: string) =>
             `Eidnara ${tier} eidnara.jsonc cannot be read: ENOENT: the link `;
-        const mend = " has no target. Mend it, or remove it to take the defaults";
+        const mend = " has no target. Mend it, or remove it if this file is to set nothing";
         const put =
-            " has no target. Put the file itself in its place, or remove it to take the defaults";
+            " has no target. Put the file itself in its place, or remove it if this file is to set nothing";
         try {
             for (const [link, tier, todo] of [
                 [join(user, "eidnara.jsonc"), "user", mend],

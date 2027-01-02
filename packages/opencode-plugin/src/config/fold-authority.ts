@@ -246,7 +246,7 @@ function readTierBytes(path: string, tier: "user" | "project"): Buffer {
         // The daemon follows no link in the place of a project's file, so a mended one would be refused too.
         const mend =
             tier === "project" && link === path ? "Put the file itself in its place" : "Mend it";
-        const sentence = `ENOENT: the link ${link} has no target. ${mend}, or remove it to take the defaults`;
+        const sentence = `ENOENT: the link ${link} has no target. ${mend}, or remove it if this file is to set nothing`;
         throw Object.assign(new Error(sentence), { code: "ENOENT" });
     }
 }
