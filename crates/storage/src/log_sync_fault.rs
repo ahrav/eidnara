@@ -169,7 +169,8 @@ pub unsafe fn install_log_sync_faults() {
 /// leaves no frame of that commit in the log), and a checkpoint's sync of the log. Only logs of
 /// connections opened after [`install_log_sync_faults`] are reached. Where armed directories
 /// overlap, each failure is taken from the first armed guard, in arming order, that holds the log
-/// and has one left, and that guard's `failed` counts it.
+/// and has one left, and that guard's `failed` counts it. `directory` can also be the path of one log that stands by then:
+/// the guard holds that log alone.
 ///
 /// # Panics
 ///

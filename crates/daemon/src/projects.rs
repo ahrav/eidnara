@@ -4,14 +4,14 @@
 //! `docs/host-wire-protocol.md` states the answer in Section 7.24.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
 use host_runtime::{ProjectList, StoredProject};
 use kernel::applicability::EvalBudget;
 use kernel::{KernelStore, ProjectScope};
-use memory_store::MemoryStore;
+use memory_store::{MemoryStore, canonical_root};
 
 use crate::HandlerCore;
 use crate::canonical_memory::MEMORY_DOMAIN_ID;
@@ -49,8 +49,8 @@ impl HandlerCore {
                 }
                 let Some(path) = &project.path else { continue };
                 // A session at a path that leads through a link by now is of the project that the link names.
-                let stands = |found: PathBuf| found.as_os_str() == path.as_str() && found.is_dir();
-                let stands = std::fs::canonicalize(path).is_ok_and(stands);
+                let found = canonical_root(path);
+                let stands = found.as_os_str() == path.as_str() && found.is_dir();
                 project.directory = Some(if stands { "present" } else { "absent" });
             }
             Some(list)
