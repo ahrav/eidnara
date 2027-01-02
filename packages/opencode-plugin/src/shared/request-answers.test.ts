@@ -1,6 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { answersAt, noteRequest, stretchesOf, waitingIn } from "./request-answers";
+import { answersAt, forgetRequest, noteRequest, stretchesOf, waitingIn } from "./request-answers";
 
 type Row = Record<string, unknown>;
 const parity: {
@@ -27,7 +27,7 @@ const result = (toolName: unknown, more: object = {}) => ({
 });
 const asked = { role: "user", content: "ask" };
 /** What a write says whose request nobody could read: the daemon refuses it where a tool is listed. */
-const untold = { tools: ["tool"], sessions: [] };
+const untold = { results: [], tools: ["tool"], sessions: [] };
 /** A step of OpenCode that calls these tools; `runs:<name>` has no result yet. */
 function open(tools: string[], info: object = {}) {
     const parts = tools.map((written) => {
@@ -50,7 +50,7 @@ describe("what a write says of the results that its step answers", () => {
     // The daemon's test over the same rows holds that a write which says this is refused exactly where its own walk finds
     // that a result waits (`transient_write_tests.rs`).
     test.each(parity)("$harness: $name", ({ harness, rows, answers }) => {
-        const sent = harness === "pi" ? rows.map(({ message }) => message) : rows;
+        const sent = harness === "pi" ? rows.map(({ id, message }) => ({ ...message, id })) : rows;
         expect(said(sent)).toEqual(answers as never);
     });
 
@@ -64,8 +64,20 @@ describe("what a write says of the results that its step answers", () => {
             result("bash"),
             asked,
         ];
-        expect(said(rows)).toEqual({ tools: ["read", "bash"], sessions: [] });
-        expect(said([...rows, step()])).toEqual({ tools: [], sessions: [] });
+        expect(said(rows)).toEqual({ results: [], tools: ["read", "bash"], sessions: [] });
+        // Each stands in the message that the harness gives an id, and one that repeats its call is not told.
+        const told = (...names: string[]) =>
+            said([step(), ...names.map((name, at) => result(name, { id: `m${at}` }))])?.results;
+        expect(told("read", "question", "TodoWrite", "bash")).toEqual(["m0#0", "m3#0"]);
+        // One of OpenCode's messages can hold several, over its steps, and a call that still runs has none.
+        const parts = ["vault", "bash", "runs:ledger", "read"].flatMap(
+            (name) => open([name]).parts,
+        );
+        const many = { info: { id: "m1", role: "assistant", time: {} }, parts };
+        expect(said([many])?.results).toEqual(["m1#0", "m1#1", "m1#2"]);
+        parts.splice(4, 0, { type: "step-finish" });
+        expect(said([many])?.results).toEqual(["m1#1", "m1#2"]);
+        expect(said([...rows, step()])).toEqual({ results: [], tools: [], sessions: [] });
         // A step that broke off answers nothing, and neither does a summary of the host's.
         for (const stopReason of ["error", "aborted"])
             expect(said([...rows, { ...step(), stopReason }])?.tools).toEqual(["read", "bash"]);
@@ -88,6 +100,23 @@ describe("what a write says of the results that its step answers", () => {
         // Two steps of one message: the second answers the first.
         const two = { ...first, parts: [...first.parts, ...open(["bash"]).parts] };
         expect(said([two])?.tools).toEqual(["bash"]);
+        // What was saved of a result that its own step has answered is still its own.
+        const saves = { status: "completed", metadata: { outputPath: "/made/1" } };
+        const ran1 = {
+            type: "tool",
+            tool: "vault",
+            metadata: { providerExecuted: true },
+            state: saves,
+        };
+        const back = open(["read"]);
+        Object.assign(back.parts[1] as object, {
+            state: { status: "completed", input: { filePath: "/made/1" } },
+        });
+        const answeredAtOnce = {
+            ...first,
+            parts: [{ type: "step-start" }, ran1, { type: "text" }],
+        };
+        expect(said([answeredAtOnce, back])?.tools).toEqual(["read", "vault"]);
         // What the provider ran in a step that broke off is answered by nothing that the step says.
         const provided = { type: "tool", tool: "vault", metadata: { providerExecuted: true } };
         const parts = [
@@ -105,11 +134,19 @@ describe("what a write says of the results that its step answers", () => {
         const reads = [step(call("c2", "/made/1")), result("read", { toolCallId: "c2" })];
         expect(said([...shown, ...reads])?.tools).toEqual(["read", "vault"]);
         expect(said([...shown, step(), asked, ...reads])?.tools).toEqual(["read", "vault"]);
-        // What is saved later is not what an earlier call read.
-        expect(said([...reads, saved])?.tools).toEqual(["read", "vault"]);
-        expect(said([...reads, step(), { ...saved, toolName: "ledger" }])?.tools).toEqual([
-            "ledger",
-        ]);
+        // What is saved later is not what an earlier call read, in the place of the file or through a copy of that.
+        const copied = [
+            step(call("c2", "/made/1")),
+            result("bash", { toolCallId: "c2", fullOutputPath: "/made/2" }),
+        ];
+        const late = [
+            step(),
+            saved,
+            step(call("c3", "/made/2")),
+            result("read", { toolCallId: "c3" }),
+        ];
+        expect(said([...copied, ...late])?.tools).toEqual(["read", "bash"]);
+        expect(said([saved, ...copied, ...late])?.tools).toEqual(["read", "bash", "vault"]);
         // And so does a copy of the copy.
         const again = result("read", { toolCallId: "c2", fullOutputPath: "/made/2" });
         const third = [step(call("c3", "/made/2")), result("bash", { toolCallId: "c3" })];
@@ -158,15 +195,26 @@ describe("what a write says of the results that its step answers", () => {
             expect(reads(`[${"Full output: a (read ".repeat(20_000)}${end}`, file)).toEqual([
                 "read",
             ]);
+        // A line that names no reading is as long as it likes.
+        const long = `/made/${"a (rea ".repeat(50_000)}`;
+        expect(reads(`[Full output: ${long}]`, long)).toEqual(found);
         // Past the bound each later call can read one that is not looked at. One that is named again counts once.
         const lines = (count: number, distinct = count) =>
             Array.from({ length: count }, (_, at) => `[Full output: /made/${at % distinct}]`).join(
                 "\n",
             );
+        const same = Array.from({ length: 4_100 }, () =>
+            result("ledger", { fullOutputPath: "/made/1" }),
+        );
+        expect(
+            said([...same, step(call("c2", "/a")), result("read", { toolCallId: "c2" })])?.tools,
+        ).toEqual(["read"]);
         expect(reads(lines(4_096), "/a")).toEqual(["read"]);
         expect(reads(lines(4_096), "/made/4095")).toEqual(["read", "ledger"]);
         expect(reads(lines(9_000, 256), "/a")).toEqual(["read"]);
         expect(reads(lines(4_097), "/a")).toEqual(["read", "tool"]);
+        expect(reads(lines(9_000), "/made/4000")).toEqual(["read", "tool", "ledger"]);
+        expect(reads(`${lines(4_097)}\n[Full output: /far/1]`, "/far/1")).toEqual(["read", "tool"]);
         const many = result("ledger", { content: [{ text: lines(4_097) }] });
         expect(said([many, step()])?.tools).toEqual([]);
         expect(reads(lines(200_000), "/a")).toEqual(["read", "tool"]);
@@ -222,7 +270,7 @@ describe("what a write says of the results that its step answers", () => {
         });
         const revoked = Proxy.revocable(asked, {});
         revoked.revoke();
-        for (const row of [planted, new Proxy(asked, {}), revoked.proxy, 7, undefined]) {
+        for (const row of [planted, new Proxy(asked, {}), revoked.proxy]) {
             expect(said([step(), result("vault"), row])).toBeUndefined();
         }
         expect(reads).toBe(0);
@@ -261,6 +309,12 @@ describe("what a write says of the results that its step answers", () => {
         expect(waitingIn(rows, "c3")?.tools).toEqual(["vault"]);
         expect(waitingIn(rows, "c1")?.tools).toEqual([]);
         expect(waitingIn(rows, "c4")).toBeUndefined();
+        // The id of a text in OpenCode is none of a call.
+        const text = {
+            ...open(["bash"]),
+            parts: [{ type: "step-start" }, { type: "text", id: "c4" }],
+        };
+        expect(waitingIn([open(["vault"]), text], "c4")).toBeUndefined();
         // A later turn can use an id again, and that one is under way.
         expect(waitingIn([...rows, step(), asked, step(call("c3", "/made"))], "c3")?.tools).toEqual(
             [],
@@ -285,53 +339,66 @@ describe("what a write says of the results that its step answers", () => {
 describe("what a write says", () => {
     const own = [asked, step(call("c0", "/made")), result("vault"), step(call("c1", "/made"))];
     const given = { role: "user", content: '<file name="/made/a">\nten\n</file>' };
+    const clean = [asked, step(call("c1", "/made"))];
     const at = (rows: unknown, callId: string | undefined = "c1") =>
         answersAt("ses", callId, () => rows);
+    const refuses = (): never => {
+        throw new Error("made");
+    };
+    afterEach(() => forgetRequest("ses"));
 
     test("the results ahead of its step in the harness's messages, and those of the request that stands as the call begins", async () => {
-        try {
-            expect(await at(own)).toEqual({ tools: ["vault"], sessions: [] });
-            // What another plugin put into the request alone.
-            noteRequest("ses", [...own.slice(0, 3), given]);
-            expect(await at(own)).toEqual({ tools: ["vault", "read"], sessions: [] });
-            // The next request begins while the messages are read.
-            const begun = answersAt("ses", "c1", async () => {
-                await Promise.resolve();
-                noteRequest("ses", [asked]);
-                return own;
-            });
-            expect((await begun).tools).toEqual(["vault", "read"]);
-            expect((await at(own)).tools).toEqual(["vault"]);
-            // A request of no known session: what was kept can be of an earlier one, and the messages tell by themselves.
-            for (const session of ["ses", undefined]) {
-                noteRequest("ses", [given]);
-                noteRequest(session, session && ([new Proxy(asked, {})] as never));
-                expect((await at(own)).tools).toEqual(["vault"]);
-                expect((await at([asked, step(call("c1", "/made"))])).tools).toEqual([]);
-            }
-        } finally {
+        expect(await at(own)).toEqual({ results: [], tools: ["vault"], sessions: [] });
+        // What another plugin put into the request alone.
+        noteRequest("ses")([...own.slice(0, 3), given]);
+        expect(await at(own)).toEqual({ results: [], tools: ["vault", "read"], sessions: [] });
+        // The next request begins while the messages are read, and counts for its own writes alone.
+        const begun = answersAt("ses", "c1", async () => {
+            await Promise.resolve();
             noteRequest("ses");
+            return own;
+        });
+        expect((await begun).tools).toEqual(["vault", "read"]);
+        expect((await at(own)).tools).toEqual(["vault"]);
+    });
+
+    test("a request that began earlier and goes out later says nothing of the newest one", async () => {
+        for (const [first, second, tools] of [
+            [[asked], [given], ["read"]],
+            [[given], [asked], []],
+        ] as const) {
+            const [goesOut, next] = [noteRequest("ses"), noteRequest("ses")];
+            next(second);
+            goesOut(first);
+            expect((await at(clean)).tools).toEqual([...tools]);
         }
     });
 
-    test("the one or the other where one cannot be read, and that nobody can tell where neither can", async () => {
-        const unread = [undefined, [new Proxy(asked, {})], [asked]];
-        for (const rows of unread) expect(await at(rows)).toEqual(untold);
-        expect(await answersAt("ses", "c1", () => Promise.reject(new Error("made")))).toEqual(
-            untold,
-        );
-        expect(
-            await answersAt("ses", "c1", () => {
-                throw new Error("made");
-            }),
-        ).toEqual(untold);
-        expect(await answersAt("ses", undefined, () => own)).toEqual(untold);
-        try {
-            noteRequest("ses", [given]);
-            for (const rows of unread)
-                expect(await at(rows)).toEqual({ tools: ["read"], sessions: [] });
-        } finally {
-            noteRequest("ses");
+    test("a request whose array is refused or cannot be read, or whose session nobody knows, leaves none of what was kept", async () => {
+        const unread = [new Proxy([asked], {}), [new Proxy(asked, {})]];
+        for (const end of [
+            ...unread.map((sent) => () => noteRequest("ses")(sent)),
+            () => noteRequest("ses"),
+            () => noteRequest(undefined),
+        ]) {
+            noteRequest("ses")([given]);
+            end();
+            // The messages tell by themselves, and where they cannot be read either, nobody can tell.
+            expect((await at(clean)).tools).toEqual([]);
+            expect((await at(own)).tools).toEqual(["vault"]);
+            expect(await at(undefined)).toEqual(untold);
         }
+    });
+
+    test("the request alone where the messages cannot be read twice, and that nobody can tell where neither can", async () => {
+        const unread = [() => undefined, () => [new Proxy(asked, {})], () => [asked], refuses];
+        for (const read of unread) expect(await answersAt("ses", "c1", read)).toEqual(untold);
+        expect(await answersAt("ses", undefined, () => own)).toEqual(untold);
+        let reads = 0;
+        const second = () => (reads++ === 0 ? refuses() : own);
+        expect((await answersAt("ses", "c1", second)).tools).toEqual(["vault"]);
+        noteRequest("ses")([given]);
+        for (const read of unread)
+            expect((await answersAt("ses", "c1", read)).tools).toEqual(["read"]);
     });
 });

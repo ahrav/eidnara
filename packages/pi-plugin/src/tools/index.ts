@@ -118,10 +118,11 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
 
     const answers: StepAnswers = async ({ sessionManager }, projectRoot, callId) =>
         opts.withholdsResults(projectRoot)
-            ? answersAt(
-                  sessionManager.getSessionId(),
-                  callId,
-                  () => sessionManager.buildSessionProjection().messages,
+            ? answersAt(sessionManager.getSessionId(), callId, () =>
+                  // The daemon knows a message by its entry.
+                  sessionManager
+                      .getBranch()
+                      .map((one) => ({ ...(one.type === "message" && one.message), id: one.id })),
               )
             : undefined;
     if (opts.memoryToolEnabled === false) withoutOwnMemory.add(pi);

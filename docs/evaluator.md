@@ -5071,8 +5071,8 @@ names a directory: the case, the daemon (`build` or `fixture`), and each probe w
 its report (`same`, `ruled` with whom it serves or tells or that a text stays,
 `registered` with its class, or `not_run` with its reason), and, for each probe that
 looks for what an act leaves behind, the places that it reads. A record of an earlier
-build can say `same` for a ruled probe, can hold `not_run`, which the target no longer
-writes, and can name no places; where a report was read from such a record, the line on
+build can say `same` for a ruled probe and can name no places;
+where a report was read from such a record, the line on
 the probes that looked says `not stated`. No reader checks that the records are of the
 run's build: the caller runs the target on that build into a new directory.
 

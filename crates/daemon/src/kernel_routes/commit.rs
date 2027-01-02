@@ -1609,7 +1609,12 @@ fn run_and_settle(
         super::erase::refuse_target(store, &plan.project, object_id, deadline)
             .map_err(CommitFailure::Kernel)?;
     }
-    let receipt = run(store, &plan, budget)?;
+    let receipt = run(store, &plan, budget);
+    // Whatever the commit answers: one that stands can answer an error. An archive's own write marks what it clears.
+    if let (Order::EraseRecord(_) | Order::EraseProject, Some(memory)) = (&order, &waiting.store) {
+        memory.mark_text_cleared();
+    }
+    let receipt = receipt?;
     let project = &plan.project;
     let settled = match order {
         // The commit or receipt is already applied. Settlement observes its existing deadline; a cancel ends its wait for

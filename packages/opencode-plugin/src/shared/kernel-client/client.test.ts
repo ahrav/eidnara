@@ -458,7 +458,7 @@ describe("KernelClient transport mapping", () => {
         };
         const mark = { op: "disposition", object_id: "mem_a", event: "mark_stale" } as const;
         const previews = { state: { kind: "available" }, previews: [] };
-        for (const answers of [{ tools: [], sessions: ["child"] }, undefined]) {
+        for (const answers of [{ results: [], tools: [], sessions: ["child"] }, undefined]) {
             const written = new FakeTransport().queue(lost, commitReply(5, true, "mem_a"));
             const previewed = new FakeTransport().queue(lost, previews);
             const [writing, previewing] = [client(written), client(previewed)];

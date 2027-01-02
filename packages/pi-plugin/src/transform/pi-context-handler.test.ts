@@ -849,8 +849,16 @@ describe("Pi context handler under createAgentSession", () => {
             ]);
             await harness.session.prompt("look");
             // No pass has shown the first of these, and the daemon was back for the second.
-            const unshown = { tools: ["vault", "ledger"], sessions: [] };
-            const whole = { tools: ["eidnara_memory", "eidnara_note", "read"], sessions: [] };
+            const unshown = {
+                results: sent[1]?.slice(-1).map((id) => `${id}#0`),
+                tools: ["vault", "ledger"],
+                sessions: [],
+            };
+            const whole = {
+                results: sent[2]?.slice(-2).map((id) => `${id}#0`),
+                tools: ["eidnara_memory", "eidnara_note", "read"],
+                sessions: [],
+            };
             const named = [unshown, unshown, whole, whole];
             expect(written).toEqual(names ? named : named.map(() => "nothing"));
         } finally {

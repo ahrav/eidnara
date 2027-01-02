@@ -14609,6 +14609,16 @@ fn build_output_with_tags(
                             exempt: reasoning_mutation_exempt,
                         },
                     );
+                    // The overlay finds each block by its index, so it goes ahead of the removal that moves them up.
+                    apply_tag_overlay_to_message(
+                        &mut rebuilt,
+                        msg,
+                        req.is_synthetic(msg),
+                        blocks,
+                        tag_overlay,
+                        |block| reduced.contains_key(&block.block_index),
+                        false,
+                    );
                     let drop_indexes: HashSet<usize> = blocks
                         .iter()
                         .filter(|block| match block.wire.kind() {
@@ -14630,15 +14640,6 @@ fn build_output_with_tags(
                             })
                             .collect();
                     }
-                    apply_tag_overlay_to_message(
-                        &mut rebuilt,
-                        msg,
-                        req.is_synthetic(msg),
-                        blocks,
-                        tag_overlay,
-                        |block| reduced.contains_key(&block.block_index),
-                        false,
-                    );
                 }
                 rebuilt
             };

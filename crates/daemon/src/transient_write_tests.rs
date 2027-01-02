@@ -140,8 +140,22 @@ impl Conversation {
         let results = self.rows[from..]
             .iter()
             .filter(|row| row["message"]["toolName"].is_string());
-        let tools: Vec<_> = results.map(|row| &row["message"]["toolName"]).collect();
-        json!({ "tools": tools, "sessions": [] })
+        let (places, tools): (Vec<_>, Vec<_>) = results
+            .map(|row| {
+                (
+                    format!("{}#0", row["id"].as_str().unwrap()),
+                    &row["message"]["toolName"],
+                )
+            })
+            .unzip();
+        // The answer to a question repeats its call, and its place is not told.
+        let is_told = |(_, tool): &(String, &Value)| *tool != "question";
+        let told = places
+            .into_iter()
+            .zip(tools.iter().copied())
+            .filter(is_told);
+        let places: Vec<_> = told.map(|(place, _)| place).collect();
+        json!({ "results": places, "tools": tools, "sessions": [] })
     }
 
     /// Whether Section 7.21 refuses a write that names nothing: the newest window that the daemon committed went to the
@@ -421,7 +435,7 @@ async fn both_refuse(handler: &Handler, project: &Path, member: &Value) -> bool 
     is_refused
 }
 
-/// The member holds two lists of at most 1,024 texts of at most 256 bytes each, and nothing else, on both doors. One that
+/// The member holds three lists of at most 1,024 texts of at most 256 bytes each, and nothing else, on both doors. One that
 /// is read is judged: a write is refused for a listed tool's name, and for the name of a result without one. Rejects a
 /// daemon without one of the bounds, one that is a byte or a text off, and one that reads another shape as no member and
 /// takes the write.
@@ -429,7 +443,8 @@ async fn both_refuse(handler: &Handler, project: &Path, member: &Value) -> bool 
 async fn a_member_beyond_its_bounds_or_of_another_shape_is_invalid() {
     let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &["vau*"]).await;
     let route = test_route(7);
-    let says = |tools: Value, sessions: Value| json!({ "tools": tools, "sessions": sessions });
+    let says = |tools: Value, sessions: Value| json!({ "results": [], "tools": tools, "sessions": sessions });
+    let stand = |results: Value| json!({ "results": results, "tools": [], "sessions": [] });
     let none = || json!([]);
     // The bound is on bytes, and each of these letters has two.
     let (longest, longer) = ("é".repeat(128), "é".repeat(128) + "x");
@@ -437,6 +452,12 @@ async fn a_member_beyond_its_bounds_or_of_another_shape_is_invalid() {
         (says(none(), none()), false),
         (says(json!([longest]), json!([longest])), false),
         (says(json!(vec![OTHER; 1_024]), none()), false),
+        (stand(json!([longest])), false),
+        (stand(json!(vec!["m0#0"; 1_024])), false),
+        (
+            stand(json!(["m0", "#", "m0#", "#0", "m0#-1", "m0#x"])),
+            false,
+        ),
         (says(json!([OTHER, VAULT]), none()), true),
         (says(json!(["tool"]), none()), true),
     ];
@@ -445,16 +466,19 @@ async fn a_member_beyond_its_bounds_or_of_another_shape_is_invalid() {
         assert_eq!(is_refused, is_due, "{member}");
     }
     let mut malformed = vec![
-        json!({ "tools": [], "sessions": [], "more": true }),
-        json!({ "tools": [] }),
+        json!({ "results": [], "tools": [], "sessions": [], "more": true }),
+        json!({ "tools": [], "sessions": [] }),
+        json!({ "results": [], "tools": [] }),
+        stand(json!("m0#0")),
         says(json!(OTHER), none()),
         says(none(), json!([null])),
         json!({}),
         json!(null),
         json!("m0"),
-        json!([[], []]),
+        json!([[], [], []]),
     ];
     for list in [json!([longer]), json!(vec![OTHER; 1_025])] {
+        malformed.push(stand(list.clone()));
         malformed.push(says(list.clone(), none()));
         malformed.push(says(none(), list));
     }
@@ -479,7 +503,7 @@ async fn a_member_beyond_its_bounds_or_of_another_shape_is_invalid() {
 async fn what_a_write_says_lets_it_in_nowhere_and_refuses_it_for_its_own_step_alone() {
     let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
     let route = test_route(7);
-    let says = |tools: &[&str]| json!({ "tools": tools, "sessions": [] });
+    let says = |tools: &[&str]| json!({ "results": [], "tools": tools, "sessions": [] });
     let mut conversation = Conversation::begun();
     conversation.step(Step::CallsListed);
     show(&handler, route, SESSION, &conversation.rows, false).await;
@@ -504,6 +528,58 @@ async fn what_a_write_says_lets_it_in_nowhere_and_refuses_it_for_its_own_step_al
     }
 }
 
+/// A result that a pass has withheld stays so whatever the list names later: a write is refused that says by its place that it
+/// answers one, also once its session waits no more, and for no other result of the same message. Rejects a daemon that goes
+/// by the present list alone, and one that goes by the message and not by the result.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_write_is_refused_for_what_an_earlier_list_withheld_by_the_place_of_the_result() {
+    let time = json!({ "created": AT_MS, "completed": AT_MS });
+    let tool = |call: &str, name: &str| {
+        json!({ "type": "tool", "callID": call, "tool": name,
+        "state": { "status": "completed", "input": { "command": "made" }, "output": "made", "title": "",
+            "metadata": {}, "time": { "start": AT_MS, "end": AT_MS } } })
+    };
+    let (begins, ends) = (
+        json!({ "type": "step-start" }),
+        json!({ "type": "step-finish" }),
+    );
+    let steps = json!([
+        begins,
+        tool("c1", VAULT),
+        ends,
+        begins,
+        tool("c2", OTHER),
+        ends
+    ]);
+    let opencode = [
+        json!({ "info": { "id": "m0", "role": "user", "time": { "created": AT_MS } },
+            "parts": [{ "type": "text", "text": "ask" }] }),
+        json!({ "info": { "id": "m2", "role": "assistant", "time": time }, "parts": steps }),
+    ];
+    let mut pi = Conversation::begun();
+    pi.step(Step::CallsListed);
+    pi.step(Step::Says);
+    for (harness, rows) in [("pi", &pi.rows[..]), ("opencode", &opencode[..])] {
+        let (handler, _store, _dir, project) = bound(Arc::default(), harness, &[VAULT]).await;
+        let request = request(harness, rows, 0, 1_000);
+        let served = source_capture_tests::pass_on(&handler, test_route(7), request).await;
+        assert_eq!(served["status"], "ok", "{served}");
+        settled(&handler).await;
+        handler.unbind_route(test_route(7));
+        bind(&handler, 7, &project, harness, &["another"]);
+        for (place, is_due) in [
+            ("m2#0", true),
+            ("m2#1", false),
+            ("m1#0", false),
+            ("m9#0", false),
+        ] {
+            let says = json!({ "results": [place], "tools": [VAULT], "sessions": [] });
+            let is_refused = both_refuse(&handler, &project, &says).await;
+            assert_eq!(is_refused, is_due, "{harness}: {place}");
+        }
+    }
+}
+
 /// A write is refused for the report of a subagent that waits, and not by a session of another root, whose state tells the
 /// caller nothing, nor on a route without a list. Rejects a daemon that asks the wait of each session that a write names.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -523,7 +599,7 @@ async fn the_wait_of_another_roots_session_says_nothing_of_a_write() {
         .cloned();
     let here = here.unwrap().project_root;
     bind(&handler, 10, &here, "opencode", &[]);
-    let reports = json!({ "tools": ["task"], "sessions": [CHILD] });
+    let reports = json!({ "results": [], "tools": ["task"], "sessions": [CHILD] });
     for (route, session, root, is_due) in [
         (7, SESSION, &here, true),
         (9, "elsewhere", &root, false),
