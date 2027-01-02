@@ -26,6 +26,8 @@ mod data_root;
 #[allow(dead_code)]
 #[path = "support/gateway_process.rs"]
 mod gateway_process;
+#[path = "portable_build/h716_fields.rs"]
+mod h716_fields;
 #[path = "portable_build/host_records.rs"]
 mod host_records;
 #[path = "portable_build/host_references.rs"]

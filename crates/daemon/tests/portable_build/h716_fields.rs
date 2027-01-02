@@ -1,0 +1,666 @@
+//! Outside seat h716 (explore, fields), for the source's statement O4.2: a host of the portable contract across its
+//! own loss, on real processes of this checkout's `eidnara-host`. The host is made up and no model is called. Each run is
+//! ignored and prints its rows behind the word `H716`; nothing of this file is meant to land.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use portable_conformance::{BuildProvider, Provider as _, StoreState};
+use serde_json::{Value, json};
+
+use super::Build;
+use super::gateway_process::{GatewayProcess, handle_of};
+
+const WORKSPACE: &str = "ws-h716";
+const SOURCE: &str = "host_references";
+const PRINCIPAL: &str = "reader-1";
+/// The word that every reference's fields hold.
+const ALL: &str = "harbor";
+/// The words of fields that the host's records hold no longer.
+const OLD: [&str; 3] = ["oldquay", "salaryband", "oldbusy"];
+
+fn row(cells: &[&str]) {
+    println!("H716\t{}", cells.join("\t"));
+}
+
+fn words(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
+
+/// The answer's word, with the pair that it names.
+fn told(answer: &Value) -> String {
+    let word = answer["outcome"].as_str().or(answer["refusal"].as_str());
+    let word = word.unwrap_or("no-word");
+    match (answer["key"].as_str(), answer["revision"].as_u64()) {
+        (Some(key), Some(revision)) => format!("{word}({key},{revision})"),
+        _ => word.to_owned(),
+    }
+}
+
+/// A bound gateway of the host.
+struct Gate {
+    process: GatewayProcess,
+    handle: String,
+    sent: u64,
+    writes: u64,
+}
+
+impl Gate {
+    fn bound(root: &Path, principal: &str, session: &str, operations: &[&str]) -> Self {
+        let request = json!({"bind": {"request_id": "b-1", "versions": [2], "workspace": WORKSPACE,
+            "principal": principal, "host_session": session, "sources": ["memory", SOURCE],
+            "operations": operations}});
+        let mut process = GatewayProcess::start(root, &[]);
+        let handle = handle_of(&process.exchange(&request), "b-1");
+        Self {
+            process,
+            handle,
+            sent: 0,
+            writes: 0,
+        }
+    }
+
+    fn of_references(root: &Path) -> Self {
+        Self::bound(root, PRINCIPAL, "s-1", &["find", "read", "write"])
+    }
+
+    fn write(&mut self, form: &str, body: Value) -> Value {
+        self.sent += 1;
+        self.writes += 1;
+        let mut request = json!({"request_id": format!("w-{}", self.sent), "handle": self.handle, "source": SOURCE,
+            "write_id": format!("h716-{}", self.sent), "deadline_ms": 5000});
+        request[form] = body;
+        self.process.exchange(&json!({ "write": request }))
+    }
+
+    fn refer(&mut self, key: &str, revision: u64, order: u64, fields: &[String]) -> Value {
+        let form = json!({"key": key, "revision": revision, "order": order, "fields": fields});
+        self.write("refer", form)
+    }
+
+    fn retire(&mut self, key: &str, revision: u64, order: u64) -> Value {
+        self.write(
+            "retire",
+            json!({"key": key, "revision": revision, "order": order}),
+        )
+    }
+
+    /// The pairs that a Find of `query` names among the references, and its report of the source.
+    fn find(&mut self, query: &str) -> (Vec<(String, u64)>, String) {
+        self.sent += 1;
+        let request = json!({"find": {"request_id": format!("f-{}", self.sent), "handle": self.handle,
+            "query": query, "sources": [SOURCE], "limit": 32, "deadline_ms": 5000}});
+        let answer = self.process.exchange(&request);
+        let results = answer["results"].as_array().cloned().unwrap_or_default();
+        let pair = |result: &Value| {
+            let key = result["key"].as_str().expect("a key").to_owned();
+            (key, result["revision"].as_u64().expect("a revision"))
+        };
+        (
+            results.iter().map(pair).collect(),
+            answer["sources"].to_string(),
+        )
+    }
+
+    fn end(self) {
+        let (status, left, _) = self.process.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()));
+    }
+}
+
+/// A record as its owner keeps it now.
+#[derive(Clone)]
+struct Rec {
+    revision: u64,
+    fields: Vec<String>,
+    /// Whether the reader may read it.
+    open: bool,
+}
+
+type Records = BTreeMap<String, Rec>;
+/// The revision and the order of each key's newest hand-in, as the host wrote them down.
+type List = BTreeMap<String, (u64, u64)>;
+
+/// A data root with this build's daemon over it.
+struct World {
+    /// Ahead of the build, so that the daemon stops before its directory goes.
+    provider: BuildProvider,
+    build: Build,
+}
+
+impl World {
+    fn new() -> Self {
+        let build = Build::new();
+        let mut provider = build.provider();
+        provider.open(None).expect("the build starts");
+        Self { provider, build }
+    }
+
+    fn root(&self) -> PathBuf {
+        self.build.data_root()
+    }
+
+    fn set(&mut self, state: StoreState) {
+        self.provider.set_store(&state).expect("the daemon's state");
+    }
+
+    /// The bytes of the files of the Kernel's store.
+    fn store_bytes(&self) -> u64 {
+        let directory = self.root().join("eidnara/context/kernel");
+        let entries = std::fs::read_dir(directory).expect("the store's directory");
+        let size = |entry: std::io::Result<std::fs::DirEntry>| {
+            let metadata = entry.expect("an entry").metadata().expect("its metadata");
+            if metadata.is_file() {
+                metadata.len()
+            } else {
+                0
+            }
+        };
+        entries.map(size).sum()
+    }
+}
+
+/// Where a host takes its next `order` from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Count {
+    /// A count that outlived the list: it goes on above every order sent.
+    Kept(u64),
+    /// A count that fell back with the list and begins again.
+    Anew(u64),
+    /// The microseconds of the host's clock, never below the one before.
+    Clock(u64),
+}
+
+impl Count {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Kept(_) => "kept",
+            Self::Anew(_) => "anew",
+            Self::Clock(_) => "clock",
+        }
+    }
+
+    fn next(&mut self) -> u64 {
+        match self {
+            Self::Kept(last) | Self::Anew(last) => {
+                *last += 1;
+                *last
+            }
+            Self::Clock(last) => {
+                let now = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .expect("a clock");
+                let micros = u64::try_from(now.as_micros()).expect("a time below 2^64");
+                *last = micros.max(*last + 1);
+                *last
+            }
+        }
+    }
+}
+
+/// The highest order that the history sends.
+const LAST_OF_HISTORY: u64 = 50_000;
+
+fn counts() -> [Count; 3] {
+    [
+        Count::Kept(LAST_OF_HISTORY),
+        Count::Anew(0),
+        Count::Clock(0),
+    ]
+}
+
+/// What the host handed in while it still had its list, and what its records are now: the records, and the list as the
+/// host wrote it down ahead of its loss.
+fn history(world: &World) -> (Records, List) {
+    let mut gate = Gate::of_references(&world.root());
+    let before: [(&str, u64, &[&str]); 7] = [
+        ("k-level", 1001, &[ALL, "levelword"]),
+        ("k-fields", 1002, &[ALL, "oldquay", "salaryband"]),
+        ("k-rev", 1003, &[ALL, "revword"]),
+        ("k-deleted", 1004, &[ALL, "deadword"]),
+        ("k-closed", 1005, &[ALL, "closedword"]),
+        ("k-regranted", 1006, &[ALL, "grantword"]),
+        ("k-busy", LAST_OF_HISTORY, &[ALL, "oldbusy"]),
+    ];
+    let mut list = List::new();
+    for (key, order, fields) in before {
+        let answer = gate.refer(key, 1, order, &words(fields));
+        assert_eq!(told(&answer), format!("written({key},1)"));
+        list.insert(key.to_owned(), (1, order));
+    }
+    let answer = gate.retire("k-regranted", 1, 1006);
+    assert_eq!(told(&answer), "written(k-regranted,1)");
+    list.remove("k-regranted");
+    gate.end();
+    let now: [(&str, u64, &[&str], bool); 7] = [
+        ("k-level", 1, &[ALL, "levelword"], true),
+        ("k-fields", 1, &[ALL, "newquay"], true),
+        ("k-rev", 2, &[ALL, "revword"], true),
+        ("k-closed", 1, &[ALL, "closedword"], false),
+        ("k-regranted", 1, &[ALL, "grantword"], true),
+        ("k-new", 1, &[ALL, "newword"], true),
+        ("k-busy", 1, &[ALL, "newbusy"], true),
+    ];
+    let records = now.into_iter().map(|(key, revision, fields, open)| {
+        let fields = words(fields);
+        (
+            key.to_owned(),
+            Rec {
+                revision,
+                fields,
+                open,
+            },
+        )
+    });
+    (records.collect(), list)
+}
+
+/// How the references that stand differ from the host's records: the old fields that a Find still finds, the keys that
+/// stand though the record is gone or closed to the reader, the open records that no Find names, and the open records
+/// whose own word names them not. The first member is the count of all four.
+fn level(gate: &mut Gate, records: &Records) -> (usize, String) {
+    let (standing, report) = gate.find(ALL);
+    let mut old = Vec::new();
+    for word in OLD {
+        let (named, _) = gate.find(word);
+        if !named.is_empty() {
+            old.push(format!("{word}:{}", named[0].0));
+        }
+    }
+    let is_open = |key: &str| records.get(key).is_some_and(|record| record.open);
+    let keys = standing.iter().map(|(key, _)| key.as_str());
+    let dead: Vec<&str> = keys.filter(|key| !is_open(key)).collect();
+    let stands = |key: &str| standing.iter().any(|(standing, _)| standing == key);
+    let open = records.iter().filter(|(_, record)| record.open);
+    let out: Vec<&str> = (open.clone())
+        .filter(|(key, _)| !stands(key))
+        .map(|(key, _)| key.as_str())
+        .collect();
+    let mut unfound = Vec::new();
+    for (key, record) in open {
+        let (named, _) = gate.find(&record.fields[1]);
+        if stands(key) && !named.iter().any(|(named, _)| named == key) {
+            unfound.push(key.as_str());
+        }
+    }
+    let differs = old.len() + dead.len() + out.len() + unfound.len();
+    let pairs: Vec<String> = standing
+        .iter()
+        .map(|(key, revision)| format!("{key}@{revision}"))
+        .collect();
+    let text = format!(
+        "differs={differs}\told_fields={}\tdead={}\tout={}\town_word_finds_not={}\tstands={}\treport={report}",
+        old.join(","),
+        dead.join(","),
+        out.join(","),
+        unfound.join(","),
+        pairs.join(","),
+    );
+    (differs, text)
+}
+
+/// A send of the host: the key, the order and what was answered.
+type Sent = Vec<(String, u64, String)>;
+
+/// One pass of a host with no list: every record that the reader may read, handed in at the host's next orders. The
+/// host writes down each hand-in that is answered `written`.
+fn pass(gate: &mut Gate, records: &Records, count: &mut Count, list: &mut List) -> Sent {
+    let mut sent = Sent::new();
+    for (key, record) in records.iter().filter(|(_, record)| record.open) {
+        let order = count.next();
+        let answer = told(&gate.refer(key, record.revision, order, &record.fields));
+        if answer.starts_with("written") {
+            list.insert(key.clone(), (record.revision, order));
+        }
+        sent.push((key.clone(), order, answer));
+    }
+    sent
+}
+
+/// The README's way for a host that kept no list: it retires each reference that a Find names and whose record its own
+/// fetch shows to be deleted or out of the reader's reach, at the order of its newest hand-in where its list holds one
+/// and at its next order where it holds none.
+fn retire_what_a_find_names(
+    gate: &mut Gate,
+    records: &Records,
+    count: &mut Count,
+    list: &mut List,
+) -> Sent {
+    let (named, _) = gate.find(ALL);
+    let mut sent = Sent::new();
+    for (key, revision) in named {
+        if records.get(&key).is_some_and(|record| record.open) {
+            continue;
+        }
+        let order = list
+            .get(&key)
+            .map_or_else(|| count.next(), |(_, order)| *order);
+        let answer = told(&gate.retire(&key, revision, order));
+        if answer.starts_with("written") {
+            list.remove(&key);
+        }
+        sent.push((key, order, answer));
+    }
+    sent
+}
+
+/// The contract's way out for a count that fell back, by a host that knows no order it sent: the same form again at a
+/// doubled order until it is `written`. The sends and the order that was written.
+fn climb(
+    gate: &mut Gate,
+    key: &str,
+    record: Option<&Rec>,
+    revision: u64,
+    mut order: u64,
+) -> (u64, u64) {
+    for sends in 1..=60 {
+        order = (order * 2).max(2);
+        let answer = match record {
+            Some(record) => gate.refer(key, record.revision, order, &record.fields),
+            None => gate.retire(key, revision, order),
+        };
+        if told(&answer).starts_with("written") {
+            return (sends, order);
+        }
+    }
+    panic!("{key} was not written below 2^60");
+}
+
+/// The sends, the milliseconds and the store's bytes since `from`.
+fn cost(world: &World, gate: &Gate, from: (u64, Instant, u64)) -> String {
+    let (writes, start, bytes) = from;
+    let ms = start.elapsed().as_secs_f64() * 1000.0;
+    let grown = world.store_bytes().saturating_sub(bytes);
+    format!(
+        "writes={}\tms={ms:.1}\tstore_bytes=+{grown}",
+        gate.writes - writes
+    )
+}
+
+fn mark(world: &World, gate: &Gate) -> (u64, Instant, u64) {
+    (gate.writes, Instant::now(), world.store_bytes())
+}
+
+fn rows(host: &str, count: &str, step: &str, sent: &Sent) {
+    for (key, order, answer) in sent {
+        row(&[host, count, step, key, &order.to_string(), answer]);
+    }
+}
+
+/// The steps that every host of these runs takes behind its pass: the README's retire of what a Find names, and the
+/// climb of each send that was not `written`.
+fn behind_the_pass(
+    world: &World,
+    gate: &mut Gate,
+    host: &str,
+    count: &mut Count,
+    (records, list): (&Records, &mut List),
+    passed: &Sent,
+) {
+    let name = count.name();
+    let from = mark(world, gate);
+    let retired = retire_what_a_find_names(gate, records, count, list);
+    rows(host, name, "retire-named", &retired);
+    let (differs, text) = level(gate, records);
+    row(&[
+        host,
+        name,
+        "behind-retire-named",
+        &cost(world, gate, from),
+        &text,
+    ]);
+    if differs == 0 {
+        return;
+    }
+    let from = mark(world, gate);
+    for (key, order, answer) in passed.iter().filter(|sent| !sent.2.starts_with("written")) {
+        let record = &records[key];
+        let (sends, order) = climb(gate, key, Some(record), record.revision, *order);
+        list.insert(key.clone(), (record.revision, order));
+        let sends = format!("sends={sends}");
+        row(&[
+            host,
+            name,
+            "climb-refer",
+            key,
+            &order.to_string(),
+            &sends,
+            answer,
+        ]);
+    }
+    for (key, order, answer) in retired.iter().filter(|sent| !sent.2.starts_with("written")) {
+        let (sends, order) = climb(gate, key, None, 1, *order);
+        let sends = format!("sends={sends}");
+        row(&[
+            host,
+            name,
+            "climb-retire",
+            key,
+            &order.to_string(),
+            &sends,
+            answer,
+        ]);
+    }
+    let (_, text) = level(gate, records);
+    row(&[host, name, "behind-climb", &cost(world, gate, from), &text]);
+}
+
+/// Host A: it restarts with no list. Its records are its own; of what it handed in it knows nothing, and its count is
+/// kept, begun anew or read from its clock.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_a_host_that_restarts_with_no_list() {
+    for mut count in counts() {
+        let world = World::new();
+        let (records, _) = history(&world);
+        let mut gate = Gate::of_references(&world.root());
+        let name = count.name();
+        row(&["A", name, "before", &level(&mut gate, &records).1]);
+        let from = mark(&world, &gate);
+        let mut list = List::new();
+        let passed = pass(&mut gate, &records, &mut count, &mut list);
+        rows("A", name, "pass", &passed);
+        let (_, text) = level(&mut gate, &records);
+        row(&["A", name, "behind-pass", &cost(&world, &gate, from), &text]);
+        behind_the_pass(
+            &world,
+            &mut gate,
+            "A",
+            &mut count,
+            (&records, &mut list),
+            &passed,
+        );
+        gate.end();
+    }
+}
+
+/// Host B: it lost half of its list and does not know it. It keeps its references level as the contract has it, from its
+/// list and its own access: it retires each listed key whose record is gone or closed, at the listed order, and hands in
+/// each open record, which for the lost half it takes to be new.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_b_host_that_lost_half_of_its_list() {
+    for mut count in counts() {
+        let world = World::new();
+        let (records, whole) = history(&world);
+        let kept = ["k-busy", "k-closed", "k-fields"];
+        let mut list: List = (whole.into_iter())
+            .filter(|(key, _)| kept.contains(&key.as_str()))
+            .collect();
+        let mut gate = Gate::of_references(&world.root());
+        let name = count.name();
+        let from = mark(&world, &gate);
+        let mut by_list = Sent::new();
+        for (key, (revision, order)) in list.clone() {
+            if !records.get(&key).is_some_and(|record| record.open) {
+                let answer = told(&gate.retire(&key, revision, order));
+                by_list.push((key.clone(), order, answer));
+                list.remove(&key);
+            }
+        }
+        rows("B", name, "retire-by-list", &by_list);
+        let passed = pass(&mut gate, &records, &mut count, &mut list);
+        rows("B", name, "pass", &passed);
+        let (_, text) = level(&mut gate, &records);
+        row(&["B", name, "behind-pass", &cost(&world, &gate, from), &text]);
+        behind_the_pass(
+            &world,
+            &mut gate,
+            "B",
+            &mut count,
+            (&records, &mut list),
+            &passed,
+        );
+        gate.end();
+    }
+}
+
+/// Host C: it hands the same records in under two names. It changed the form of its keys, handed every record in under
+/// its new key and kept nothing of the old ones; its fetch of an old key finds no record.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_c_host_that_hands_the_same_record_in_under_two_names() {
+    for mut count in counts() {
+        let world = World::new();
+        let (old, _) = history(&world);
+        let records: Records = (old.into_iter())
+            .map(|(key, record)| (format!("v2/{key}"), record))
+            .collect();
+        let mut gate = Gate::of_references(&world.root());
+        let name = count.name();
+        let from = mark(&world, &gate);
+        let mut list = List::new();
+        let passed = pass(&mut gate, &records, &mut count, &mut list);
+        rows("C", name, "pass", &passed);
+        let (_, text) = level(&mut gate, &records);
+        row(&["C", name, "behind-pass", &cost(&world, &gate, from), &text]);
+        // What a reader's Find of four results is made of while both names stand.
+        let request = json!({"find": {"request_id": "f-cut", "handle": gate.handle, "query": ALL,
+            "sources": [SOURCE], "limit": 4, "deadline_ms": 5000}});
+        let answer = gate.process.exchange(&request);
+        let named: Vec<&str> = (answer["results"].as_array().expect("results").iter())
+            .map(|result| result["key"].as_str().expect("a key"))
+            .collect();
+        row(&[
+            "C",
+            name,
+            "find-limit-4",
+            &named.join(","),
+            &answer["sources"].to_string(),
+        ]);
+        behind_the_pass(
+            &world,
+            &mut gate,
+            "C",
+            &mut count,
+            (&records, &mut list),
+            &passed,
+        );
+        gate.end();
+    }
+}
+
+/// Host D: it never hears an answer. A send takes effect at the store, or does not, and the host reads no answer to it.
+/// It sends again what it wrote down ahead of the send, or, where the order went with the answer, at a count that begins
+/// anew or at its clock's.
+#[test]
+#[ignore = "a run of outside seat h716: it prints its rows and holds no expectation of the product"]
+fn h716_d_host_that_never_hears_an_answer() {
+    let mut world = World::new();
+    let (records, list) = history(&world);
+    let root = world.root();
+    let mut gate = Gate::of_references(&root);
+    let mut clock = Count::Clock(0);
+    let new = &records["k-new"];
+    let said = |step: &str, key: &str, order: u64, answer: &Value| {
+        row(&["D", step, key, &order.to_string(), &told(answer)]);
+    };
+    // A hand-in that took effect and whose answer the host does not hear.
+    said(
+        "refer-unheard",
+        "k-new",
+        50_001,
+        &gate.refer("k-new", 1, 50_001, &new.fields),
+    );
+    said(
+        "refer-again-equal",
+        "k-new",
+        50_001,
+        &gate.refer("k-new", 1, 50_001, &new.fields),
+    );
+    said(
+        "refer-again-below",
+        "k-new",
+        1,
+        &gate.refer("k-new", 1, 1, &new.fields),
+    );
+    let above = clock.next();
+    said(
+        "refer-again-above",
+        "k-new",
+        above,
+        &gate.refer("k-new", 1, above, &new.fields),
+    );
+    // A `retire` that took effect and whose answer the host does not hear.
+    let (revision, order) = list["k-deleted"];
+    said(
+        "retire-unheard",
+        "k-deleted",
+        order,
+        &gate.retire("k-deleted", revision, order),
+    );
+    said(
+        "retire-again-equal",
+        "k-deleted",
+        order,
+        &gate.retire("k-deleted", revision, order),
+    );
+    said(
+        "retire-again-below",
+        "k-deleted",
+        1,
+        &gate.retire("k-deleted", revision, 1),
+    );
+    // A `retire` that never reached the store, sent again by a host that cannot tell the two cases apart.
+    let (revision, order) = list["k-closed"];
+    said(
+        "retire-lost-again-below",
+        "k-closed",
+        1,
+        &gate.retire("k-closed", revision, 1),
+    );
+    said(
+        "retire-lost-again-equal",
+        "k-closed",
+        order,
+        &gate.retire("k-closed", revision, order),
+    );
+    // A hand-in of a later field while the daemon is away, and again once it is back, at the same order and below it.
+    world.set(StoreState::Unavailable);
+    let fields = &records["k-fields"].fields;
+    said(
+        "refer-daemon-away",
+        "k-fields",
+        50_002,
+        &gate.refer("k-fields", 1, 50_002, fields),
+    );
+    drop(gate);
+    world.set(StoreState::Restarted);
+    let mut gate = Gate::of_references(&root);
+    said(
+        "refer-daemon-back-below",
+        "k-fields",
+        2,
+        &gate.refer("k-fields", 1, 2, fields),
+    );
+    said(
+        "refer-daemon-back-equal",
+        "k-fields",
+        50_002,
+        &gate.refer("k-fields", 1, 50_002, fields),
+    );
+    let (_, text) = level(&mut gate, &records);
+    row(&["D", "at-the-end", &text]);
+    gate.end();
+}
