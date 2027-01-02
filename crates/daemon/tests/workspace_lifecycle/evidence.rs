@@ -1284,8 +1284,9 @@ fn staged(
 }
 
 /// The facts of a session that wait for a review say a memory's words. The erase puts the marker in their place, and the
-/// review is refused them; what another review of the project reads, and one of another project, stays. Rejects an erase that
-/// leaves the staged facts, one that takes those of the whole store, and one that leaves their old bytes to the log.
+/// review is refused them; what another review of the project reads, and one of another project, stays. Where the store
+/// refuses that write the erase is `pending`. Rejects an erase that leaves the staged facts, one that takes those of the whole
+/// store, one that leaves their old bytes to the log, and a `done` beside a write that failed.
 #[tokio::test]
 async fn an_erase_blanks_the_facts_that_wait_for_a_review() {
     let daemon = start_opencode().await;
@@ -1307,7 +1308,16 @@ async fn an_erase_blanks_the_facts_that_wait_for_a_review() {
     };
     assert_eq!(read(&held), Ok(()));
 
-    erased_record(&daemon, "note").await;
+    let direct = Connection::open(daemon.data_home().join(KERNEL_STORE)).unwrap();
+    let refuse = "CREATE TRIGGER refuse BEFORE UPDATE ON candidates BEGIN SELECT RAISE(ABORT,'refused'); END";
+    direct.execute_batch(refuse).unwrap();
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let refused = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(refused["erase"], pending("session_history"));
+    direct.execute_batch("DROP TRIGGER refuse").unwrap();
+    let blanked = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(blanked["erase"], done());
     assert_eq!(read(&held), Err(ReviewReadRefusal::Changed.into()));
     assert_eq!((read(&other), read(&foreign)), (Ok(()), Ok(())));
     let needle = said.split(' ').next().unwrap();
