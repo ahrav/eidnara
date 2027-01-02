@@ -1698,7 +1698,7 @@ export class HostModuleTransport {
             let checked = fence;
             if (expectedDaemonId === undefined) {
                 this.reaching = this.question();
-                checked = { expectedDaemonId: await this.ask(this.assertOwnBuild(client, budget)) };
+                checked = { expectedDaemonId: await this.assertOwnBuild(client, budget) };
                 assertWanted();
             }
             let delayMs = ROUTE_OPEN_RETRY_BASE_MS;
@@ -2176,7 +2176,10 @@ export class HostModuleTransport {
         try {
             checkedDaemonId = held ?? (await this.demandManagedReadiness(deadline, signal));
             // Beside a connection it can be the word of another daemon.
-            if (checkedDaemonId && !held && !this.client) this.heard(generation);
+            const { client } = this;
+            const isItsOwn =
+                !client || sameDaemonId(client.authenticated?.daemonId, checkedDaemonId);
+            if (checkedDaemonId && !held && isItsOwn) this.heard(generation);
         } catch (error) {
             //
             // WaiterDetachedError reflects one caller's signal or deadline and must not arm the transport-wide backoff.
@@ -2481,16 +2484,18 @@ export class HostModuleTransport {
      * to the daemon whose compatibility the check read, by its id.
      */
     private async assertOwnBuild(client: HostClient, budget: Deadline): Promise<Uint8Array> {
+        const generation = this.connectionGeneration;
         const timeoutMs = budget.stageBudgetMs(ROUTE_OPENING_BUDGET_MS);
-        if (!client.authenticated) await client.hostStatus({ timeoutMs });
+        if (!client.authenticated) await this.ask(client.hostStatus({ timeoutMs }), generation);
         const expectedDaemonId = client.authenticated?.daemonId;
         if (!expectedDaemonId) {
             throw new ConnectionTurnoverError("the daemon went while it was asked for its build");
         }
-        const status = await client.hostStatus({
+        const own = client.hostStatus({
             timeoutMs: budget.stageBudgetMs(ROUTE_OPENING_BUDGET_MS),
             expectedDaemonId,
         });
+        const status = await this.ask(own, generation);
         const verdict = evaluateWire(status.wireDigest);
         if (verdict.ok) return expectedDaemonId;
         if (this.connectionOrigin === "explicit") this.demandStart?.reportForeignDaemon?.();

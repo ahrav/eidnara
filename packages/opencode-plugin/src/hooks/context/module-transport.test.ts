@@ -109,6 +109,7 @@ type TransportInternals = {
     nextProbeMs: number;
     promptPauseUntil: number;
     unusedMs: number;
+    assertOwnBuild: (client: HostClient, budget: Deadline) => Promise<Uint8Array>;
     awaitsFirstStart: () => boolean;
     sessionLanes: Map<string, unknown>;
     closes: () => Promise<unknown> | undefined;
@@ -3922,18 +3923,28 @@ describe("the connection of one process", () => {
         test.each([
             ["got no answer", PAUSED],
             ["is answered", "waits"],
+            ["is answered as far as the daemon's name", "waits"],
         ] as const)("goes by the question for the daemon's build, which %s", async (build, outcome) => {
             await stoodStill(async ({ one, pass, ask }) => {
                 const over = one.transport();
                 const { it, client } = daemon();
                 one.bring(asClient(client));
-                const isAnswered = build === "is answered";
+                const isAnswered = build !== "got no answer";
                 if (isAnswered) {
                     ask("transform", "s", { over });
                     await pass();
                     it.answers = false;
                     ask("transform", "s", { over });
                     await pass(PAUSE_OVER_MS);
+                    if (build !== "is answered") {
+                        const { hostStatus } = client;
+                        client.authenticated = null;
+                        client.hostStatus = (...args) =>
+                            client.authenticated ? new Promise(() => {}) : hostStatus(...args);
+                        // The client lost its peer between its connection and this question, which brings it back.
+                        void over.assertOwnBuild(asClient(client), soon());
+                        await pass();
+                    }
                 } else {
                     client.hostStatus = () => new Promise(() => {});
                     ask("transform", "s", { over, timeoutMs: 1_000 });
@@ -4535,6 +4546,20 @@ describe("the connection of one process", () => {
             });
         });
 
+        // Rejects a pause behind a request whose own time was too short to say anything of the daemon.
+        test("asks again right behind a request with little time of its own", async () => {
+            await stoodStill(async (still) => {
+                const { pass, ask } = still;
+                const { it } = await behindACall(still);
+                const hurried = ask("transform", "t", { timeoutMs: 100 });
+                await pass(100);
+                expect([hurried.outcome, it.sent]).toEqual(["request_deadline", 2]);
+                const next = ask("transform", "u");
+                await pass(REQUEST_WAIT_MS - 1);
+                expect([next.outcome, it.sent]).toEqual(["waits", 3]);
+            });
+        });
+
         // Rejects a place that is free again though the daemon was asked and has not answered.
         test("asks once a pause also where the user stops the request that asked", async () => {
             await stoodStill(async (still) => {
@@ -4581,8 +4606,11 @@ describe("the connection of one process", () => {
             });
         });
 
-        // Rejects the word of a start check for another daemon than the one that is silent.
-        test("is behind a silent connection still though a start check finds another daemon", async () => {
+        // Rejects the word of a start check for another daemon than the one that is silent, and one that is lost for the same.
+        test.each([
+            ["still though a start check finds another daemon", renewedId, PAUSED],
+            ["no more once a start check finds its daemon", daemonId, "waits"],
+        ] as const)("is behind a silent connection %s", async (_case, authenticatedDaemonId, outcome) => {
             await stoodStill(async (still) => {
                 const { one, checks, apart, pass, ask } = still;
                 apart();
@@ -4597,11 +4625,11 @@ describe("the connection of one process", () => {
                 it.answers = false;
                 ask("transform", "s", { timeoutMs: 1_000 });
                 await pass(1_000);
-                checks[2]?.resolve({ ...running, authenticatedDaemonId: renewedId });
+                checks[2]?.resolve({ ...running, authenticatedDaemonId });
                 await pass();
-                const next = ask();
+                const next = ask("transform", "w");
                 await pass(REQUEST_WAIT_MS);
-                expect(next.outcome).toBe(PAUSED);
+                expect(next.outcome).toBe(outcome);
             });
         });
 
