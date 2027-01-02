@@ -1,11 +1,15 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, type FileHandle, open, opendir, readlink, stat } from "node:fs/promises";
+import { access, type FileHandle, open, opendir, readlink, realpath, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fsError, hasErrnoCode, isMissingError, ProviderError } from "./errors";
-import { resolveAndFenceProviderPath, revalidateProviderPath } from "./path-fence";
+import {
+    MAX_SYMLINK_HOPS,
+    resolveAndFenceProviderPath,
+    revalidateProviderPath,
+} from "./path-fence";
 
 export { ProviderError } from "./errors";
 
@@ -82,6 +86,8 @@ interface EvaluationOptions {
     beforePathUseForTests?: (canonicalPath: string) => void | Promise<void>;
 }
 
+type PathAtUse = (below?: string, rootsOnly?: boolean) => Promise<string>;
+
 interface EvaluatedPredicate {
     state: unknown;
     occurrence: number;
@@ -112,10 +118,14 @@ export async function runProvider(
             pathOptions,
         );
         let beforePathUseForTests = options.beforePathUseForTests;
-        const pathAtUse = async (below?: string) => {
+        const pathAtUse = async (below?: string, rootsOnly?: boolean) => {
             // A path that a predicate reads below its own, as a directory of a repository's tags, meets the same fence.
             if (below)
-                return resolveAndFenceProviderPath(below, { ...pathOptions, allowMissing: true });
+                return resolveAndFenceProviderPath(below, {
+                    ...pathOptions,
+                    allowMissing: true,
+                    rootsOnly,
+                });
             const revalidated = await revalidateProviderPath(canonicalPath, pathOptions);
             // Tests can mutate the path after revalidation and before the filesystem operation.
             const beforeUse = beforePathUseForTests;
@@ -147,7 +157,7 @@ export async function runProvider(
 async function evaluatePredicate(
     predicate: AtomicPredicate,
     previous: PredicateScalar | undefined,
-    pathAtUse: (below?: string) => Promise<string>,
+    pathAtUse: PathAtUse,
 ): Promise<EvaluatedPredicate> {
     switch (predicate.kind) {
         case "file_contains": {
@@ -194,9 +204,15 @@ async function evaluatePredicate(
             // A count of 0 says that no tip was told yet, so a tip that an earlier build stored holds no event back.
             const fires = isAfter && (previous?.state !== currentSha || previous?.occurrence === 0);
             const occurrence = fires ? nextOccurrence(previous) : (previous?.occurrence ?? 0);
+            // A stored tip stays where a shallow history may hide its descent, so that it is not told twice. Where Git
+            // shows that it is no descendant, the condition has ended, and its next match is an event.
+            const hidden =
+                !isAfter &&
+                previous?.state === currentSha &&
+                (await git(pathAtUse, ["rev-parse", "--is-shallow-repository"])) === "true" &&
+                !(await gitIsAncestor(pathAtUse, currentSha, baseSha));
             return {
-                // A told tip stays stored and a tip that is no descendant yet does not, so that each is told once.
-                state: isAfter || previous?.state === currentSha ? currentSha : null,
+                state: isAfter || hidden ? currentSha : null,
                 occurrence,
                 events: fires
                     ? [
@@ -387,29 +403,35 @@ async function git(pathAtUse: () => Promise<string>, args: string[]): Promise<st
 }
 
 /** Ends the poll where a directory of the loose tags, read as Git reads them, cannot be listed: Git says nothing. */
-async function requireListableTags(pathAtUse: (below?: string) => Promise<string>): Promise<void> {
-    const root = await git(pathAtUse, ["rev-parse", "--git-path", "refs/tags"]);
-    const pending = [resolve(await pathAtUse(), root)];
-    const read = new Set<string>();
+async function requireListableTags(pathAtUse: PathAtUse): Promise<void> {
+    const asked = ["rev-parse", "--show-ref-format", "--git-path", "refs/tags"];
+    const [format, ...root] = (await git(pathAtUse, asked)).split("\n");
+    // Git reads no directory for the tags of such a repository.
+    if (format === "reftable") return;
+    // A character of a path is one byte here, so that a name which is no text stays what it is.
+    const top = Buffer.from(resolve(await pathAtUse(), root.join("\n"))).toString("latin1");
+    const pending = [{ path: top, links: 0 }];
     let entries = 0;
     for (let next = pending.pop(); next; next = pending.pop()) {
+        const path = Buffer.from(next.path, "latin1");
         try {
-            // The fence judges the resolved path. The directory is opened as it stands, so that the system follows a
-            // link, also to a target whose bytes are no text.
-            const resolved = await pathAtUse(next);
-            if (read.has(resolved)) continue;
-            read.add(resolved);
-            for await (const entry of await opendir(next)) {
+            const directory = await realpath(path, "latin1");
+            const links = next.links + (directory === next.path ? 0 : 1);
+            // The system follows no more links in one path, so a ring of links ends here for Git too.
+            if (links > MAX_SYMLINK_HOPS) continue;
+            const bytes = Buffer.from(directory, "latin1");
+            await pathAtUse(bytes.toString(), links === 0);
+            for await (const entry of await opendir(bytes, { encoding: "latin1" })) {
                 // Git passes over these names among its loose refs, so they count for nothing here.
                 if (entry.name.startsWith(".") || entry.name.endsWith(".lock")) continue;
                 if (++entries > LOOSE_TAG_ENTRIES_MAX) throw new Error("too many entries");
-                if (!entry.isFile()) pending.push(join(next, entry.name));
+                if (!entry.isFile()) pending.push({ path: join(directory, entry.name), links });
             }
         } catch (error) {
-            // What is no directory is a link that leads to a tag's file or nowhere.
-            if (isMissingError(error) || hasErrnoCode(error, "ENOTDIR")) continue;
+            // Git passes over a link that leads nowhere or to itself, and over what is no directory.
+            if (hasErrnoCode(error, "ENOENT", "ENOTDIR", "ELOOP")) continue;
             if (error instanceof ProviderError && error.code === "fenced_path") throw error;
-            throw new ProviderError("git_error", `Could not list ${next}: ${error}`);
+            throw new ProviderError("git_error", `Could not list ${path}: ${error}`);
         }
     }
 }

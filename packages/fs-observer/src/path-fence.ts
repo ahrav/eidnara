@@ -15,6 +15,8 @@ export interface ResolveProviderPathOptions {
     homeDirectory?: string;
     dataDirectory?: string;
     cwd?: string;
+    /** Set where the path's last name is a part of a tag's name, for which the fenced basenames do not hold. */
+    rootsOnly?: boolean;
 }
 
 export async function resolveAndFenceProviderPath(
@@ -26,7 +28,7 @@ export async function resolveAndFenceProviderPath(
         ? resolve(expanded)
         : resolve(options.cwd ?? process.cwd(), expanded);
     const canonical = await canonicalPath(absolute, options.allowMissing);
-    if (isFencedPath(canonical, dataDirectory)) {
+    if (isFencedPath(options.rootsOnly ? join(canonical, "tag") : canonical, dataDirectory)) {
         throw new ProviderError("fenced_path", `Refusing fenced path: ${canonical}`);
     }
     return canonical;
@@ -109,7 +111,7 @@ function absoluteOrNull(value: string | undefined): string | null {
  *  A dangling target bypasses `realpath`'s symlink limit, so this walk enforces
  *  the bound. A target that normalizes back to its own link would otherwise
  *  recurse forever. */
-const MAX_SYMLINK_HOPS = 40;
+export const MAX_SYMLINK_HOPS = 40;
 
 async function canonicalPath(
     path: string,
