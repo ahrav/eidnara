@@ -1,4 +1,14 @@
-import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    jest,
+    mock,
+    onTestFinished,
+    spyOn,
+    test,
+} from "bun:test";
 import {
     existsSync,
     mkdirSync,
@@ -45,6 +55,7 @@ import {
 import * as rpcServer from "./shared/rpc-server";
 import { parseRpcPortFile, rpcPortDir } from "./shared/rpc-utils";
 import { daemonHasRun } from "./testing/earlier-installation";
+import { everyLogCall } from "./testing/every-log-call";
 import {
     disposeInstance,
     freshPluginServer,
@@ -59,6 +70,8 @@ const SESSION_ID = "ses_titled_idle";
 const SESSION_TITLE = "Investigating the flaky cache";
 const PAST_A_3000_MS_TIMER = 10_000;
 const REFUSAL_TITLE = "⚠️ Eidnara is off";
+const CERTIFICATES_TITLE = "⚠️ Eidnara's daemon lacks certificates";
+const NEW_STORE_TITLE = "⚠️ Eidnara began a new store";
 const AWS_ENV = ["AWS_PROFILE", "AWS_REGION", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"];
 
 /** The ignored-message writer can target the fixture's idle, titled session with an assistant turn. */
@@ -184,6 +197,7 @@ describe("automatic startup notices", () => {
         obstacle?: string,
     ) => void;
     let tellNetwork: (notice: string) => void;
+    let tellNewStore: (directory: string) => void;
     let reportAbsentFile: (file: string) => void;
     let reportStorage: () => void;
     const sockets: WebSocket[] = [];
@@ -216,6 +230,7 @@ describe("automatic startup notices", () => {
             (options) => {
                 refuseStart = (...refusal) => options.onRefusal?.(...refusal);
                 tellNetwork = (notice) => options.onNetworkNotice?.(notice);
+                tellNewStore = (directory) => options.onNewStore?.(directory);
                 reportAbsentFile = (file) => options.onAbsentConnectionFile?.(file);
                 reportStorage = () => options.onStorageUnavailable?.();
                 return async () => ({
@@ -620,6 +635,11 @@ describe("automatic startup notices", () => {
             refuseStart("wedged", "inspect_daemon");
             await disposeInstance(second, other);
             expect(await seen(directory, "ses_C")).toEqual([expect.stringContaining("(wedged)")]);
+            // A notice that comes once is heard by that instance, and the terminal of the other one has it at once.
+            const last = await tui(directory, "ses_D");
+            tellNewStore("/srv/eidnara/context");
+            await receivedEverySentFrame(last);
+            expect(toasts(last.notifications)).toMatchObject([{ title: NEW_STORE_TITLE }]);
         } finally {
             await disposeInstance(second, other);
             await disposeInstance(first, directory);
@@ -789,6 +809,63 @@ describe("automatic startup notices", () => {
             const second = await tui(directory, "ses_B");
             expect(toasts(second.notifications)).toEqual([]);
         } finally {
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    // Rejects the title and the doctor's sentence of a start that failed, a path that loses words of its own, steps that a
+    // long path pushes out, a notice that the very start which began the store drops or that the next one takes the place
+    // of, and a path in the log.
+    test.each([
+        // With 52 bytes of plain letters the whole text has the 512 characters of a toast.
+        [
+            "a root that fills it",
+            `/srv/${"d".repeat(47)}`,
+            `/srv/${"d".repeat(47)}/eidnara/context`,
+        ],
+        // Each of these has 84 bytes, the most that a daemon takes.
+        [
+            "a root with words of the doctor's",
+            `/srv/${"d".repeat(26)} Run \`eidnara doctor --harness opencode\` for details.`,
+            "…ncode` for details./eidnara/context",
+        ],
+        [
+            "a root whose characters are escaped",
+            `/srv/${"\u001b".repeat(79)}`,
+            `…${"\\u001b".repeat(14)}/eidnara/context`,
+            "`eidnara daemon stop` with its HOME and XDG_DATA_HOME",
+        ],
+    ])("a new store is a toast of its own, held through its start for the first TUI, over %s", async (_, root, shown, stop = `\`XDG_DATA_HOME='${root}' eidnara daemon stop\``) => {
+        realRpcServer = true;
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        const logs = everyLogCall(spyOn);
+        try {
+            tellNewStore(`${root}/eidnara/context`);
+            tellNewStore(`${root}/eidnara/context`);
+            tellNetwork(certificatesNotice("file_missing"));
+            managedStartOk = true;
+            await configuredDemandStart()({ origin: "plugin" as never, capability: "context" });
+
+            const first = await tui(directory, "ses_A");
+            expect(toasts(first.notifications)).toMatchObject([
+                { title: CERTIFICATES_TITLE },
+                {
+                    title: NEW_STORE_TITLE,
+                    message:
+                        `Eidnara found no store at ${shown} and begins a new, empty one. If you had memory here before, its disk may not be mounted, ` +
+                        `or \`XDG_DATA_HOME\` is not set as it was then: close every harness and run ${stop}. Once it says ` +
+                        "`(stopped)` or `(already_stopped)`, mount the disk or set the variable, and open the harness again. What was saved " +
+                        "until then stays in the new store.",
+                },
+            ]);
+            const second = await tui(directory, "ses_B");
+            expect(toasts(second.notifications)).toEqual([]);
+            const line = "[eidnara] Eidnara found no store and begins a new, empty one.";
+            expect(logs.calls.filter(([said]) => said === line)).toHaveLength(1);
+            expect(logs.text()).not.toContain("eidnara/context");
+        } finally {
+            logs.restore();
             await disposeInstance(hooks, directory);
         }
     });
@@ -1118,6 +1195,97 @@ describe("automatic startup notices", () => {
             handoffSpy.mockRestore();
             await disposeInstance(hooks, directory);
         }
+    });
+
+    /** What the terminals of a plugin are sent, by its title. `later` lets a notice have its twenty seconds. */
+    async function screens() {
+        const model = "anthropic/claude-test";
+        const config = { history_summarizer: { model }, compaction: { enabled: false } };
+        writeFileSync(join(configHome, "eidnara", "eidnara.jsonc"), JSON.stringify(config));
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const handoffSpy = spyOn(rpcServer.EidnaraRpcServer.prototype, "setHelloHandoff");
+        const hooks = await (await freshPluginServer())({
+            directory,
+            client: titledSessionClient().client,
+        });
+        const clock = movedTurnClock();
+        const time = spyOn(performance, "now").mockImplementation(clock.now);
+        onTestFinished(async () => {
+            for (const spy of [time, clientSpy, handoffSpy]) spy.mockRestore();
+            await disposeInstance(hooks, directory);
+        });
+        return {
+            later: (ms = 20_000) => clock.move(ms),
+            tellRoute: () =>
+                clientSpy.mock.calls.at(-1)?.[1]?.(
+                    { harnessUnavailable: "descriptor_absent" },
+                    Uint8Array.of(1),
+                ),
+            /** A terminal as it says hello. */
+            terminal: () => {
+                const titles: string[] = [];
+                const send = ({ payload }: RpcNotification) =>
+                    titles.push(String(payload.title)) > 0;
+                const leave = registerNotificationSink({
+                    sessionId: SESSION_ID,
+                    protocol: 2,
+                    send,
+                });
+                handoffSpy.mock.calls[0]?.[0](send);
+                return { titles, leave };
+            },
+        };
+    }
+
+    // Rejects a repeat for one terminal alone, and one at each notice that comes.
+    test("a new store's notice that another start notice cuts off comes once more, to each terminal", async () => {
+        const { later, terminal } = await screens();
+        const first = terminal();
+        holdScreen(20_000);
+        tellNewStore("/srv/eidnara/context");
+        const second = terminal();
+        await later();
+        tellNetwork(certificatesNotice("file_missing"));
+        await later();
+        refuseStart("wedged", "inspect_daemon");
+        for (let turn = 0; turn < 3; turn += 1) await later();
+        const sent = [NEW_STORE_TITLE, CERTIFICATES_TITLE, NEW_STORE_TITLE, REFUSAL_TITLE];
+        expect([first.titles, second.titles]).toEqual([sent, sent]);
+    });
+
+    // Rejects a repeat behind a notice that came when this one had had its time.
+    test("a new store's notice that had its time does not come again", async () => {
+        const { later, tellRoute, terminal } = await screens();
+        const { titles } = terminal();
+        await later(0);
+        holdScreen(20_000);
+        tellNewStore("/srv/eidnara/context");
+        tellRoute();
+        await later();
+        await later();
+        tellNetwork(certificatesNotice("file_missing"));
+        for (let turn = 0; turn < 3; turn += 1) await later();
+        const route = "⚠️ Eidnara's daemon does less for this session";
+        expect(titles).toEqual([NEW_STORE_TITLE, route, CERTIFICATES_TITLE]);
+    });
+
+    // Rejects a start that ran out of its time in the place of the certificates, and a hello that cuts the store's off for good.
+    test("the certificates wait for a terminal, and a new store's notice that they cut off at its hello comes once more", async () => {
+        const { later, terminal } = await screens();
+        const gone = terminal();
+        tellNewStore("/srv/eidnara/context");
+        await later(0);
+        gone.leave();
+        tellNetwork(certificatesNotice("file_missing"));
+        for (let start = 0; start < 3; start += 1)
+            refuseStart("startup_timeout", "wait_and_retry", {});
+        const { titles } = terminal();
+        await later();
+        await later();
+        expect([gone.titles, titles]).toEqual([
+            [NEW_STORE_TITLE],
+            [CERTIFICATES_TITLE, NEW_STORE_TITLE],
+        ]);
     });
 
     test("the word that the summarizer is off counts as told when its turn has come, and not before", async () => {
